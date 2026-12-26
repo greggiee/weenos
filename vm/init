@@ -1,0 +1,40 @@
+#!/bin/bash
+export PATH=/bin
+mount -t proc proc /proc
+mount -t sysfs sys /sys
+mount -t devtmpfs devtmpfs /dev
+mkdir -p /dev/pts /dev/shm
+mount -t devpts devpts /dev/pts
+mount -t tmpfs -o mode=1777 tmpfs /dev/shm
+chmod 1777 /tmp
+chmod 666 /dev/ptmx /dev/pts/ptmx /dev/{null,tty,zero,urandom,random}
+export LANG=C.UTF-8 HOME=/home/ween USER=ween TERM=dumb
+chown 1000:1000 "$HOME"
+cd "$HOME" || exit 1
+# Only a pre-labelled optional Ween data disk is ever considered. No formatting.
+for ((i=0;i<10;i++)); do [[ -b /dev/vda ]] && break; sleep .05; done
+if [[ -b /dev/vda && $(blkid -s LABEL -o value /dev/vda) = WEEN_HOME ]]; then
+  mount -t ext4 -o nodev,nosuid,noexec /dev/vda /home/ween && chown 1000:1000 "$HOME" && echo WEEN_DATA
+  cd "$HOME" || exit 1
+fi
+echo "Ween OS Live • Fedora • $(uname -r)"
+for m in /*.ko; do insmod "$m" || true; done
+for ((i=0;i<50;i++)); do
+    [[ -c /dev/dri/card0 && -c /dev/input/event1 ]] && break
+    sleep .1
+done
+ls /dev/dri
+ls /dev/input
+chown 1000:1000 /dev/dri/card* /dev/input/event*
+while true; do
+  setpriv --reuid=1000 --regid=1000 --clear-groups --no-new-privs /bin/ween --live
+  code=$?
+  if [[ $code = 42 ]]; then
+    cd /
+    sync
+    umount /home/ween 2>/dev/null || true
+    /bin/ween --poweroff
+  fi
+  echo "Session exited ($code)"
+  sleep 2
+done

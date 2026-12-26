@@ -1,0 +1,9 @@
+[Unit]
+Description=Look for a newer Ween OS release from the project on GitHub
+After=graphical-session.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/ween --check-updates
+TimeoutStartSec=35
+NoNewPrivileges=true
