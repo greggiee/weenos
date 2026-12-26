@@ -119,6 +119,7 @@ ln -sfn /dev/null '/etc/systemd/user/app-com.system76.CosmicInitialSetup@autosta
 /usr/libexec/ween
 /usr/libexec/livesys/sessions.d/livesys-ween
 /usr/lib/sysctl.d/60-ween.conf
+/usr/lib/tmpfiles.d/ween.conf
 /usr/lib/modules-load.d/ween.conf
 /usr/lib/systemd/system/ween-*
 /usr/lib/systemd/user/ween-*

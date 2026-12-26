@@ -65,7 +65,15 @@ Az eredmény az `out/` mappába kerül. Egy-egy lépés külön is futtatható, 
 | `os` | Csomagok, rendszerkép, ISO, frissítések |
 | `vm` | A virtuális gépes indító |
 
-Új kiadás után az `os/publish.sh v1.0.1` teszi elérhetővé a csomagokat, amelyeket minden telepített Ween OS magától megtalál.
+A javításokat két parancs küldi ki, és minden telepített Ween OS magától megtalálja őket:
+
+```bash
+./build.sh rpms
+```
+
+```bash
+os/publish.sh v1.0.0
+```
 
 ## Licenc
 
