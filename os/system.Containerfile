@@ -6,13 +6,13 @@ RUN --mount=type=cache,target=/var/cache/libdnf5 \
     dnf -y swap --setopt=keepcache=True --allowerasing "$(rpm -qa --qf '%{name}' 'fedora-release-identity-*')" fedora-release-identity-cosmic && \
     dnf -y swap --setopt=keepcache=True --allowerasing fedora-logos generic-logos && \
     grep -v '^#' /tmp/packages.txt | tr '\n' '\0' | xargs -0 dnf -y install --setopt=keepcache=True --allowerasing && \
-    ! rpm -q firefox && \
     rm -f /tmp/packages.txt
 
 FROM packages AS system
 COPY out/rpms /tmp/rpms
 RUN --mount=type=cache,target=/var/cache/libdnf5 \
-    dnf -y install --setopt=localpkg_gpgcheck=0 /tmp/rpms/*.rpm && rm -rf /tmp/rpms
+    dnf -y install --setopt=localpkg_gpgcheck=0 /tmp/rpms/*.rpm && rm -rf /tmp/rpms && \
+    rpm -e firefox firefox-langpacks
 COPY os/live/ /
 RUN set -e; \
     echo uninitialized > /etc/machine-id; \

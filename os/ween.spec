@@ -18,6 +18,8 @@ Requires:       curl pipewire-utils wireplumber pop-launcher cosmic-applets
 # Ween Studio
 Requires:       gstreamer1-plugins-base gstreamer1-plugins-good gstreamer1-plugins-bad-free pipewire-gstreamer /usr/bin/ffmpeg
 Recommends:     gstreamer1-plugins-ugly gstreamer1-plugins-bad-freeworld gstreamer1-plugin-openh264
+# the installer (anaconda-webui) insists on Firefox as its window, ours opens in slitherer
+Provides:       firefox
 Requires(post): glib2 plymouth-scripts plymouth-plugin-two-step
 Recommends:     prizma steam
 
