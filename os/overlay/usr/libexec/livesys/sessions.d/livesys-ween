@@ -25,7 +25,14 @@ fi
 mkdir -p /home/liveuser/.config/cosmic/com.system76.CosmicAppList/v1 /home/liveuser/.local/share/applications /home/liveuser/Desktop
 sed 's/^\[/[\n    "liveinst",/' /usr/share/ween/cosmic/com.system76.CosmicAppList/v1/favorites \
     > /home/liveuser/.config/cosmic/com.system76.CosmicAppList/v1/favorites
-sed 's/NoDisplay=true/NoDisplay=false/' /usr/share/applications/liveinst.desktop \
+sed -e 's/NoDisplay=true/NoDisplay=false/' -e '/^Name\[/d' -e 's/^Name=.*/Name=Install Ween OS\
+Name[hu]=Ween OS telepítése\
+Name[de]=Ween OS installieren\
+Name[es]=Instalar Ween OS\
+Name[fr]=Installer Ween OS\
+Name[it]=Installa Ween OS\
+Name[pt]=Instalar o Ween OS\
+Name[pl]=Zainstaluj Ween OS/' /usr/share/applications/liveinst.desktop \
     > /home/liveuser/.local/share/applications/liveinst.desktop
 cp /home/liveuser/.local/share/applications/liveinst.desktop /home/liveuser/Desktop/
 

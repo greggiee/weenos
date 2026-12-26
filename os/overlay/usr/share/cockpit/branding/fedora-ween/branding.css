@@ -8,6 +8,8 @@
     --pf-t--global--background--color--floating--default: #1b2550;
     --pf-t--global--background--color--floating--secondary--default: #202c5e;
     --pf-t--global--background--color--control--default: rgb(255 255 255 / 9%);
+    --pf-t--global--text--color--regular: #f2f5ff;
+    --pf-t--global--text--color--subtle: #b9c3e6;
     --pf-t--global--color--brand--default: var(--ween-accent);
     --pf-t--global--color--brand--hover: #a4fff1;
     --pf-t--global--color--brand--clicked: #a4fff1;

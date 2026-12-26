@@ -1,0 +1,4 @@
+#!/bin/sh
+# the installer in dark colours, whatever the desktop says while it is still starting
+export QTWEBENGINE_CHROMIUM_FLAGS=--blink-settings=preferredColorScheme=0
+exec slitherer "$@"
