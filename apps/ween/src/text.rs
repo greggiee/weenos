@@ -42,35 +42,20 @@ mod tests {
             assert!(cells.iter().all(|cell| !cell.trim().is_empty()), "{line}");
         }
     }
+}
 
-    #[test]
-    fn every_used_text_is_translated() {
-        let known = column_of(1);
-        let sources = [
-            include_str!("main.rs"),
-            include_str!("view.rs"),
-            include_str!("widgets.rs"),
-            include_str!("applet.rs"),
-        ];
-        for source in sources {
-            for (at, _) in source.match_indices("t(\"") {
-                if source[..at].ends_with(|c: char| c.is_alphanumeric() || c == '_') {
-                    continue;
-                }
-                let key = source[at + 3..].split('"').next().unwrap();
-                assert!(known.contains_key(key), "not translated: {key}");
+/// Every `t("…")` in these files, and every one of the keys, has to be in the table.
+#[cfg(test)]
+pub fn check<'a>(sources: &[&'a str], keys: impl Iterator<Item = &'a str>) {
+    let known = column_of(1);
+    let mut used: Vec<&str> = keys.collect();
+    for source in sources {
+        for (at, _) in source.match_indices("t(\"") {
+            if !source[..at].ends_with(|c: char| c.is_alphanumeric() || c == '_') {
+                used.push(source[at + 3..].split('"').next().unwrap());
             }
         }
-        let layouts = crate::look::LAYOUTS.iter().map(|layout| layout.about);
-        let checks = crate::system::anticheat().into_iter().map(|(name, _)| name);
-        let names = crate::look::EFFECTS.iter().map(|effect| effect.1);
-        let glasses = crate::look::GLASSES.iter().map(|glass| glass.0);
-        let habits = crate::look::OPENS.iter().map(|(_, name)| *name);
-        let kinds = crate::look::KINDS.iter().map(|(_, name)| *name);
-        let dates = crate::widgets::MONTHS.into_iter().chain(crate::widgets::DAYS);
-        let more = habits.chain(kinds).chain(dates);
-        for key in layouts.chain(checks).chain(names).chain(glasses).chain(more) {
-            assert!(known.contains_key(key), "not translated: {key}");
-        }
     }
+    let missing: Vec<_> = used.into_iter().filter(|key| !known.contains_key(key)).collect();
+    assert!(missing.is_empty(), "not translated: {missing:#?}");
 }

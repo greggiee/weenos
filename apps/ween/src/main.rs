@@ -593,3 +593,27 @@ impl Application for Center {
         view::page(self)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use crate::{look, system, text, widgets};
+
+    #[test]
+    fn every_used_text_is_translated() {
+        let sources = [
+            include_str!("main.rs"),
+            include_str!("view.rs"),
+            include_str!("widgets.rs"),
+            include_str!("applet.rs"),
+        ];
+        let layouts = look::LAYOUTS.iter().map(|layout| layout.about);
+        let checks = system::anticheat().into_iter().map(|(name, _)| name);
+        let names = look::EFFECTS.iter().map(|effect| effect.1);
+        let glasses = look::GLASSES.iter().map(|glass| glass.0);
+        let habits = look::OPENS.iter().map(|(_, name)| *name);
+        let kinds = look::KINDS.iter().map(|(_, name)| *name);
+        let dates = widgets::MONTHS.into_iter().chain(widgets::DAYS);
+        let more = habits.chain(kinds).chain(dates);
+        text::check(&sources, layouts.chain(checks).chain(names).chain(glasses).chain(more));
+    }
+}

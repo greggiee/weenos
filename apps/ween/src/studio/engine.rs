@@ -1,0 +1,1044 @@
+//! The machine room. One GStreamer pipeline mixes every source on the graphics card and all sounds,
+//! and never stops; recordings and streams take what it encodes, each in a pipeline of its own, so
+//! that a full disk or a lost connection cannot disturb anything else.
+
+use std::{
+    collections::HashMap,
+    os::fd::{AsRawFd, OwnedFd},
+    sync::{
+        Arc, LazyLock, Mutex,
+        atomic::{AtomicU64, Ordering::Relaxed},
+    },
+    time::{Duration, Instant},
+};
+
+use cosmic::iced::futures::{Stream, channel::mpsc};
+use gst::prelude::*;
+use gstreamer as gst;
+use gstreamer_app as gst_app;
+
+use super::{
+    output::{Output, Piece},
+    project::{Change, Codec, Effects, From, Kind, Placed, Project, Scene, Settings, Sound, moment, placed, wide},
+};
+
+pub const VIEW: (u32, u32) = (960, 540);
+
+pub type Result<T> = std::result::Result<T, String>;
+
+#[derive(Debug)]
+pub enum Event {
+    /// A new picture waits in `Engine::view`.
+    Picture,
+    /// Loudness in decibels, by the number of the sound; 0 is the mix
+    Loud(u32, f64),
+    /// The source is gone: a camera was pulled out, a window was closed.
+    Lost(u32, String),
+    /// Something that is not just one source
+    Broken(String),
+}
+
+pub type View = Arc<Mutex<Option<Vec<u8>>>>;
+
+/// Something in the pipeline that can go away again.
+struct Branch {
+    bin: gst::Bin,
+    /// On the mixer
+    pad: gst::Pad,
+    /// Where it was made from; a change of this makes it anew
+    made: String,
+}
+
+pub struct Engine {
+    pipeline: gst::Pipeline,
+    mixer: gst::Element,
+    sum: gst::Element,
+    pictures: gst::Element,
+    sounds: gst::Element,
+    seen: HashMap<u32, Branch>,
+    heard: HashMap<u32, Branch>,
+    pads: Arc<Mutex<HashMap<u32, gst::Pad>>>,
+    /// Screens that the portal has opened: file and node
+    screens: HashMap<u32, (OwnedFd, u32)>,
+    encoders: HashMap<Use, Encoder>,
+    settings: Settings,
+    /// Counts scene changes, so that a new one stops the one before
+    change: Arc<AtomicU64>,
+    pub view: View,
+}
+
+/// Streams and recordings have different wishes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Use {
+    Stream,
+    File,
+    Upright,
+}
+
+struct Encoder {
+    /// The pictures, the mix, and the single sounds with their numbers
+    parts: Vec<(gst::Bin, Option<u32>)>,
+    video: gst::Element,
+    takers: Takers,
+    kbps: u32,
+}
+
+pub type Takers = Arc<Mutex<Vec<Arc<Output>>>>;
+
+fn wrong(err: impl std::fmt::Display) -> String {
+    err.to_string()
+}
+
+fn make(name: &str) -> Result<gst::Element> {
+    gst::ElementFactory::make(name).build().map_err(|_| format!("GStreamer: {name}"))
+}
+
+/// Sets what this version of an element knows, and skips the rest.
+fn set(element: &gst::Element, values: &[(&str, &str)]) {
+    for (name, value) in values {
+        if element.find_property(name).is_some() {
+            element.set_property_from_str(name, value);
+        }
+    }
+}
+
+/// Lets a copy of what flows through the tee go into the part, wherever the two are.
+fn branch_off(tee: &gst::Element, part: &gst::Bin) -> Result<()> {
+    tee.link_pads(Some("src_%u"), part, Some("sink")).map_err(wrong)
+}
+
+/// The opposite of `branch_off`, with everything that was made on the way.
+fn cut_off(part: &gst::Bin) {
+    let entry = part.static_pad("sink");
+    let mut at = entry.as_ref().and_then(|entry| entry.peer());
+    if let (Some(from), Some(entry)) = (&at, &entry) {
+        let _ = from.unlink(entry);
+    }
+    while let Some(pad) = at {
+        let Some(owner) = pad.parent().and_downcast::<gst::Element>() else { return };
+        match pad.downcast_ref::<gst::GhostPad>() {
+            Some(door) => {
+                at = door.target();
+                let _ = owner.remove_pad(&pad);
+            }
+            None => {
+                owner.release_request_pad(&pad);
+                return;
+            }
+        }
+    }
+}
+
+fn bin(description: &str) -> Result<gst::Bin> {
+    gst::parse::bin_from_description(description, true).map_err(|err| format!("{err}: {description}"))
+}
+
+/// Crop, colours, green screen, round corners and border, all in one go. An untouched source costs
+/// next to nothing.
+const EFFECTS: &str = "
+#ifdef GL_ES
+precision highp float;
+#endif
+varying vec2 v_texcoord;
+uniform sampler2D tex;
+uniform float left, top, right, bottom, aspect, soft, corner, line, mirrored, bright, contrast, colourful;
+uniform float line_r, line_g, line_b, key_r, key_g, key_b, range;
+
+vec2 hue(vec3 c) {
+    return vec2(dot(c, vec3(-0.169, -0.331, 0.5)), dot(c, vec3(0.5, -0.419, -0.081)));
+}
+
+void main() {
+    vec2 at = v_texcoord;
+    vec2 from = at;
+    if (mirrored > 0.5) from.x = 1.0 - from.x;
+    vec4 c = texture2D(tex, vec2(mix(left, 1.0 - right, from.x), mix(top, 1.0 - bottom, from.y)));
+    if (range > 0.0) {
+        float far = distance(hue(c.rgb), hue(vec3(key_r, key_g, key_b)));
+        float seen = smoothstep(range * 0.45, range * 0.45 + 0.08, far);
+        // light that the wall throws on the edges of a person
+        float grey = dot(c.rgb, vec3(0.299, 0.587, 0.114));
+        c.rgb = mix(vec3(grey), c.rgb, smoothstep(range * 0.45, range * 0.45 + 0.22, far));
+        c.a *= seen;
+    }
+    float grey = dot(c.rgb, vec3(0.299, 0.587, 0.114));
+    c.rgb = clamp((mix(vec3(grey), c.rgb, colourful) - 0.5) * contrast + 0.5 + bright, 0.0, 1.0);
+    if (corner > 0.0 || line > 0.0) {
+        vec2 size = vec2(aspect, 1.0) / min(aspect, 1.0);
+        float r = corner * 0.5;
+        vec2 q = abs(at - 0.5) * size - size * 0.5 + r;
+        float edge = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
+        c = mix(c, vec4(line_r, line_g, line_b, 1.0), line > 0.0 ? smoothstep(-line - soft, -line, edge) : 0.0);
+        c.a *= 1.0 - smoothstep(-soft, 0.0, edge);
+    }
+    gl_FragColor = c;
+}";
+
+/// `width` and `height` are the pixels that the source covers in the picture.
+fn uniforms(effects: &Effects, width: f32, height: f32) -> gst::Structure {
+    let part = |value: u8| value as f32 / 255.0;
+    let [left, top, right, bottom] = effects.crop.map(|part| part.clamp(0.0, 0.95));
+    let line = effects.border_color.map(part);
+    let key = effects.key.unwrap_or_default().map(part);
+    gst::Structure::builder("uniforms")
+        .field("left", left)
+        .field("top", top)
+        .field("right", right.min(0.98 - left))
+        .field("bottom", bottom.min(0.98 - top))
+        .field("aspect", width / height)
+        .field("soft", 1.5 / width.min(height))
+        .field("corner", effects.round)
+        .field("line", effects.border)
+        .field("mirrored", effects.mirror as u8 as f32)
+        .field("bright", effects.brightness)
+        .field("contrast", effects.contrast)
+        .field("colourful", effects.saturation)
+        .field("line_r", line[0])
+        .field("line_g", line[1])
+        .field("line_b", line[2])
+        .field("key_r", key[0])
+        .field("key_g", key[1])
+        .field("key_b", key[2])
+        .field("range", if effects.key.is_some() { effects.key_range.max(0.02) } else { 0.0 })
+        .build()
+}
+
+impl Engine {
+    pub fn new(settings: &Settings) -> Result<(Self, impl Stream<Item = Event> + Send + use<>)> {
+        gst::init().map_err(wrong)?;
+        let (width, height) = settings.size();
+        let fps = settings.fps;
+        let (view_width, view_height) = VIEW;
+        let pipeline = gst::parse::launch(&format!(
+            "glvideomixer name=mixer background=black force-live=true latency=30000000 \
+             ! video/x-raw(memory:GLMemory),format=RGBA,width={width},height={height},framerate={fps}/1 \
+             ! tee name=pictures allow-not-linked=true \
+             pictures. ! queue leaky=downstream max-size-buffers=2 \
+             ! videorate drop-only=true max-rate=30 ! glcolorscale \
+             ! video/x-raw(memory:GLMemory),width={view_width},height={view_height},pixel-aspect-ratio=1/1 \
+             ! gldownload ! video/x-raw,format=RGBA ! appsink name=view sync=false async=false max-buffers=1 drop=true \
+             gltestsrc is-live=true pattern=black ! video/x-raw(memory:GLMemory),width=16,height=16,framerate={fps}/1 \
+             ! mixer.sink_0 \
+             audiomixer name=sum force-live=true latency=30000000 \
+             ! audio/x-raw,format=F32LE,rate=48000,channels=2,layout=interleaved \
+             ! level name=level-0 interval=60000000 ! tee name=sounds allow-not-linked=true \
+             audiotestsrc is-live=true wave=silence ! audio/x-raw,rate=48000,channels=2 ! sum.sink_0"
+        ))
+        .map_err(wrong)?
+        .downcast::<gst::Pipeline>()
+        .map_err(|_| "pipeline")?;
+        // the clock of a sound card may stop when it is pulled out
+        pipeline.use_clock(Some(&gst::SystemClock::obtain()));
+        let part = |name: &str| pipeline.by_name(name).ok_or_else(|| name.to_string());
+        let (mixer, sum) = (part("mixer")?, part("sum")?);
+        let (pictures, sounds) = (part("pictures")?, part("sounds")?);
+        let base = mixer.static_pad("sink_0").ok_or("sink_0")?;
+        base.set_properties(&[("width", &(width as i32)), ("height", &(height as i32)), ("zorder", &0u32)]);
+
+        let (send, events) = mpsc::unbounded();
+        let view = View::default();
+        let screen = part("view")?.downcast::<gst_app::AppSink>().map_err(|_| "appsink")?;
+        let (slot, ring) = (view.clone(), send.clone());
+        let new_picture = move |sink: &gst_app::AppSink| {
+            let sample = sink.pull_sample().map_err(|_| gst::FlowError::Eos)?;
+            let buffer = sample.buffer().ok_or(gst::FlowError::Error)?;
+            let data = buffer.map_readable().map_err(|_| gst::FlowError::Error)?;
+            // nobody has taken the last one yet: no need to ring again
+            if slot.lock().unwrap().replace(data.to_vec()).is_none() {
+                let _ = ring.unbounded_send(Event::Picture);
+            }
+            Ok(gst::FlowSuccess::Ok)
+        };
+        screen.set_callbacks(gst_app::AppSinkCallbacks::builder().new_sample(new_picture).build());
+
+        let bus = pipeline.bus().ok_or("bus")?;
+        std::thread::spawn(move || {
+            for message in bus.iter_timed(gst::ClockTime::NONE) {
+                if let gst::MessageView::StateChanged(change) = message.view()
+                    && change.current() == gst::State::Null
+                {
+                    continue;
+                }
+                if let Some(event) = understand(&message)
+                    && send.unbounded_send(event).is_err()
+                {
+                    break;
+                }
+            }
+        });
+        let engine = Self {
+            pipeline,
+            mixer,
+            sum,
+            pictures,
+            sounds,
+            seen: HashMap::new(),
+            heard: HashMap::new(),
+            pads: Arc::default(),
+            screens: HashMap::new(),
+            encoders: HashMap::new(),
+            settings: settings.clone(),
+            change: Arc::default(),
+            view,
+        };
+        engine.pipeline.set_state(gst::State::Playing).map_err(|_| "The graphics card does not play along")?;
+        Ok((engine, events))
+    }
+
+    /// The portal has opened a screen or a window for this source.
+    pub fn open_screen(&mut self, id: u32, file: OwnedFd, node: u32) {
+        self.drop_source(id);
+        self.screens.insert(id, (file, node));
+    }
+
+    pub fn has_screen(&self, id: u32) -> bool {
+        self.screens.contains_key(&id)
+    }
+
+    /// Makes a source anew, for one that was lost.
+    pub fn forget(&mut self, id: u32) {
+        self.drop_source(id);
+        self.screens.remove(&id);
+        self.drop_sound(id);
+    }
+
+    fn drop_sound(&mut self, id: u32) {
+        if let Some(branch) = self.heard.remove(&id) {
+            // its track goes on in silence, and hears it again when it comes back
+            for encoder in self.encoders.values() {
+                for (track, _) in encoder.parts.iter().filter(|(_, sound)| *sound == Some(id)) {
+                    cut_off(track);
+                }
+            }
+            self.remove(branch, &self.sum.clone());
+        }
+    }
+
+    /// A sound that joins while something with tracks is being recorded
+    fn join_tracks(&self, id: u32) {
+        let Some(copy) = self.heard.get(&id).and_then(|branch| branch.bin.by_name("copy")) else { return };
+        for encoder in self.encoders.values() {
+            for (track, _) in encoder.parts.iter().filter(|(_, sound)| *sound == Some(id)) {
+                let _ = branch_off(&copy, track);
+            }
+        }
+    }
+
+    fn drop_source(&mut self, id: u32) {
+        self.pads.lock().unwrap().remove(&id);
+        if let Some(branch) = self.seen.remove(&id) {
+            self.remove(branch, &self.mixer.clone());
+        }
+    }
+
+    fn remove(&self, branch: Branch, mixer: &gst::Element) {
+        let bin = branch.bin.clone();
+        if let Some(from) = branch.pad.peer() {
+            let _ = from.unlink(&branch.pad);
+        }
+        mixer.release_request_pad(&branch.pad);
+        let _ = bin.set_state(gst::State::Null);
+        let _ = self.pipeline.remove(&bin);
+    }
+
+    /// Brings the pipeline in line with the project. Gives what could not be started.
+    pub fn follow(&mut self, project: &Project) -> Vec<(u32, String)> {
+        let mut troubles = Vec::new();
+        let gone: Vec<u32> = self.seen.keys().filter(|id| project.source(**id).is_none()).copied().collect();
+        for id in gone {
+            self.drop_source(id);
+            self.screens.remove(&id);
+        }
+        for source in &project.sources {
+            let made = match &source.kind {
+                // these are painted by `paint`
+                Kind::Text { .. } | Kind::Chat | Kind::Image { .. } | Kind::Color { .. } => "painted".into(),
+                Kind::Screen { .. } => "screen".into(),
+                other => format!("{other:?}"),
+            };
+            if self.seen.get(&source.id).is_some_and(|branch| branch.made == made) {
+                continue;
+            }
+            self.drop_source(source.id);
+            if matches!(source.kind, Kind::Screen { .. }) && !self.has_screen(source.id) {
+                continue;
+            }
+            if let Err(err) = self.add_source(source.id, &source.kind, made) {
+                troubles.push((source.id, err));
+            }
+        }
+        for source in &project.sources {
+            let item = project.scene().items.iter().find(|item| item.source == source.id);
+            self.set_effects(source.id, &source.effects, item.map_or((1.0, 1.0), |item| (item.w, item.h)));
+        }
+
+        let mut wanted: Vec<Sound> = project.sounds.clone();
+        for source in &project.sources {
+            if let Kind::Media { .. } = source.kind {
+                wanted.push(Sound { id: source.id, volume: source.volume, muted: source.muted, ..Default::default() });
+            }
+        }
+        let gone: Vec<u32> =
+            self.heard.keys().filter(|id| !wanted.iter().any(|sound| sound.id == **id)).copied().collect();
+        for id in gone {
+            self.drop_sound(id);
+        }
+        for sound in &wanted {
+            let is_media = project.source(sound.id).is_some();
+            let made = format!("{:?} {}", sound.from, sound.clean);
+            if !is_media && self.heard.get(&sound.id).is_none_or(|branch| branch.made != made) {
+                self.drop_sound(sound.id);
+                if let Err(err) = self.add_sound(sound, made) {
+                    troubles.push((sound.id, err));
+                }
+            }
+            self.set_volume(sound.id, sound.volume, sound.muted);
+        }
+        self.place(project.scene());
+        troubles
+    }
+
+    /// Puts something that makes pictures behind the effects and into the mixer.
+    fn join(&mut self, id: u32, bin: gst::Bin, made: String) -> Result<()> {
+        bin.set_property("name", format!("part-{id}"));
+        self.pipeline.add(&bin).map_err(wrong)?;
+        let pad = self.mixer.request_pad_simple("sink_%u").ok_or("sink_%u")?;
+        pad.set_property("alpha", 0.0f64);
+        let from = bin.static_pad("src").ok_or("src")?;
+        let linked = from.link(&pad).map_err(wrong);
+        self.pads.lock().unwrap().insert(id, pad.clone());
+        self.seen.insert(id, Branch { bin: bin.clone(), pad, made });
+        linked?;
+        bin.sync_state_with_parent().map_err(wrong)
+    }
+
+    fn add_source(&mut self, id: u32, kind: &Kind, made: String) -> Result<()> {
+        let end = "glupload ! glcolorconvert ! video/x-raw(memory:GLMemory),format=RGBA ! glshader name=effects";
+        let queue = "queue leaky=downstream max-size-buffers=3 max-size-time=0 max-size-bytes=0";
+        let head = match kind {
+            Kind::Screen { .. } => "pipewiresrc name=from do-timestamp=true keepalive-time=500".into(),
+            // the first of these that the camera can do is taken
+            Kind::Camera { .. } => "v4l2src name=from do-timestamp=true ! capsfilter caps=\
+                \"image/jpeg,width=1920,height=1080,framerate=(fraction)[30/1,60/1];\
+                image/jpeg,width=1280,height=720,framerate=(fraction)[30/1,60/1];\
+                video/x-raw,width=1280,height=720,framerate=(fraction)[24/1,60/1];image/jpeg;video/x-raw\" \
+                ! decodebin ! videoconvert"
+                .to_string(),
+            Kind::Media { .. } => return self.add_media(id, kind, made),
+            _ => "appsrc name=from is-live=true format=time do-timestamp=true max-buffers=1 leaky-type=downstream".into(),
+        };
+        let bin = bin(&format!("{head} ! {queue} ! {end}"))?;
+        let from = bin.by_name("from").ok_or("from")?;
+        match kind {
+            Kind::Screen { .. } => {
+                let (file, node) = self.screens.get(&id).ok_or("screen")?;
+                from.set_property("fd", file.as_raw_fd());
+                from.set_property("path", node.to_string());
+            }
+            Kind::Camera { device } => from.set_property("device", device),
+            _ => {}
+        }
+        bin.by_name("effects").ok_or("effects")?.set_property("fragment", EFFECTS);
+        self.join(id, bin, made)
+    }
+
+    /// A film brings pictures and perhaps sound.
+    fn add_media(&mut self, id: u32, kind: &Kind, made: String) -> Result<()> {
+        let Kind::Media { path, again } = kind else { return Err("media".into()) };
+        let address = gst::glib::filename_to_uri(path, None).map_err(wrong)?;
+        let sees = bin(
+            "queue name=in max-size-time=1000000000 max-size-buffers=0 max-size-bytes=0 ! videoconvert \
+             ! identity sync=true ! glupload ! glcolorconvert \
+             ! video/x-raw(memory:GLMemory),format=RGBA ! glshader name=effects",
+        )?;
+        sees.by_name("effects").ok_or("effects")?.set_property("fragment", EFFECTS);
+        let film = gst::ElementFactory::make("uridecodebin3")
+            .property("uri", address.as_str())
+            .property("instant-uri", true)
+            .build()
+            .map_err(wrong)?;
+        if *again {
+            // asking for the same film again while it ends makes a loop without a gap
+            film.connect("about-to-finish", false, move |values| {
+                let film = values[0].get::<gst::Element>().ok()?;
+                film.set_property("uri", film.property::<String>("uri"));
+                None
+            });
+        }
+        sees.add(&film).map_err(wrong)?;
+        let entry = sees.static_pad("sink").ok_or("sink")?;
+        let inside = sees.by_name("in").and_then(|queue| queue.static_pad("sink")).ok_or("sink")?;
+        // the entry was for the outside, but the film is inside
+        sees.remove_pad(&entry).map_err(wrong)?;
+        let hears = self.sound_end(id)?;
+        hears.set_property("name", format!("part-{id}-sound"));
+        sees.add(&hears).map_err(wrong)?;
+        let way_out = gst::GhostPad::with_target(&hears.static_pad("src").ok_or("src")?).map_err(wrong)?;
+        way_out.set_property("name", "sound");
+        way_out.set_active(true).map_err(wrong)?;
+        sees.add_pad(&way_out).map_err(wrong)?;
+        let sum = self.sum.request_pad_simple("sink_%u").ok_or("sink_%u")?;
+        let ear = hears.static_pad("sink").ok_or("sink")?;
+        film.connect_pad_added(move |_, pad| {
+            let to = if pad.name().starts_with("video") { &inside } else { &ear };
+            if !to.is_linked() {
+                let _ = pad.link(to);
+            }
+        });
+        self.join(id, sees.clone(), made)?;
+        way_out.link(&sum).map_err(wrong)?;
+        self.heard.insert(id, Branch { bin: hears, pad: sum, made: String::new() });
+        self.join_tracks(id);
+        Ok(())
+    }
+
+    fn sound_end(&self, id: u32) -> Result<gst::Bin> {
+        bin(&format!(
+            "queue name=in ! audioconvert ! audioresample \
+             ! audio/x-raw,format=F32LE,rate=48000,channels=2,layout=interleaved \
+             ! volume name=volume ! level name=level-{id} interval=60000000 ! tee name=copy allow-not-linked=true"
+        ))
+        .and_then(|bin| {
+            // the way out is one of the copies, others are for tracks of their own
+            let copy = bin.by_name("copy").ok_or("copy")?;
+            let out = copy.request_pad_simple("src_%u").ok_or("src_%u")?;
+            let out = gst::GhostPad::with_target(&out).map_err(wrong)?;
+            out.set_property("name", "src");
+            bin.add_pad(&out).map_err(wrong)?;
+            Ok(bin)
+        })
+    }
+
+    fn add_sound(&mut self, sound: &Sound, made: String) -> Result<()> {
+        let from = match &sound.from {
+            From::Program(_) => make("pipewiresrc")?,
+            _ => make("pulsesrc")?,
+        };
+        set(&from, &[("provide-clock", "false"), ("do-timestamp", "true"), ("client-name", "Ween Studio")]);
+        match &sound.from {
+            From::Desktop => from.set_property("device", "@DEFAULT_MONITOR@"),
+            From::Microphone(name) if name.is_empty() => from.set_property("device", "@DEFAULT_SOURCE@"),
+            From::Microphone(name) => from.set_property("device", name),
+            From::Program(name) => from.set_property("target-object", name),
+        }
+        let end = self.sound_end(sound.id)?;
+        let whole = gst::Bin::with_name(&format!("part-{}", sound.id));
+        whole.add_many([&from]).map_err(wrong)?;
+        whole.add(&end).map_err(wrong)?;
+        if sound.clean {
+            let clean = bin(
+                "audioconvert ! audioresample ! audio/x-raw,format=S16LE,rate=48000,channels=1 \
+                 ! webrtcdsp echo-cancel=false noise-suppression=true noise-suppression-level=high \
+                   gain-control=true high-pass-filter=true",
+            )?;
+            whole.add(&clean).map_err(wrong)?;
+            gst::Element::link_many([&from, clean.upcast_ref(), end.upcast_ref()]).map_err(wrong)?;
+        } else {
+            from.link(&end).map_err(wrong)?;
+        }
+        let out = gst::GhostPad::with_target(&end.static_pad("src").ok_or("src")?).map_err(wrong)?;
+        whole.add_pad(&out).map_err(wrong)?;
+        self.pipeline.add(&whole).map_err(wrong)?;
+        let pad = self.sum.request_pad_simple("sink_%u").ok_or("sink_%u")?;
+        self.heard.insert(sound.id, Branch { bin: whole.clone(), pad: pad.clone(), made });
+        out.link(&pad).map_err(wrong)?;
+        self.join_tracks(sound.id);
+        whole.sync_state_with_parent().map_err(wrong)
+    }
+
+    fn set_volume(&self, id: u32, volume: f64, muted: bool) {
+        if let Some(knob) = self.heard.get(&id).and_then(|branch| branch.bin.by_name("volume")) {
+            knob.set_properties(&[("volume", &volume.clamp(0.0, 4.0)), ("mute", &muted)]);
+        }
+    }
+
+    /// `size` is the part of the picture that the source covers.
+    pub fn set_effects(&self, id: u32, effects: &Effects, size: (f32, f32)) {
+        let (width, height) = self.settings.size();
+        let (width, height) = ((size.0 * width as f32).max(1.0), (size.1 * height as f32).max(1.0));
+        if let Some(shader) = self.seen.get(&id).and_then(|branch| branch.bin.by_name("effects")) {
+            shader.set_property("uniforms", uniforms(effects, width, height));
+        }
+    }
+
+    /// Gives a painted source its picture: RGBA, width and height.
+    pub fn paint(&self, id: u32, data: Vec<u8>, width: u32, height: u32) {
+        let from = self.seen.get(&id).and_then(|branch| branch.bin.by_name("from"));
+        let Some(from) = from.and_then(|from| from.downcast::<gst_app::AppSrc>().ok()) else { return };
+        let caps = gst::Caps::builder("video/x-raw")
+            .field("format", "RGBA")
+            .field("width", width as i32)
+            .field("height", height as i32)
+            .field("framerate", gst::Fraction::new(0, 1))
+            .build();
+        let sample = gst::Sample::builder().buffer(&gst::Buffer::from_slice(data)).caps(&caps).build();
+        let _ = from.push_sample(&sample);
+    }
+
+    /// The size of the pictures that a source delivers, once it does.
+    pub fn size_of(&self, id: u32) -> Option<(i32, i32)> {
+        let shader = self.seen.get(&id)?.bin.by_name("effects")?;
+        let caps = shader.static_pad("sink")?.current_caps()?;
+        let shape = caps.structure(0)?;
+        Some((shape.get("width").ok()?, shape.get("height").ok()?))
+    }
+
+    pub fn place(&self, scene: &Scene) {
+        self.change.fetch_add(1, Relaxed);
+        put(&self.pads, &placed(scene), self.settings.size());
+    }
+
+    /// Moves from one scene to the next.
+    pub fn change(&self, from: Scene, to: Scene, change: Change, time: Duration) {
+        let mine = self.change.fetch_add(1, Relaxed) + 1;
+        let (count, pads) = (self.change.clone(), self.pads.clone());
+        let (size, frame) = (self.settings.size(), Duration::from_secs(1) / self.settings.fps);
+        std::thread::spawn(move || {
+            let start = Instant::now();
+            while count.load(Relaxed) == mine {
+                let t = start.elapsed().as_secs_f32() / time.as_secs_f32();
+                put(&pads, &moment(change, &from, &to, t), size);
+                if t >= 1.0 {
+                    break;
+                }
+                std::thread::sleep(frame);
+            }
+        });
+    }
+
+    // ------------------------------------------------------------ encoding
+
+    /// Lets an output have the encoded pictures and sounds of this use, and starts encoding if
+    /// nobody has asked for it before.
+    pub fn attach(&mut self, purpose: Use, output: Arc<Output>) -> Result<()> {
+        if !self.encoders.contains_key(&purpose) {
+            let encoder = self.encoder(purpose)?;
+            self.encoders.insert(purpose, encoder);
+        }
+        let encoder = &self.encoders[&purpose];
+        encoder.takers.lock().unwrap().push(output);
+        self.key_picture(purpose);
+        Ok(())
+    }
+
+    /// Every output begins with a whole picture, so ask for one instead of waiting for it.
+    pub fn key_picture(&self, purpose: Use) {
+        if let Some(encoder) = self.encoders.get(&purpose) {
+            let wish = gst::Structure::builder("GstForceKeyUnit").field("all-headers", true).build();
+            if let Some(pad) = encoder.video.static_pad("src") {
+                pad.send_event(gst::event::CustomUpstream::new(wish));
+            }
+        }
+    }
+
+    /// Takes an output away again; the last one switches the encoder off.
+    pub fn detach(&mut self, purpose: Use, output: &Arc<Output>) {
+        let Some(encoder) = self.encoders.get(&purpose) else { return };
+        let mut takers = encoder.takers.lock().unwrap();
+        takers.retain(|taker| !Arc::ptr_eq(taker, output));
+        let idle = takers.is_empty();
+        drop(takers);
+        if idle && let Some(encoder) = self.encoders.remove(&purpose) {
+            for (part, _) in encoder.parts {
+                cut_off(&part);
+                let _ = part.set_state(gst::State::Null);
+                let _ = self.pipeline.remove(&part);
+            }
+        }
+    }
+
+    /// How many sounds are on their own track after the mix.
+    pub fn tracks(&self, purpose: Use) -> usize {
+        if purpose == Use::Stream || !self.settings.tracks { 0 } else { self.heard.len() }
+    }
+
+    pub fn codec(&self, purpose: Use) -> Codec {
+        if purpose == Use::File { self.settings.codec } else { Codec::H264 }
+    }
+
+    /// Slow networks get a smaller stream, and more again when they recover.
+    pub fn set_kbps(&mut self, kbps: u32) {
+        if let Some(encoder) = self.encoders.get_mut(&Use::Stream)
+            && encoder.kbps != kbps
+        {
+            encoder.kbps = kbps;
+            let unit = if encoder.video.type_().name().contains("OpenH264") { 1000 } else { 1 };
+            set(&encoder.video, &[("bitrate", &(kbps * unit).to_string())]);
+        }
+    }
+
+    pub fn kbps(&self) -> u32 {
+        self.encoders.get(&Use::Stream).map_or(0, |encoder| encoder.kbps)
+    }
+
+    fn encoder(&self, purpose: Use) -> Result<Encoder> {
+        let settings = &self.settings;
+        let codec = self.codec(purpose);
+        let name = encoder_for(codec).ok_or("There is no encoder for this format")?;
+        let kbps = settings.stream_kbps;
+        let (width, height) = match purpose {
+            Use::Stream if settings.stream_height != 0 && settings.stream_height < settings.height => {
+                (wide(settings.stream_height), settings.stream_height)
+            }
+            // the middle of the picture, 9:16
+            Use::Upright => ((settings.height * 9 / 16).next_multiple_of(2), settings.height),
+            _ => settings.size(),
+        };
+        let shape = if purpose == Use::Upright {
+            let side = 0.5 - width as f32 / wide(settings.height) as f32 / 2.0;
+            format!("gltransformation name=upright scale-x={} ! ", 1.0 / (1.0 - 2.0 * side))
+        } else {
+            String::new()
+        };
+        let (parser, form) = match codec {
+            Codec::H264 => ("h264parse config-interval=-1", "video/x-h264,stream-format=avc,alignment=au"),
+            Codec::Hevc => ("h265parse config-interval=-1", "video/x-h265,stream-format=hvc1,alignment=au"),
+            Codec::Av1 => ("av1parse", "video/x-av1,stream-format=obu-stream,alignment=tu"),
+        };
+        let input = if name == "x264enc" || name == "x265enc" || name.starts_with("svt") || name == "openh264enc" {
+            "I420"
+        } else {
+            "NV12"
+        };
+        let pictures = bin(&format!(
+            "queue max-size-buffers=8 max-size-time=0 max-size-bytes=0 ! {shape}glcolorscale \
+             ! video/x-raw(memory:GLMemory),width={width},height={height},pixel-aspect-ratio=1/1 \
+             ! glcolorconvert ! video/x-raw(memory:GLMemory),format={input} ! gldownload ! video/x-raw,format={input} \
+             ! queue max-size-buffers=4 max-size-time=0 max-size-bytes=0 ! {name} name=encoder ! {parser} ! {form} \
+             ! appsink name=out sync=false async=false"
+        ))?;
+        let video = pictures.by_name("encoder").ok_or("encoder")?;
+        tune(&video, name, purpose, settings);
+        let takers = Takers::default();
+        let mut parts = vec![(pictures, None, Some(self.pictures.clone()))];
+        parts.push((self.sound_encoder(purpose, false)?, None, Some(self.sounds.clone())));
+        if self.tracks(purpose) > 0 {
+            let mut each: Vec<_> = self.heard.iter().collect();
+            each.sort_by_key(|(id, _)| **id);
+            for (id, branch) in each {
+                parts.push((self.sound_encoder(purpose, true)?, Some(*id), branch.bin.by_name("copy")));
+            }
+        }
+        let mut done = Vec::new();
+        for (track, (part, sound, tee)) in parts.into_iter().enumerate() {
+            let out = part.by_name("out").and_downcast::<gst_app::AppSink>().ok_or("out")?;
+            let takers = takers.clone();
+            let give = move |sink: &gst_app::AppSink| {
+                let sample = sink.pull_sample().map_err(|_| gst::FlowError::Eos)?;
+                if let Some(piece) = Piece::new(track, &sample) {
+                    for taker in takers.lock().unwrap().iter() {
+                        taker.take(&piece);
+                    }
+                }
+                Ok(gst::FlowSuccess::Ok)
+            };
+            out.set_callbacks(gst_app::AppSinkCallbacks::builder().new_sample(give).build());
+            self.pipeline.add(&part).map_err(wrong)?;
+            part.sync_state_with_parent().map_err(wrong)?;
+            branch_off(&tee.ok_or("tee")?, &part)?;
+            done.push((part, sound));
+        }
+        Ok(Encoder { parts: done, video, takers, kbps })
+    }
+
+    /// A track of its own must never dry up, a file would wait for it.
+    fn sound_encoder(&self, purpose: Use, steady: bool) -> Result<gst::Bin> {
+        let rate = if purpose == Use::Stream { 160_000 } else { 256_000 };
+        let name = if gst::ElementFactory::find("fdkaacenc").is_some() { "fdkaacenc" } else { "avenc_aac" };
+        let keep = if steady {
+            "! audiomixer name=keep force-live=true latency=30000000 ! audio/x-raw,rate=48000,channels=2"
+        } else {
+            ""
+        };
+        let silence = if steady {
+            "audiotestsrc is-live=true wave=silence ! audio/x-raw,format=F32LE,rate=48000,channels=2 ! keep."
+        } else {
+            ""
+        };
+        bin(&format!(
+            "queue max-size-time=2000000000 max-size-buffers=0 max-size-bytes=0 {keep} ! audioconvert ! audioresample \
+             ! {name} bitrate={rate} ! aacparse ! audio/mpeg,mpegversion=4,stream-format=raw \
+             ! appsink name=out sync=false async=false {silence}"
+        ))
+    }
+}
+
+impl Drop for Engine {
+    fn drop(&mut self) {
+        self.change.fetch_add(1, Relaxed);
+        let _ = self.pipeline.set_state(gst::State::Null);
+    }
+}
+
+fn put(pads: &Mutex<HashMap<u32, gst::Pad>>, places: &[Placed], (width, height): (u32, u32)) {
+    let (width, height) = (width as f32, height as f32);
+    for (id, pad) in pads.lock().unwrap().iter() {
+        let Some(at) = places.iter().position(|place| place.source == *id) else {
+            pad.set_property("alpha", 0.0f64);
+            continue;
+        };
+        let place = &places[at];
+        let pixels = |part: f32, all: f32| (part * all).round() as i32;
+        pad.set_properties(&[
+            ("xpos", &pixels(place.x, width)),
+            ("ypos", &pixels(place.y, height)),
+            ("width", &pixels(place.w, width).max(1)),
+            ("height", &pixels(place.h, height).max(1)),
+            ("zorder", &(at as u32 + 1)),
+            ("alpha", &(place.alpha.clamp(0.0, 1.0) as f64)),
+        ]);
+    }
+}
+
+/// The number of the source that a message is about.
+fn whose(element: Option<&gst::Object>) -> Option<u32> {
+    let mut at = element.cloned();
+    while let Some(object) = at {
+        if let Some(rest) = object.name().strip_prefix("part-") {
+            return rest.split('-').next()?.parse().ok();
+        }
+        at = object.parent();
+    }
+    None
+}
+
+fn understand(message: &gst::Message) -> Option<Event> {
+    match message.view() {
+        gst::MessageView::Element(element) => {
+            let level = element.structure().filter(|level| level.name() == "level")?;
+            let id = message.src()?.name().strip_prefix("level-")?.parse().ok()?;
+            let peaks = level.get::<gst::glib::ValueArray>("peak").ok()?;
+            let loudest = peaks.iter().filter_map(|peak| peak.get::<f64>().ok()).fold(-90.0, f64::max);
+            Some(Event::Loud(id, loudest))
+        }
+        gst::MessageView::Error(error) => {
+            let text = error.error().message().to_string();
+            Some(match whose(message.src()) {
+                Some(id) => Event::Lost(id, text),
+                None => Event::Broken(text),
+            })
+        }
+        _ => None,
+    }
+}
+
+/// The encoders that can make a format, the best first: graphics cards, then the processor.
+fn candidates(codec: Codec) -> &'static [&'static str] {
+    match codec {
+        Codec::H264 => &["nvautogpuh264enc", "nvh264enc", "vah264enc", "vah264lpenc", "x264enc", "openh264enc"],
+        Codec::Hevc => &["nvautogpuh265enc", "nvh265enc", "vah265enc", "vah265lpenc", "x265enc"],
+        Codec::Av1 => &["nvautogpuav1enc", "nvav1enc", "vaav1enc", "vaav1lpenc", "svtav1enc"],
+    }
+}
+
+/// The best encoder that really works here. Trying takes a moment, so the answer is kept.
+pub fn encoder_for(codec: Codec) -> Option<&'static str> {
+    static KNOWN: LazyLock<Mutex<HashMap<Codec, Option<&'static str>>>> = LazyLock::new(Default::default);
+    let mut known = KNOWN.lock().unwrap();
+    *known.entry(codec).or_insert_with(|| candidates(codec).iter().copied().find(|name| works(name)))
+}
+
+fn works(name: &str) -> bool {
+    if gst::ElementFactory::find(name).is_none() {
+        return false;
+    }
+    let trial = gst::parse::launch(&format!(
+        "videotestsrc num-buffers=4 ! video/x-raw,width=1280,height=720,framerate=30/1 ! videoconvert ! {name} ! fakesink"
+    ));
+    let Ok(trial) = trial else { return false };
+    let good = trial.set_state(gst::State::Playing).is_ok()
+        && trial.bus().is_some_and(|bus| {
+            let ends = [gst::MessageType::Eos, gst::MessageType::Error];
+            bus.timed_pop_filtered(gst::ClockTime::from_seconds(5), &ends)
+                .is_some_and(|message| message.type_() == gst::MessageType::Eos)
+        });
+    let _ = trial.set_state(gst::State::Null);
+    good
+}
+
+pub fn on_graphics_card(name: &str) -> bool {
+    name.starts_with("nv") || name.starts_with("va")
+}
+
+fn tune(encoder: &gst::Element, name: &str, purpose: Use, settings: &Settings) {
+    let every = (settings.fps * 2).to_string();
+    let kbps = settings.stream_kbps.to_string();
+    let common = [
+        ("key-int-max", every.as_str()),
+        ("gop-size", &every),
+        ("b-frames", "0"),
+        ("bframes", "0"),
+        ("zerolatency", "true"),
+        ("aud", "false"),
+    ];
+    set(encoder, &common);
+    if purpose == Use::Stream {
+        match name {
+            "x264enc" => set(encoder, &[("pass", "cbr"), ("speed-preset", "veryfast"), ("tune", "zerolatency")]),
+            "openh264enc" => set(encoder, &[("rate-control", "bitrate"), ("complexity", "low")]),
+            _ => set(encoder, &[("rate-control", "cbr"), ("preset", "p4"), ("target-usage", "4")]),
+        }
+        let bits = if name == "openh264enc" { format!("{kbps}000") } else { kbps };
+        set(encoder, &[("bitrate", &bits)]);
+        return;
+    }
+    let steps = match settings.codec {
+        Codec::Av1 if purpose == Use::File => ["150", "120", "95", "60"],
+        _ => ["30", "25", "21", "16"],
+    };
+    let step = steps[settings.quality as usize];
+    match name {
+        "x264enc" => set(encoder, &[("pass", "quant"), ("quantizer", step), ("speed-preset", "superfast")]),
+        "x265enc" => set(encoder, &[("qp", step), ("speed-preset", "ultrafast"), ("option-string", "bframes=0")]),
+        "svtav1enc" => set(encoder, &[("crf", if step == "60" { "18" } else { "30" }), ("preset", "10")]),
+        "openh264enc" => set(encoder, &[("rate-control", "quality"), ("bitrate", "20000000"), ("complexity", "low")]),
+        _ => set(
+            encoder,
+            &[
+                ("rate-control", if name.starts_with("nv") { "constqp" } else { "cqp" }),
+                ("qpi", step),
+                ("qpp", step),
+                ("qp-i", step),
+                ("qp-p", step),
+                ("qp-const-i", step),
+                ("qp-const-p", step),
+                ("preset", "p4"),
+            ],
+        ),
+    }
+}
+
+/// Cameras and microphones that are plugged in: name for people, name for the computer.
+pub fn devices(class: &str) -> Vec<(String, String)> {
+    let monitor = gst::DeviceMonitor::new();
+    monitor.add_filter(Some(class), None);
+    if monitor.start().is_err() {
+        return vec![];
+    }
+    let mut found: Vec<(String, String)> = Vec::new();
+    for device in monitor.devices() {
+        let Some(about) = device.properties() else { continue };
+        let keys = ["device.path", "api.v4l2.path", "node.name", "device.name"];
+        let address = keys.iter().find_map(|key| about.get::<String>(*key).ok());
+        if let Some(address) = address
+            && !address.ends_with(".monitor")
+            && !found.iter().any(|(_, known)| *known == address)
+            && (class != "Video/Source" || address.starts_with("/dev/"))
+        {
+            found.push((device.display_name().to_string(), address));
+        }
+    }
+    monitor.stop();
+    found
+}
+
+#[cfg(test)]
+mod tests {
+    use std::{path::PathBuf, process::Command};
+
+    use cosmic::iced::futures::{StreamExt, executor::block_on};
+
+    use super::super::{
+        output::{Status, Target},
+        project::{Item, Source},
+    };
+    use super::*;
+
+    fn wait(seconds: f32) {
+        std::thread::sleep(Duration::from_secs_f32(seconds));
+    }
+
+    fn probe(path: &PathBuf) -> String {
+        let show = ["-v", "error", "-show_entries", "stream=codec_name,width,height,avg_frame_rate:format=duration"];
+        let output = Command::new("ffprobe").args(show).args(["-of", "compact"]).arg(path).output().unwrap();
+        String::from_utf8_lossy(&output.stdout).into_owned() + &String::from_utf8_lossy(&output.stderr)
+    }
+
+    /// Run by hand, in a session with a graphics card: `cargo test -- --ignored`
+    #[test]
+    #[ignore = "needs a graphics card"]
+    fn everything_flows() {
+        let folder = PathBuf::from(std::env::var_os("OUT").unwrap());
+        let mut project = Project::default();
+        project.settings.tracks = true;
+        let color = |id, color| Source { id, kind: Kind::Color { color }, ..Default::default() };
+        project.sources = vec![color(10, [20, 40, 120]), color(11, [255, 120, 40])];
+        project.sources[1].effects = Effects { round: 1.0, border: 0.04, ..Default::default() };
+        let small = Item { source: 11, x: 0.1, y: 0.1, w: 0.225, h: 0.4, ..Default::default() };
+        project.scene_mut().items = vec![Item { source: 10, ..Default::default() }, small];
+        project.scenes.push(Scene { name: "b".into(), items: vec![Item { x: 0.6, y: 0.5, ..small }] });
+
+        let start = Instant::now();
+        let (mut engine, mut events) = Engine::new(&project.settings).unwrap();
+        std::thread::spawn(move || {
+            while let Some(event) = block_on(events.next()) {
+                match event {
+                    Event::Picture | Event::Loud(..) => {}
+                    other => println!("{other:?}"),
+                }
+            }
+        });
+        println!("troubles {:?}", engine.follow(&project));
+        engine.paint(10, [20, 40, 120, 255].repeat(64), 8, 8);
+        engine.paint(11, [255, 120, 40, 255].repeat(64), 8, 8);
+        while engine.view.lock().unwrap().is_none() {
+            wait(0.01);
+            assert!(start.elapsed().as_secs() < 10, "no picture");
+        }
+        println!("first picture after {:?}", start.elapsed());
+        let moving = |engine: &Engine, what: &str| {
+            let mut pictures = 0;
+            for _ in 0..50 {
+                wait(0.01);
+                pictures += engine.view.lock().unwrap().take().is_some() as u32;
+            }
+            println!("{pictures} pictures in half a second {what}");
+        };
+        moving(&engine, "at first");
+        moving(&engine, "then");
+        println!("encoders {:?} {:?} {:?}", encoder_for(Codec::H264), encoder_for(Codec::Hevc), encoder_for(Codec::Av1));
+
+        let tracks = engine.tracks(Use::File);
+        let file = Output::new(Target::File(folder.join("a.mkv")), tracks).unwrap();
+        let memory = Output::new(Target::Memory(Duration::from_secs(3)), tracks).unwrap();
+        let net = Output::new(Target::Net(1, "rtmp://127.0.0.1:1935/live/key".into()), 0).unwrap();
+        engine.attach(Use::File, file.clone()).unwrap();
+        engine.attach(Use::File, memory.clone()).unwrap();
+        moving(&engine, "with a file");
+        engine.attach(Use::Stream, net.clone()).unwrap();
+        moving(&engine, "with a stream");
+        wait(2.5);
+        let (from, to) = (project.scenes[0].clone(), project.scenes[1].clone());
+        engine.change(from, to, Change::Glide, Duration::from_millis(400));
+        wait(0.15);
+        let half = engine.view.lock().unwrap().clone().unwrap();
+        std::fs::write(folder.join("half.rgba"), half).unwrap();
+        file.rest(true);
+        wait(2.0);
+        file.rest(false);
+        engine.key_picture(Use::File);
+        wait(2.0);
+        // a microphone that is pulled out and comes back, while everything runs
+        engine.forget(1);
+        wait(0.5);
+        println!("again {:?}", engine.follow(&project));
+        wait(1.0);
+        println!("file {:?} {:?}, net {:?} {} bytes, lag {:?}", file.length(), file.status(), net.status(), net.bytes.load(Relaxed), net.lag());
+        assert_eq!(net.status(), Status::Running);
+        engine.detach(Use::File, &file);
+        engine.detach(Use::Stream, &net);
+        net.finish(false).unwrap();
+        let film = file.finish(true).unwrap().unwrap();
+        println!("{} {}", film.display(), probe(&film));
+        wait(1.0);
+        let clip = memory.save(folder.join("clip.mkv"), false).unwrap().unwrap();
+        println!("{} {}", clip.display(), probe(&clip));
+        engine.detach(Use::File, &memory);
+        assert!(engine.encoders.is_empty());
+        // everything still moves after the encoders have gone
+        engine.view.lock().unwrap().take();
+        wait(0.3);
+        assert!(engine.view.lock().unwrap().is_some());
+        println!("stream: {}", probe(&folder.join("net.flv")));
+    }
+}

@@ -1,0 +1,55 @@
+//! Asks the desktop for a screen or a window. The person chooses which, and only once.
+
+use std::{fmt, os::fd::OwnedFd, sync::{Arc, Mutex}};
+
+use ashpd::desktop::{
+    PersistMode, Session,
+    screencast::{CursorMode, Screencast, SelectSourcesOptions, SourceType},
+};
+
+/// What the desktop has opened.
+#[derive(Clone)]
+pub struct Opened {
+    /// The connection to PipeWire, taken out once by the engine
+    pub file: Arc<Mutex<Option<OwnedFd>>>,
+    pub node: u32,
+    /// Opens the same screen again without a question
+    pub token: String,
+    pub size: Option<(i32, i32)>,
+    session: Arc<Session<Screencast>>,
+}
+
+impl fmt::Debug for Opened {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        write!(f, "Opened({})", self.node)
+    }
+}
+
+pub async fn open(token: String) -> Result<Opened, String> {
+    ask(token).await.map_err(|err| err.to_string())
+}
+
+async fn ask(token: String) -> ashpd::Result<Opened> {
+    let portal = Screencast::new().await?;
+    let session = portal.create_session(Default::default()).await?;
+    let wish = SelectSourcesOptions::default()
+        .set_cursor_mode(CursorMode::Embedded)
+        .set_sources(SourceType::Monitor | SourceType::Window)
+        .set_multiple(false)
+        .set_restore_token(Some(token.as_str()).filter(|token| !token.is_empty()))
+        .set_persist_mode(PersistMode::ExplicitlyRevoked);
+    portal.select_sources(&session, wish).await?;
+    let answer = portal.start(&session, None, Default::default()).await?.response()?;
+    let stream = answer.streams().first().ok_or(ashpd::Error::NoResponse)?;
+    let (node, size) = (stream.pipe_wire_node_id(), stream.size());
+    let token = answer.restore_token().unwrap_or_default().to_string();
+    let file = portal.open_pipe_wire_remote(&session, Default::default()).await?;
+    Ok(Opened { file: Arc::new(Mutex::new(Some(file))), node, token, size, session: Arc::new(session) })
+}
+
+impl Opened {
+    /// Ends the sharing, and with it the sign that the desktop shows.
+    pub async fn close(self) {
+        let _ = self.session.close().await;
+    }
+}
