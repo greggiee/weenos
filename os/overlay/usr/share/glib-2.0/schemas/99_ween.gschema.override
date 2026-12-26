@@ -1,0 +1,6 @@
+[org.gnome.desktop.interface]
+cursor-theme='Ween-Glass'
+cursor-size=28
+icon-theme='Ween'
+gtk-theme='adw-gtk3-dark'
+color-scheme='prefer-dark'

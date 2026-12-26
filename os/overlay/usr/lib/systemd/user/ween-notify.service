@@ -1,0 +1,10 @@
+[Unit]
+Description=Tell about updates of Ween OS
+After=graphical-session.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/ween notify
+
+[Install]
+WantedBy=graphical-session.target

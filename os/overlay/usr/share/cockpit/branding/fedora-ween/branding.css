@@ -1,0 +1,81 @@
+/* The installer in the liquid glass of Ween OS */
+:root, .pf-v6-theme-dark, .anaconda {
+    --ween-glass: rgb(255 255 255 / 7%);
+    --ween-line: rgb(255 255 255 / 16%);
+    --ween-accent: #5ff2dc;
+    --pf-t--global--background--color--primary--default: transparent;
+    --pf-t--global--background--color--secondary--default: transparent;
+    --pf-t--global--background--color--floating--default: #1b2550;
+    --pf-t--global--background--color--floating--secondary--default: #202c5e;
+    --pf-t--global--background--color--control--default: rgb(255 255 255 / 9%);
+    --pf-t--global--color--brand--default: var(--ween-accent);
+    --pf-t--global--color--brand--hover: #a4fff1;
+    --pf-t--global--color--brand--clicked: #a4fff1;
+    --pf-t--global--text--color--on-brand--default: #071019;
+    --pf-t--global--text--color--on-brand--hover: #071019;
+    --pf-t--global--text--color--link--default: var(--ween-accent);
+    --pf-t--global--text--color--link--hover: #a4fff1;
+    --pf-t--global--border--color--default: var(--ween-line);
+    --pf-t--global--border--radius--control--default: 12px;
+}
+body, .ct-page-fill {
+    font-family: Inter, RedHatText, sans-serif;
+}
+body {
+    background:
+        radial-gradient(60rem 34rem at 88% -8%, rgb(134 109 255 / 55%), transparent 70%),
+        radial-gradient(70rem 40rem at 100% 105%, rgb(56 190 201 / 50%), transparent 70%),
+        radial-gradient(50rem 34rem at -8% 100%, rgb(94 70 190 / 45%), transparent 70%),
+        #0b0f22 !important;
+}
+.ct-page-fill, .pf-v6-c-page, .pf-v6-c-page__main-container, .pf-v6-c-wizard, .pf-v6-c-wizard__main,
+.pf-v6-c-wizard__inner-wrap, .pf-v6-c-page__main-section {
+    background: transparent !important;
+}
+.pf-v6-c-page__main-group, .pf-v6-c-page__main-section.pf-m-sticky-top, #installation-wizard-header, .installation-header {
+    background: var(--ween-glass) !important;
+}
+.pf-v6-c-page__main-container {
+    border: 0;
+}
+.pf-v6-c-wizard__nav, .pf-v6-c-wizard__footer {
+    background: var(--ween-glass) !important;
+    border: 1px solid var(--ween-line) !important;
+    border-radius: 22px;
+    margin: 14px;
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 22%), 0 18px 40px rgb(0 0 0 / 25%);
+}
+.pf-v6-c-wizard__nav {
+    height: calc(100% - 28px);
+}
+.pf-v6-c-wizard__nav-link.pf-m-current {
+    background: linear-gradient(120deg, rgb(95 242 220 / 26%), rgb(134 109 255 / 26%)) !important;
+    border-radius: 12px;
+}
+.pf-v6-c-button {
+    border-radius: 999px;
+    transition: transform .25s cubic-bezier(.3, 1.7, .5, 1), filter .2s;
+}
+.pf-v6-c-button:not(:disabled):hover {
+    transform: scale(1.04);
+}
+.pf-v6-c-button:not(:disabled):active {
+    transform: scale(.96);
+}
+.pf-v6-c-button.pf-m-primary:not(:disabled) {
+    background: linear-gradient(120deg, #5ff2dc, #8f9bff);
+    color: #071019;
+}
+.logo {
+    background-image: url("logo.png") !important;
+    filter: none !important;
+    mix-blend-mode: normal !important;
+}
+@media (prefers-reduced-motion: no-preference) {
+    .pf-v6-c-wizard__main-body > * {
+        animation: ween-in .45s cubic-bezier(.2, .9, .3, 1.1) both;
+    }
+    @keyframes ween-in {
+        from { opacity: 0; transform: translateY(18px) scale(.985); }
+    }
+}

@@ -77,6 +77,7 @@ fn defaults() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     Glass::default().save()?;
     look::apply_look(&look::LOOKS[0])?;
     look::set_cursor(look::CURSORS[0].0, 28)?;
+    look::set_apps()?;
     Ok(())
 }
 

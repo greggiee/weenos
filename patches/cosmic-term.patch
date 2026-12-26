@@ -707,9 +707,20 @@ index dcc3635..08cdc95 100644
      <p xml:lang="cs">Emulátor terminálu pro pracovní prostředí COSMIC</p>
      <p xml:lang="pl">Emulator terminala dla pulpitu COSMIC</p>
 diff --git a/src/config.rs b/src/config.rs
-index caedf4d..61788b5 100644
+index caedf4d..c77fc19 100644
 --- a/src/config.rs
 +++ b/src/config.rs
+@@ -14,8 +14,8 @@ use std::sync::OnceLock;
+ use crate::{fl, localize::LANGUAGE_SORTER, shortcuts::Shortcuts};
+ 
+ pub const CONFIG_VERSION: u64 = 1;
+-pub const COSMIC_THEME_DARK: &str = "COSMIC Dark";
+-pub const COSMIC_THEME_LIGHT: &str = "COSMIC Light";
++pub const COSMIC_THEME_DARK: &str = "Ween Dark";
++pub const COSMIC_THEME_LIGHT: &str = "Ween Light";
+ 
+ #[derive(Clone, Copy, Debug, Deserialize, Eq, Hash, PartialEq, Serialize)]
+ pub enum AppTheme {
 @@ -229,6 +229,8 @@ pub struct Config {
      pub font_stretch: u16,
      pub font_size_zoom_step_mul_100: u16,
@@ -719,7 +730,14 @@ index caedf4d..61788b5 100644
      pub profiles: BTreeMap<ProfileId, Profile>,
      pub show_headerbar: bool,
      pub show_pane_borders: bool,
-@@ -259,6 +261,7 @@ impl Default for Config {
+@@ -253,12 +255,13 @@ impl Default for Config {
+             dim_font_weight: Weight::NORMAL.0,
+             focus_follow_mouse: false,
+             tab_new_inherit_working_directory: false,
+-            font_name: "Noto Sans Mono".to_string(),
++            font_name: "JetBrains Mono".to_string(),
+             font_size: 14,
+             font_size_zoom_step_mul_100: 100,
              font_stretch: Stretch::Normal.to_number(),
              font_weight: Weight::NORMAL.0,
              opacity: 100,
@@ -729,7 +747,7 @@ index caedf4d..61788b5 100644
              show_pane_borders: false,
 diff --git a/src/effects.rs b/src/effects.rs
 new file mode 100644
-index 0000000..518ad0f
+index 0000000..586e87f
 --- /dev/null
 +++ b/src/effects.rs
 @@ -0,0 +1,393 @@
@@ -773,7 +791,7 @@ index 0000000..518ad0f
 +impl Default for Effects {
 +    fn default() -> Self {
 +        Self {
-+            aurora: 45,
++            aurora: 70,
 +            glow: 60,
 +            glide: true,
 +            sparks: true,
@@ -1367,3 +1385,72 @@ index d3b743a..1844faf 100644
          }
      }
  }
+diff --git a/src/terminal_theme.rs b/src/terminal_theme.rs
+index 659644f..f96cd4c 100644
+--- a/src/terminal_theme.rs
++++ b/src/terminal_theme.rs
+@@ -156,37 +156,37 @@ pub fn cosmic_dark() -> Colors {
+         }
+     };
+ 
+-    colors[NamedColor::Black] = Some(encode_rgb(0x1B1B1B));
+-    colors[NamedColor::Red] = Some(encode_rgb(0xF16161));
+-    colors[NamedColor::Green] = Some(encode_rgb(0x7CB987));
+-    colors[NamedColor::Yellow] = Some(encode_rgb(0xDDC74C));
+-    colors[NamedColor::Blue] = Some(encode_rgb(0x6296BE));
+-    colors[NamedColor::Magenta] = Some(encode_rgb(0xBE6DEE));
+-    colors[NamedColor::Cyan] = Some(encode_rgb(0x49BAC8));
+-    colors[NamedColor::White] = Some(encode_rgb(0xBEBEBE));
+-
+-    colors[NamedColor::BrightBlack] = Some(encode_rgb(0x808080));
+-    colors[NamedColor::BrightRed] = Some(encode_rgb(0xFF8985));
+-    colors[NamedColor::BrightGreen] = Some(encode_rgb(0x97D5A0));
+-    colors[NamedColor::BrightYellow] = Some(encode_rgb(0xFAE365));
+-    colors[NamedColor::BrightBlue] = Some(encode_rgb(0x7DB1DA));
+-    colors[NamedColor::BrightMagenta] = Some(encode_rgb(0xD68EFF));
+-    colors[NamedColor::BrightCyan] = Some(encode_rgb(0x49BAC8));
+-    colors[NamedColor::BrightWhite] = Some(encode_rgb(0xC4C4C4));
+-
+-    colors[NamedColor::DimBlack] = Some(encode_rgb(0x000000));
+-    colors[NamedColor::DimRed] = Some(encode_rgb(0xA04040));
+-    colors[NamedColor::DimGreen] = Some(encode_rgb(0x5D7D62));
+-    colors[NamedColor::DimYellow] = Some(encode_rgb(0x9E914A));
+-    colors[NamedColor::DimBlue] = Some(encode_rgb(0x486073));
+-    colors[NamedColor::DimMagenta] = Some(encode_rgb(0x7F46A1));
+-    colors[NamedColor::DimCyan] = Some(encode_rgb(0x3F7F87));
+-    colors[NamedColor::DimWhite] = Some(encode_rgb(0x898989));
++    colors[NamedColor::Black] = Some(encode_rgb(0x1B2036));
++    colors[NamedColor::Red] = Some(encode_rgb(0xFF6B81));
++    colors[NamedColor::Green] = Some(encode_rgb(0x6EF0A8));
++    colors[NamedColor::Yellow] = Some(encode_rgb(0xFFD66B));
++    colors[NamedColor::Blue] = Some(encode_rgb(0x6FA8FF));
++    colors[NamedColor::Magenta] = Some(encode_rgb(0xD58CFF));
++    colors[NamedColor::Cyan] = Some(encode_rgb(0x5FF2DC));
++    colors[NamedColor::White] = Some(encode_rgb(0xC9D4EE));
++
++    colors[NamedColor::BrightBlack] = Some(encode_rgb(0x7C88AE));
++    colors[NamedColor::BrightRed] = Some(encode_rgb(0xFF93A3));
++    colors[NamedColor::BrightGreen] = Some(encode_rgb(0x9CFFC6));
++    colors[NamedColor::BrightYellow] = Some(encode_rgb(0xFFE59A));
++    colors[NamedColor::BrightBlue] = Some(encode_rgb(0x9CC4FF));
++    colors[NamedColor::BrightMagenta] = Some(encode_rgb(0xE7B5FF));
++    colors[NamedColor::BrightCyan] = Some(encode_rgb(0x9DFFEE));
++    colors[NamedColor::BrightWhite] = Some(encode_rgb(0xF2F6FF));
++
++    colors[NamedColor::DimBlack] = Some(encode_rgb(0x0A0D1A));
++    colors[NamedColor::DimRed] = Some(encode_rgb(0xA8475A));
++    colors[NamedColor::DimGreen] = Some(encode_rgb(0x479E70));
++    colors[NamedColor::DimYellow] = Some(encode_rgb(0xA68B46));
++    colors[NamedColor::DimBlue] = Some(encode_rgb(0x486EA8));
++    colors[NamedColor::DimMagenta] = Some(encode_rgb(0x8B5BA8));
++    colors[NamedColor::DimCyan] = Some(encode_rgb(0x3E9E90));
++    colors[NamedColor::DimWhite] = Some(encode_rgb(0x8591AE));
+ 
+     // Set special colors
+     colors[NamedColor::Foreground] = colors[NamedColor::BrightWhite];
+     // Background comes from theme settings: colors[NamedColor::Background] = colors[NamedColor::Black];
+-    colors[NamedColor::Cursor] = colors[NamedColor::BrightWhite];
++    colors[NamedColor::Cursor] = colors[NamedColor::Cyan];
+     colors[NamedColor::BrightForeground] = colors[NamedColor::BrightWhite];
+     colors[NamedColor::DimForeground] = colors[NamedColor::DimWhite];
+ 

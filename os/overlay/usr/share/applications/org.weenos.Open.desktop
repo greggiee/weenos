@@ -1,0 +1,16 @@
+[Desktop Entry]
+Type=Application
+Name=Install with Ween
+Name[hu]=Telepítés a Weennel
+Name[de]=Mit Ween installieren
+Name[es]=Instalar con Ween
+Name[fr]=Installer avec Ween
+Name[it]=Installa con Ween
+Name[pt]=Instalar com o Ween
+Name[pl]=Zainstaluj w Ween
+Exec=ween open %f
+Icon=org.weenos.Center
+Terminal=false
+NoDisplay=true
+StartupNotify=true
+MimeType=application/x-compressed-tar;application/gzip;application/x-xz-compressed-tar;application/x-xz;application/x-bzip-compressed-tar;application/x-bzip2-compressed-tar;application/x-zstd-compressed-tar;application/x-tar;application/zip;application/x-7z-compressed;application/vnd.debian.binary-package;application/x-deb;application/x-rpm;application/vnd.appimage;application/x-iso9660-appimage;application/vnd.flatpak.ref;application/vnd.flatpak;application/x-ms-dos-executable;application/vnd.microsoft.portable-executable;application/x-msdownload;application/x-msi;application/x-ms-installer;

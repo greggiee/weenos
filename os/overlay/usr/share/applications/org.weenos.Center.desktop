@@ -1,0 +1,18 @@
+[Desktop Entry]
+Type=Application
+Name=Ween Center
+Name[hu]=Ween Központ
+Name[de]=Ween Zentrale
+Name[es]=Centro Ween
+Name[fr]=Centre Ween
+Name[it]=Centro Ween
+Name[pt]=Central Ween
+Name[pl]=Centrum Ween
+Comment=Themes, liquid glass, animations, games and drivers
+Comment[hu]=Témák, folyékony üveg, animációk, játékok és illesztőprogramok
+Exec=ween
+Icon=org.weenos.Center
+Terminal=false
+StartupNotify=true
+Categories=Settings;System;
+Keywords=theme;glass;layout;driver;nvidia;fortnite;update;téma;üveg;elrendezés;frissítés;játék;

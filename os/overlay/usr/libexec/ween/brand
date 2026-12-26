@@ -1,0 +1,29 @@
+#!/bin/bash
+# Runs whenever Fedora's or COSMIC's own files change: puts the Ween name and the Ween defaults on top.
+# ID stays fedora: RPM Fusion, anti-cheat and other software look at it.
+set -eu
+version=$(cat /usr/share/ween/version)
+if [ -e /usr/lib/os-release ]; then
+    new=$(mktemp /etc/.os-release.XXXXXX)
+    sed -e 's|^NAME=.*|NAME="Ween OS"|' \
+        -e "s|^VERSION=.*|VERSION=\"$version\"|" \
+        -e "s|^PRETTY_NAME=.*|PRETTY_NAME=\"Ween OS $version\"|" \
+        -e 's|^LOGO=.*|LOGO=ween-logo|' \
+        -e 's|^DEFAULT_HOSTNAME=.*|DEFAULT_HOSTNAME="ween"|' \
+        -e 's|^VARIANT=.*|VARIANT="Ween"|' -e 's|^VARIANT_ID=.*|VARIANT_ID=ween|' \
+        -e 's|^\(HOME\|DOCUMENTATION\)_URL=.*|\1_URL="https://github.com/greggiee/weenos"|' \
+        -e 's|^\(SUPPORT\|BUG_REPORT\)_URL=.*|\1_URL="https://github.com/greggiee/weenos/issues"|' \
+        -e 's|^ANSI_COLOR=.*|ANSI_COLOR="0;38;2;95;242;220"|' \
+        -e '/^REDHAT_/d' /usr/lib/os-release > "$new"
+    chmod 644 "$new"
+    mv -f "$new" /etc/os-release
+fi
+# programs look in /usr/local/share before /usr/share
+if [ -d /usr/share/cosmic ]; then
+    rm -rf /usr/local/share/cosmic.new
+    mkdir -p /usr/local/share
+    cp -r /usr/share/cosmic /usr/local/share/cosmic.new
+    cp -r /usr/share/ween/cosmic/. /usr/local/share/cosmic.new/
+    rm -rf /usr/local/share/cosmic
+    mv /usr/local/share/cosmic.new /usr/local/share/cosmic
+fi

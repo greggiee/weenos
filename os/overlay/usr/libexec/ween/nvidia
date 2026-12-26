@@ -1,0 +1,24 @@
+#!/bin/bash
+# Installs NVIDIA's own driver from RPM Fusion and signs it with a key of this computer
+set -eu
+dnf -q -y install akmod-nvidia xorg-x11-drv-nvidia-power nvidia-vaapi-driver xorg-x11-drv-nvidia-libs.i686 < /dev/null
+key=/etc/pki/akmods/certs/public_key.der
+[ -e $key ] || kmodgenca -a
+if [ -d /sys/firmware/efi ]; then
+    # the kernel only loads modules signed with a key that was confirmed at start-up
+    if ! mokutil --test-key $key 2>/dev/null | grep -q 'already enrolled'; then
+        hash=$(mktemp)
+        trap 'rm -f "$hash"' EXIT
+        mokutil --generate-hash=ween > "$hash"
+        mokutil --hash-file "$hash" --import $key
+    fi
+else
+    # no key can be confirmed without UEFI, so the lock would keep the driver out
+    grubby --update-kernel=ALL --remove-args=lockdown=integrity
+fi
+akmods --force
+for kernel in /lib/modules/*/; do
+    kernel=$(basename "$kernel")
+    [ -e "/lib/modules/$kernel/vmlinuz" ] && dracut --force --kver "$kernel"
+done
+modinfo nvidia > /dev/null

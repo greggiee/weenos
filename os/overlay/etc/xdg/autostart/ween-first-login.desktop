@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=Ween OS
+Exec=/usr/libexec/ween/first-login
+NoDisplay=true
+OnlyShowIn=COSMIC;

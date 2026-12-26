@@ -1,0 +1,8 @@
+#!/bin/bash
+# Firmware from the makers of the hardware, through LVFS
+set -u
+fwupdmgr refresh --force > /dev/null 2>&1
+fwupdmgr update -y --no-reboot-check
+code=$?
+[ $code -eq 2 ] && exit 0 # nothing to do
+exit $code

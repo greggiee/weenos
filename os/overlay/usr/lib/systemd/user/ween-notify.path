@@ -1,0 +1,8 @@
+[Unit]
+Description=Tell about updates of Ween OS
+
+[Path]
+PathChanged=/var/lib/ween/updates
+
+[Install]
+WantedBy=graphical-session.target

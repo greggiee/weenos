@@ -1,0 +1,11 @@
+[Unit]
+Description=Look for updates of Ween OS
+Wants=network-online.target
+After=network-online.target
+ConditionPathExists=!/run/initramfs/live
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/ween/check-updates
+Nice=19
+IOSchedulingClass=idle

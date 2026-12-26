@@ -1,0 +1,10 @@
+[Unit]
+Description=Look for updates of Ween OS a few times a day
+
+[Timer]
+OnBootSec=3min
+OnUnitActiveSec=6h
+RandomizedDelaySec=10min
+
+[Install]
+WantedBy=timers.target

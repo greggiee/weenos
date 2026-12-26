@@ -25,7 +25,10 @@ exfatprogs
 ntfs-3g
 dracut-live
 plymouth
-plymouth-plugin-script
+plymouth-plugin-two-step
+udisks2-btrfs
+libnotify
+desktop-file-utils
 systemd-oomd-defaults
 systemd-resolved
 zram-generator-defaults
@@ -74,6 +77,7 @@ rsms-inter-fonts
 jetbrains-mono-fonts
 google-noto-color-emoji-fonts
 gnome-disk-utility
+loupe
 file-roller
 # --- graphics
 mesa-dri-drivers
@@ -86,6 +90,7 @@ vulkan-tools
 vulkan-loader.i686
 libva-utils
 intel-media-driver
+mesa-va-drivers-freeworld
 # --- games
 steam
 gamemode
@@ -107,3 +112,5 @@ anaconda-live
 anaconda-webui
 anaconda-install-env-deps
 livesys-scripts
+slitherer
+isomd5sum

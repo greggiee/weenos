@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN" "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<policyconfig>
+  <vendor>Ween OS</vendor>
+  <icon_name>org.weenos.Center</icon_name>
+  <!-- signed updates need no password, the same as in Fedora's own software centre -->
+  <action id="org.weenos.check-updates">
+    <description>Look for updates</description>
+    <message>Look for updates</message>
+    <defaults><allow_any>auth_admin</allow_any><allow_inactive>auth_admin</allow_inactive><allow_active>yes</allow_active></defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/libexec/ween/check-updates</annotate>
+  </action>
+  <action id="org.weenos.update">
+    <description>Install updates</description>
+    <message>Install the waiting updates</message>
+    <defaults><allow_any>auth_admin</allow_any><allow_inactive>auth_admin</allow_inactive><allow_active>yes</allow_active></defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/libexec/ween/update</annotate>
+  </action>
+  <action id="org.weenos.nvidia">
+    <description>Install NVIDIA's driver</description>
+    <description xml:lang="hu">Az NVIDIA illesztőprogramjának telepítése</description>
+    <message>Your password is needed to install NVIDIA's driver</message>
+    <message xml:lang="hu">Az NVIDIA illesztőprogramjának telepítéséhez kell a jelszavad</message>
+    <defaults><allow_any>auth_admin</allow_any><allow_inactive>auth_admin</allow_inactive><allow_active>auth_admin</allow_active></defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/libexec/ween/nvidia</annotate>
+  </action>
+  <action id="org.weenos.firmware">
+    <description>Update firmware</description>
+    <description xml:lang="hu">Firmware frissítése</description>
+    <message>Your password is needed to update the firmware</message>
+    <message xml:lang="hu">A firmware frissítéséhez kell a jelszavad</message>
+    <defaults><allow_any>auth_admin</allow_any><allow_inactive>auth_admin</allow_inactive><allow_active>auth_admin</allow_active></defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/libexec/ween/firmware</annotate>
+  </action>
+</policyconfig>

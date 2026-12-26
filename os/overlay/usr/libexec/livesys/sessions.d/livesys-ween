@@ -1,0 +1,35 @@
+#!/usr/bin/sh
+# The live session of Ween OS: signs in by itself, speaks the language chosen in the boot menu
+
+cat >> /etc/greetd/cosmic-greeter.toml << END
+[initial_session]
+user = "liveuser"
+command = "cosmic-session"
+END
+
+lang=$(sed -n 's/.*ween\.lang=\([a-zA-Z_]*\):\([^ ]*\).*/\1/p' /proc/cmdline)
+keys=$(sed -n 's/.*ween\.lang=\([a-zA-Z_]*\):\([^ ]*\).*/\2/p' /proc/cmdline)
+if [ -n "$lang" ]; then
+    echo "LANG=$lang.UTF-8" > /etc/locale.conf
+    printf 'KEYMAP=%s\nXKBLAYOUT=%s\n' "$keys" "$keys" > /etc/vconsole.conf
+    mkdir -p /etc/X11/xorg.conf.d
+    cat > /etc/X11/xorg.conf.d/00-keyboard.conf << END
+Section "InputClass"
+        Identifier "system-keyboard"
+        MatchIsKeyboard "on"
+        Option "XkbLayout" "$keys"
+EndSection
+END
+fi
+
+mkdir -p /home/liveuser/.config/cosmic/com.system76.CosmicAppList/v1 /home/liveuser/.local/share/applications /home/liveuser/Desktop
+sed 's/^\[/[\n    "liveinst",/' /usr/share/ween/cosmic/com.system76.CosmicAppList/v1/favorites \
+    > /home/liveuser/.config/cosmic/com.system76.CosmicAppList/v1/favorites
+sed 's/NoDisplay=true/NoDisplay=false/' /usr/share/applications/liveinst.desktop \
+    > /home/liveuser/.local/share/applications/liveinst.desktop
+cp /home/liveuser/.local/share/applications/liveinst.desktop /home/liveuser/Desktop/
+
+# the installer wears Ween's glass; it looks into the folder of the Fedora version first
+version=$(sed -n 's/^VERSION_ID=//p' /etc/os-release)
+rm -rf "/usr/share/cockpit/branding/fedora-$version"
+ln -s fedora-ween "/usr/share/cockpit/branding/fedora-$version"

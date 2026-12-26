@@ -1,0 +1,8 @@
+FROM registry.fedoraproject.org/fedora:45
+RUN dnf -y install --setopt=install_weak_deps=False rust cargo rust-src gcc gcc-c++ clang lld mold just git-core make cmake pkgconf-pkg-config \
+  rpm-build rpm-sign createrepo_c systemd-devel systemd-rpm-macros desktop-file-utils \
+  libseat-devel libinput-devel mesa-libgbm-devel libxkbcommon-devel libxkbcommon-x11-devel wayland-devel libdisplay-info-devel \
+  mesa-libEGL-devel libglvnd-devel pixman-devel libdrm-devel dbus-devel fontconfig-devel freetype-devel \
+  openssl-devel glib2-devel gstreamer1-devel gstreamer1-plugins-base-devel flatpak-devel libzstd-devel xz-devel \
+  python3 python3-numpy python3-pillow xcursorgen ImageMagick librsvg2-tools && dnf clean all
+RUN dnf -y install bsdtar squashfs-tools erofs-utils xorriso dosfstools mtools isomd5sum plymouth-theme-spinner gnupg2 desktop-file-utils grub2-tools grub2-tools-extra grub2-pc-modules && dnf clean all

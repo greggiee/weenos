@@ -1,0 +1,15 @@
+diff --git a/cosmic-panel-bin/src/space/render.rs b/cosmic-panel-bin/src/space/render.rs
+index 38e3e62..2c68fbf 100644
+--- a/cosmic-panel-bin/src/space/render.rs
++++ b/cosmic-panel-bin/src/space/render.rs
+@@ -136,7 +136,9 @@ impl PanelSpace {
+             };
+             let egl_surface = self.egl_surface.as_mut().unwrap();
+             _ = unsafe { renderer.egl_context().make_current_with_surface(egl_surface) };
+-            let age = egl_surface.buffer_age().unwrap_or_default() as usize;
++            // Always the whole strip: with software rendering a new buffer can claim an age while it
++            // still holds whatever was in that memory, which showed up as noise around the panel.
++            let age = 0;
+             let mut f = renderer.bind(egl_surface)?;
+             // if not visible, just clear and exit early
+             let not_visible = self.config.autohide_enabled()

@@ -5,7 +5,7 @@ use std::{fs, io, path::PathBuf};
 use cosmic::{
     cosmic_config::CosmicConfigEntry,
     cosmic_theme::{
-        BlurStrength, CornerRadii, DARK_THEME_BUILDER_ID, DARK_THEME_ID, LIGHT_THEME_BUILDER_ID,
+        BlurStrength, CornerRadii, FontConfig, DARK_THEME_BUILDER_ID, DARK_THEME_ID, LIGHT_THEME_BUILDER_ID,
         LIGHT_THEME_ID, Theme, ThemeBuilder,
         palette::{Srgb, WithAlpha},
     },
@@ -159,6 +159,12 @@ fn set_clear(b: &mut ThemeBuilder, clear: f32) {
     }
 }
 
+fn saved_builder(dark: bool) -> Result<ThemeBuilder> {
+    let id = if dark { DARK_THEME_BUILDER_ID } else { LIGHT_THEME_BUILDER_ID };
+    let config = cosmic::cosmic_config::Config::new(id, ThemeBuilder::VERSION)?;
+    Ok(ThemeBuilder::get_entry(&config).unwrap_or_else(|(_, b)| b))
+}
+
 fn write_theme(b: ThemeBuilder, dark: bool) -> Result<()> {
     let (builder_id, theme_id) = if dark {
         (DARK_THEME_BUILDER_ID, DARK_THEME_ID)
@@ -177,7 +183,11 @@ fn write_theme(b: ThemeBuilder, dark: bool) -> Result<()> {
 pub fn apply_look(look: &Look) -> Result<()> {
     let glass = Glass::load();
     for dark in [true, false] {
-        write_theme(builder(look, dark, glass.strength(), glass.clear), dark)?;
+        let mut b = builder(look, dark, glass.strength(), glass.clear);
+        // icons and letters are a choice of their own
+        let old = saved_builder(dark)?;
+        (b.icon_theme, b.font, b.mono_font) = (old.icon_theme, old.font, old.mono_font);
+        write_theme(b, dark)?;
     }
     set_dark(look.dark)?;
     set_wallpaper(&format!("{WALLPAPERS}/{}.jpg", look.id))?;
@@ -194,17 +204,18 @@ pub fn set_dark(dark: bool) -> io::Result<()> {
 }
 
 pub fn set_wallpaper(path: &str) -> Result<()> {
-    put(
-        "com.system76.CosmicBackground",
-        "all",
-        &format!(
-            "(output: \"all\", source: Path({}), filter_by_theme: false, rotation_frequency: 3600, \
-             transition_duration: 900, filter_method: Lanczos, scaling_mode: Zoom, \
-             sampling_method: Alphanumeric)",
-            ron::to_string(path)?
-        ),
-    )?;
-    put("com.system76.CosmicBackground", "same-on-all", "true")?;
+    let entry = format!(
+        "(output: \"all\", source: Path({}), filter_by_theme: false, rotation_frequency: 3600, \
+         transition_duration: 900, filter_method: Lanczos, scaling_mode: Zoom, \
+         sampling_method: Alphanumeric)",
+        ron::to_string(path)?
+    );
+    // COSMIC keeps one wallpaper for dark and one for light, the plain name is what older parts read
+    for id in ["", ".Dark", ".Light"] {
+        let id = format!("com.system76.CosmicBackground{id}");
+        put(&id, "all", &entry)?;
+        put(&id, "same-on-all", "true")?;
+    }
     Ok(())
 }
 
@@ -334,12 +345,7 @@ impl Glass {
         remember("blur", &self.blur.to_string())?;
         remember("clear", &self.clear.to_string())?;
         for dark in [true, false] {
-            let id = if dark { DARK_THEME_BUILDER_ID } else { LIGHT_THEME_BUILDER_ID };
-            let config = cosmic::cosmic_config::Config::new(id, ThemeBuilder::VERSION)?;
-            let mut b = match ThemeBuilder::get_entry(&config) {
-                Ok(b) => b,
-                Err((_, b)) => b,
-            };
+            let mut b = saved_builder(dark)?;
             b.frosted = self.strength();
             set_clear(&mut b, self.clear);
             write_theme(b, dark)?;
@@ -366,7 +372,7 @@ pub const CURSORS: [(&str, &str); 4] = [
     ("Ween-Glass", "Glass"),
     ("Ween-Night", "Night"),
     ("Ween-Aurora", "Aurora"),
-    ("Cosmic", "COSMIC"),
+    ("Adwaita", "Classic"),
 ];
 
 pub fn cursor() -> (String, u32) {
@@ -386,6 +392,28 @@ pub fn set_cursor(name: &str, size: u32) -> Result<()> {
         let _ = std::process::Command::new("gsettings")
             .args(["set", "org.gnome.desktop.interface", key, value])
             .status();
+    }
+    Ok(())
+}
+
+/// What the dock starts with, and the icons and letters of Ween.
+pub fn set_apps() -> Result<()> {
+    let dock = [
+        "prizma",
+        "com.system76.CosmicFiles",
+        "com.system76.CosmicStore",
+        "steam",
+        "com.system76.CosmicTerm",
+        "org.weenos.Center",
+        "com.system76.CosmicSettings",
+    ];
+    put("com.system76.CosmicAppList", "favorites", &ron::to_string(&dock.to_vec())?)?;
+    for dark in [true, false] {
+        let mut b = saved_builder(dark)?;
+        b.icon_theme = "Ween".into();
+        b.font = FontConfig::new("Inter");
+        b.mono_font = FontConfig::new("JetBrains Mono");
+        write_theme(b, dark)?;
     }
     Ok(())
 }
