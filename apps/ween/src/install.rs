@@ -393,7 +393,8 @@ fn look_into_folder(found: &mut Found) -> Result<()> {
             .or_else(|| find_program(&folder, "start.sh"))
             .or_else(|| find_program(&folder, "run.sh"));
     }
-    found.icon = found.icon.take().or_else(|| find_icon(&folder, None));
+    let own = found.program.as_deref().and_then(Path::file_stem).and_then(OsStr::to_str);
+    found.icon = found.icon.take().or_else(|| find_icon(&folder, own)).or_else(|| find_icon(&folder, None));
     found.kind = if themes && programs.is_empty() {
         Kind::Icons
     } else if source && entry.is_none() && programs.is_empty() && exes.is_empty() {
@@ -788,7 +789,8 @@ mod tests {
         assert_eq!(pack("letters.zip", &[("a.ttf", vec![1])]).kind, Kind::Fonts);
         assert_eq!(pack("cur.tar.gz", &[("Cur/index.theme", vec![1])]).kind, Kind::Icons);
         assert_eq!(pack("game.zip", &[("Game/game.exe", b"MZ..".to_vec())]).kind, Kind::Windows);
-        let script = pack("tool-1.2.tgz", &[("tool/bin/tool", b"#!/bin/sh".to_vec()), ("tool/a.jar", vec![1])]);
+        let script = pack("tool-1.2.tgz", &[("tool/bin/tool", b"#!/bin/sh".to_vec()), ("tool/a.jar", vec![1]), ("tool/tool.png", vec![1])]);
+        assert!(script.icon.is_some_and(|icon| icon.ends_with("tool/tool.png")));
         assert_eq!((script.kind, script.program), (Kind::App, Some("tool/bin/tool".into())));
         let both = [("g/start.sh", b"#!/bin/sh".to_vec()), ("g/g.exe", b"MZ..".to_vec())];
         assert_eq!(pack("both.zip", &both).kind, Kind::Windows);

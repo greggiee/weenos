@@ -20,8 +20,7 @@ fi
 mkdir -p "$index/r/45/x86_64"
 podman run --rm --security-opt label=disable -v "$PWD/out/rpms:/rpms:ro" -v "$index/r:/r" -v "$key:/k" ween-builder bash -c "
     createrepo_c -q --baseurl https://github.com/$slug/releases/download/$tag/ -o /r/45/x86_64 /rpms
-    rm -f /r/45/x86_64/repodata/repomd.xml.asc
-    GNUPGHOME=/k gpg --batch --detach-sign --armor /r/45/x86_64/repodata/repomd.xml" < /dev/null
+    GNUPGHOME=/k gpg --batch --yes --detach-sign --armor /r/45/x86_64/repodata/repomd.xml" < /dev/null
 git -C "$index/r" add -A
 git -C "$index/r" -c user.name="$(git config user.name)" -c user.email="$(git config user.email)" commit -qm "Packages of $tag"
 git -C "$index/r" push -q origin repo

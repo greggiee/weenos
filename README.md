@@ -32,7 +32,7 @@ A script összefűzi az ISO részeit, ellenőrzi a KVM-et, és elindítja a rend
 | **Elrendezések** | Nyolc kész elrendezés, köztük Mac-, Windows- és konzolszerű. Utána minden sáv szabadon áthelyezhető. |
 | **Témák** | Összehangolt színek, háttérképek, ikonok és saját egérmutatók, világos és sötét változatban. |
 | **Bármit megnyit** | Dupla kattintás egy `tar.gz`, `zip`, `deb`, `rpm`, `AppImage`, `flatpak` vagy `exe` fájlra: a rendszer megnézi, mi van benne, és egy gombbal telepíti. |
-| **Ween Store** | Flathub és Fedora egy helyen. |
+| **Ween Store** | A Flathub teljes kínálata: több ezer program és játék, kategóriákban, kereshetően. |
 | **Ween Terminal** | Mozgó fények, sikló kurzor, szikrák. Mindegyik kikapcsolható. |
 | **Játékok** | Steam és GameMode előre telepítve. Az Epic Games Launchert (Fortnite) a Ween Center tölti le az Epictől. |
 | **Illesztőprogramok** | AMD és Intel azonnal megy. Az NVIDIA zárt drivere egy kattintás a Ween Centerben. |

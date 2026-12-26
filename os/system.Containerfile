@@ -19,6 +19,7 @@ RUN set -e; \
     systemctl set-default graphical.target; \
     systemctl enable cosmic-greeter.service NetworkManager.service firewalld.service bluetooth.service tuned.service tuned-ppd.service livesys.service livesys-late.service fstrim.timer; \
     systemctl disable cups.service sssd.service || true; \
+    systemctl mask flatpak-add-fedora-repos.service; \
     sed -i 's/^livesys_session=.*/livesys_session="ween"/' /etc/sysconfig/livesys; \
     grep -q ween /etc/sysconfig/livesys || echo 'livesys_session="ween"' >> /etc/sysconfig/livesys; \
     semanage boolean -N -m --on selinuxuser_execmod; \
@@ -26,7 +27,7 @@ RUN set -e; \
     echo LANG=en_US.UTF-8 > /etc/locale.conf; \
     rm -rf /var/cache/* /var/lib/dnf/repos /tmp/* /root/.cache /etc/yum.repos.d/_copr*; \
     rm -f /boot/initramfs-* /var/lib/systemd/random-seed /etc/ssh/ssh_host_*; \
-    rpm -qa --qf '[%{FILEMODES:octal} %{FILEUSERNAME} %{FILEGROUPNAME} %{FILENAMES}\n]' | grep '^04.* /var/' | sort -k4 | \
+    rpm -qa --qf '[%{FILEMODES:octal} %{FILEUSERNAME} %{FILEGROUPNAME} %{FILENAMES}\n]' | grep '^4.* /var/' | sort -k4 | \
         while read -r mode user group dir; do [ -e "$dir" ] || install -d -m "${mode: -4}" -o "$user" -g "$group" "$dir"; done; \
     test -e /usr/local/share/cosmic/com.system76.CosmicComp/v1/ween; grep -q 'Ween OS' /etc/os-release; test -d /var/log/tuned
 

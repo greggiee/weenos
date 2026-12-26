@@ -837,7 +837,7 @@ index b8a7935..18b6d7d 100644
              BorrowMut::<GlesFrame>::borrow_mut(<R as AsGlowRenderer>::glow_frame_mut(frame))
                  .clear_tex_program_override();
 diff --git a/src/backend/render/wayland/mod.rs b/src/backend/render/wayland/mod.rs
-index c2b7d4e..d7a2af6 100644
+index c2b7d4e..39253e9 100644
 --- a/src/backend/render/wayland/mod.rs
 +++ b/src/backend/render/wayland/mod.rs
 @@ -11,9 +11,13 @@ use smithay::{
@@ -852,7 +852,7 @@ index c2b7d4e..d7a2af6 100644
 +        element::AsGlowRenderer,
 +        wayland::{blur_effect::BlurElement, clipped_surface::ClippedSurfaceRenderElement},
 +    },
-+    ween::{GlassRim, glass_card},
++    ween::{GlassRim, glass_part},
 +    wayland::handlers::background_effect::ComputedBlurRegionCachedState,
  };
  
@@ -870,16 +870,16 @@ index c2b7d4e..d7a2af6 100644
                      ) {
                          Ok(Some(surface)) => {
                              let blur_geo = blur_geometry.unwrap_or(geometry);
-+                            // square full-size surfaces may only want a card of glass
++                            // full-size surfaces may only want a card of glass
 +                            let region = states
 +                                .cached_state
 +                                .get::<ComputedBlurRegionCachedState>()
 +                                .current()
 +                                .blur_region
 +                                .clone()
-+                                .filter(|_| radii == [0; 4])
 +                                .unwrap_or_default();
-+                            let card = glass_card(&region, blur_geo.size);
++                            let part = glass_part(&region, blur_geo.size);
++                            let card = part.and_then(|(card, whole)| whole.then_some(card));
 +                            let glass_radii = if card.is_some() { [16; 4] } else { radii };
                              blur = BlurElement::from_surface(
                                  renderer,
@@ -897,7 +897,7 @@ index c2b7d4e..d7a2af6 100644
 +                            });
 +                            // several pieces of glass have no common edge
 +                            if let Ok(Some(_)) = blur
-+                                && (card.is_some() || region.len() < 2)
++                                && (card.is_some() || part.is_none())
 +                                && let Some(rim) =
 +                                    GlassRim::new(renderer, states, rim_geo, glass_radii, alpha)
 +                            {
@@ -1418,10 +1418,10 @@ index 186306d..e90e8a0 100644
                  xdg_popup.send_popup_done();
 diff --git a/src/ween.rs b/src/ween.rs
 new file mode 100644
-index 0000000..5adafec
+index 0000000..09d00f5
 --- /dev/null
 +++ b/src/ween.rs
-@@ -0,0 +1,660 @@
+@@ -0,0 +1,663 @@
 +// SPDX-License-Identifier: GPL-3.0-only
 +//! Ween OS: liquid glass and the way windows come and go.
 +
@@ -1679,18 +1679,16 @@ index 0000000..5adafec
 +}
 +
 +/// A surface can ask for glass behind just a part of itself, like the card of the login screen.
-+/// Gives the place and the corners of that part, or None when it is no single card.
-+pub fn glass_card(
++/// Gives the bounds of that part and whether it is one piece.
++pub fn glass_part(
 +    region: &[Rectangle<i32, Logical>],
 +    size: Size<f64, Logical>,
-+) -> Option<Rectangle<i32, Logical>> {
-+    let card = region.iter().copied().reduce(Rectangle::merge)?;
++) -> Option<(Rectangle<i32, Logical>, bool)> {
++    let part = region.iter().copied().reduce(Rectangle::merge)?;
 +    let area = |rect: &Rectangle<i32, Logical>| rect.size.w as i64 * rect.size.h as i64;
 +    let filled: i64 = region.iter().map(area).sum();
-+    ((card.size.w as f64) < size.w - 1.
-+        && (card.size.h as f64) < size.h - 1.
-+        && filled * 100 >= area(&card) * 97)
-+        .then_some(card)
++    ((part.size.w as f64) < size.w * 0.95 && (part.size.h as f64) < size.h * 0.95)
++        .then_some((part, filled * 100 >= area(&part) * 97))
 +}
 +
 +struct Born(Instant);
@@ -2038,7 +2036,11 @@ index 0000000..5adafec
 +        let scale = output.current_scale().fractional_scale();
 +        let picture = match self
 +            .backend
-+            .offscreen_renderer(|kms| *kms.primary_node.read().unwrap())
++            // without a graphics card only the device of the screen shares its pictures with it
++            .offscreen_renderer(|kms| {
++                let primary = *kms.primary_node.read().unwrap();
++                primary.or_else(|| kms.target_node_for_output(&output))
++            })
 +        {
 +            Ok(RendererRef::Glow(renderer)) => Picture::take(renderer, &window, scale),
 +            Ok(RendererRef::GlMulti(mut renderer)) => Picture::take(&mut renderer, &window, scale),
@@ -2076,10 +2078,11 @@ index 0000000..5adafec
 +        let screen = Size::from((1600., 900.));
 +        // rounded corners arrive as strips
 +        let rounded = [rect(410, 100, 780, 10), rect(400, 110, 800, 280), rect(410, 390, 780, 10)];
-+        assert_eq!(glass_card(&rounded, screen), Some(rect(400, 100, 800, 300)));
-+        assert_eq!(glass_card(&[rounded[1], rect(500, 600, 100, 90)], screen), None);
-+        assert_eq!(glass_card(&[rect(0, 0, 1600, 900)], screen), None);
-+        assert_eq!(glass_card(&[], screen), None);
++        assert_eq!(glass_part(&rounded, screen), Some((rect(400, 100, 800, 300), true)));
++        let with_menu = [rounded[1], rect(500, 600, 100, 90)];
++        assert!(matches!(glass_part(&with_menu, screen), Some((_, false))));
++        assert_eq!(glass_part(&rounded, Size::from((800., 300.))), None);
++        assert_eq!(glass_part(&[], screen), None);
 +    }
 +}
 diff --git a/src/xwayland.rs b/src/xwayland.rs
