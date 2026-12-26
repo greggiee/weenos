@@ -6,4 +6,4 @@ RUN dnf -y install --setopt=install_weak_deps=False rust cargo rust-src gcc gcc-
   openssl-devel glib2-devel gstreamer1-devel gstreamer1-plugins-base-devel flatpak-devel libzstd-devel xz-devel \
   python3 python3-numpy python3-pillow xcursorgen ImageMagick librsvg2-tools && dnf clean all
 RUN dnf -y install bsdtar squashfs-tools erofs-utils xorriso dosfstools mtools isomd5sum plymouth-theme-spinner gnupg2 desktop-file-utils grub2-tools grub2-tools-extra grub2-pc-modules && dnf clean all
-RUN dnf -y install libdav1d-devel pam-devel clang-devel libheif-devel && dnf clean all
+RUN dnf -y install libdav1d-devel pam-devel clang-devel libheif-devel pipewire-devel && dnf clean all

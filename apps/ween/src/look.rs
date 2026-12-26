@@ -414,6 +414,7 @@ pub fn set_apps() -> Result<()> {
         "com.system76.CosmicFiles",
         "com.system76.CosmicStore",
         "steam",
+        "org.weenos.Studio",
         "com.system76.CosmicTerm",
         "org.weenos.Center",
         "com.system76.CosmicSettings",
@@ -646,7 +647,7 @@ pub fn fill_desktop() {
     if fs::read_dir(&folder).is_ok_and(|mut files| files.next().is_some()) {
         return;
     }
-    for id in ["prizma", "com.system76.CosmicStore", "steam", "org.weenos.Center"] {
+    for id in ["prizma", "com.system76.CosmicStore", "steam", "org.weenos.Studio", "org.weenos.Center"] {
         let entry = PathBuf::from(format!("/usr/share/applications/{id}.desktop"));
         if entry.exists() {
             to_desktop(&entry);

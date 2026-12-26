@@ -10,8 +10,9 @@ for app in cosmic-comp cosmic-panel cosmic-term cosmic-store cosmic-files cosmic
     install -m755 /c/target/$app/release/$app $stage/usr/bin/
 done
 install -m755 /c/target/cosmic-files/release/cosmic-files-applet $stage/usr/bin/
-install -m755 /c/target/ween/release/ween $stage/usr/bin/
-strip $stage/usr/bin/{cosmic-*,ween} 2> /dev/null || true   # the scripts among them stay
+install -m755 /c/target/xdg-desktop-portal-cosmic/release/xdg-desktop-portal-cosmic $stage/usr/libexec/
+install -m755 /c/target/ween/release/{ween,ween-studio} $stage/usr/bin/
+strip $stage/usr/bin/{cosmic-*,ween,ween-studio} $stage/usr/libexec/xdg-desktop-portal-cosmic 2> /dev/null || true   # the scripts among them stay
 install -m755 /c/umu-run $stage/usr/bin/umu-run
 
 install -Dm644 $src/cosmic-comp/data/keybindings.ron $stage/usr/share/cosmic/com.system76.CosmicSettings.Shortcuts/v1/defaults
@@ -31,7 +32,7 @@ done
 cp -a /w/art/out/icons/. $stage/usr/share/icons/
 install -Dm644 /w/art/out/logo.svg $stage/usr/share/icons/hicolor/scalable/apps/ween-logo.svg
 cp $stage/usr/share/icons/hicolor/scalable/apps/{ween-logo,distributor-logo}.svg
-cp $stage/usr/share/icons/Ween/scalable/apps/org.weenos.Center.svg $stage/usr/share/icons/hicolor/scalable/apps/
+cp $stage/usr/share/icons/Ween/scalable/apps/org.weenos.{Center,Studio}.svg $stage/usr/share/icons/hicolor/scalable/apps/
 cp -a /w/art/out/cursors $stage/usr/share/ween/
 cp -a /w/art/wallpapers $stage/usr/share/backgrounds/ween
 install -Dm644 /w/art/out/logo.png $stage/usr/share/cockpit/branding/fedora-ween/logo.png

@@ -6,6 +6,8 @@ use std::{
     process::{Command, Stdio},
 };
 
+pub use crate::parts::{apart, draw_with, start};
+
 use crate::install;
 
 const TOOLS: &str = "/usr/libexec/ween";
@@ -235,38 +237,6 @@ pub fn install_epic() -> Result<(), String> {
         .status();
     let _ = fs::remove_file(file);
     Ok(())
-}
-
-/// How this program draws; the programs that it starts must not inherit that.
-const DRAWING: [&str; 2] = ["ICED_BACKEND", "WGPU_BACKEND"];
-
-/// Small things are drawn by the processor: no graphics driver to load, a hundred megabytes less.
-/// Large ones by the graphics card, but only through Vulkan: with OpenGL the toolkit shows just the
-/// last of several drawings. Without real Vulkan it falls back to the processor by itself.
-pub fn draw_with(processor: bool) {
-    let wanted = if processor { ["tiny-skia", ""] } else { ["", "vulkan"] };
-    for (name, value) in DRAWING.into_iter().zip(wanted) {
-        if !value.is_empty() && std::env::var_os(name).is_none() {
-            // SAFETY: called first thing, nothing else runs yet
-            unsafe { std::env::set_var(name, value) };
-        }
-    }
-}
-
-pub fn apart(command: &mut Command) -> &mut Command {
-    DRAWING.into_iter().fold(command, |command, name| command.env_remove(name))
-}
-
-pub fn start(program: &str, arguments: &[&str]) {
-    let child = apart(&mut Command::new(program))
-        .args(arguments)
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .spawn();
-    if let Ok(mut child) = child {
-        std::thread::spawn(move || child.wait());
-    }
 }
 
 /// Starts an app on its own, so that it outlives the shell that started it.

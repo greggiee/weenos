@@ -212,3 +212,145 @@ The saved state is running	Most a mentett állapot fut	Der gesicherte Stand läu
 Keep it	Maradjon ez	Dabei bleiben	Conservarlo	Le garder	Mantienilo	Manter	Zostań przy nim
 Before every update the system saves itself, and the start menu offers it too. Your own files are never touched.	A rendszer minden frissítés előtt menti önmagát, és ez a mentés az indítómenüből is elérhető. A saját fájljaidhoz sosem nyúl.	Vor jeder Aktualisierung sichert sich das System selbst, auch das Startmenü bietet diesen Stand an. Deine eigenen Dateien bleiben unberührt.	Antes de cada actualización el sistema se guarda a sí mismo, y el menú de arranque también lo ofrece. Tus archivos nunca se tocan.	Avant chaque mise à jour, le système s'enregistre, et le menu de démarrage propose aussi cet état. Vos fichiers ne sont jamais touchés.	Prima di ogni aggiornamento il sistema salva sé stesso, e lo offre anche il menu di avvio. I tuoi file non vengono mai toccati.	Antes de cada atualização o sistema salva a si mesmo, e o menu de inicialização também oferece esse estado. Seus arquivos nunca são tocados.	Przed każdą aktualizacją system zapisuje sam siebie, a menu startowe także to oferuje. Twoje pliki pozostają nietknięte.
 If an update went wrong	Ha egy frissítés rosszul sült el	Falls eine Aktualisierung schiefging	Si una actualización salió mal	Si une mise à jour s'est mal passée	Se un aggiornamento è andato storto	Se uma atualização deu errado	Gdy aktualizacja się nie udała
+Own server	Saját szerver	Eigener Server	Servidor propio	Serveur personnel	Server personale	Servidor próprio	Własny serwer
+There is no picture	Nincs kép	Es gibt kein Bild	No hay imagen	Il n’y a pas d’image	Non c’è immagine	Não há imagem	Brak obrazu
+From now on the last moments are kept	Mostantól megmaradnak az utolsó pillanatok	Ab jetzt werden die letzten Momente aufgehoben	A partir de ahora se guardan los últimos momentos	Les derniers instants sont désormais conservés	Da ora gli ultimi momenti vengono conservati	A partir de agora, os últimos momentos ficam guardados	Od teraz ostatnie chwile są zachowywane
+The recording has stopped.	A felvétel leállt.	Die Aufnahme wurde beendet.	La grabación se ha detenido.	L’enregistrement s’est arrêté.	La registrazione si è interrotta.	A gravação parou.	Nagrywanie zostało przerwane.
+The stream has stopped.	Az adás leállt.	Der Stream wurde beendet.	La transmisión se ha detenido.	Le direct s’est arrêté.	La diretta si è interrotta.	A transmissão parou.	Transmisja została przerwana.
+Saved:	Elmentve:	Gespeichert:	Guardado:	Enregistré :	Salvato:	Guardado:	Zapisano:
+Where shall recordings go?	Hová kerüljenek a felvételek?	Wohin mit den Aufnahmen?	¿Dónde guardar las grabaciones?	Où placer les enregistrements ?	Dove salvare le registrazioni?	Onde guardar as gravações?	Gdzie zapisywać nagrania?
+Scene	Jelenet	Szene	Escena	Scène	Scena	Cena	Scena
+Scenes	Jelenetek	Szenen	Escenas	Scènes	Scene	Cenas	Sceny
+Sound of the computer	A gép hangja	Ton des Computers	Sonido del equipo	Son de l’ordinateur	Audio del computer	Som do computador	Dźwięk komputera
+Microphone	Mikrofon	Mikrofon	Micrófono	Micro	Microfono	Microfone	Mikrofon
+Undo	Visszavonás	Rückgängig	Deshacer	Annuler	Annulla	Desfazer	Cofnij
+Redo	Mégis	Wiederholen	Rehacer	Rétablir	Ripeti	Refazer	Ponów
+Sounds	Hangok	Töne	Sonidos	Sons	Suoni	Sons	Dźwięki
+Sources and chat	Források és csevegés	Quellen und Chat	Fuentes y chat	Sources et chat	Sorgenti e chat	Fontes e chat	Źródła i czat
+Play	Lejátszás	Abspielen	Reproducir	Lire	Riproduci	Reproduzir	Odtwórz
+Show in folder	Megnyitás mappában	Im Ordner zeigen	Mostrar en la carpeta	Afficher dans le dossier	Mostra nella cartella	Mostrar na pasta	Pokaż w folderze
+Record the screen	Képernyő felvétele	Bildschirm aufnehmen	Grabar la pantalla	Enregistrer l’écran	Registra lo schermo	Gravar o ecrã	Nagraj ekran
+The whole screen or one window, with its sound	Az egész képernyő vagy egyetlen ablak, hanggal együtt	Der ganze Bildschirm oder ein Fenster, mit Ton	Toda la pantalla o una ventana, con su sonido	Tout l’écran ou une fenêtre, avec le son	Tutto lo schermo o una finestra, con l’audio	O ecrã inteiro ou uma janela, com som	Cały ekran lub jedno okno, z dźwiękiem
+Screen and camera	Képernyő és kamera	Bildschirm und Kamera	Pantalla y cámara	Écran et caméra	Schermo e fotocamera	Ecrã e câmara	Ekran i kamera
+You in the corner, in a round frame	Te a sarokban, kerek keretben	Du in der Ecke, in einem runden Rahmen	Tú en la esquina, en un marco redondo	Vous dans le coin, dans un cadre rond	Tu nell’angolo, in una cornice rotonda	Tu no canto, numa moldura redonda	Ty w rogu, w okrągłej ramce
+Only the camera	Csak a kamera	Nur die Kamera	Solo la cámara	La caméra seule	Solo la fotocamera	Só a câmara	Tylko kamera
+For talking to people	Ha csak beszélnél a nézőkhöz	Um zu Leuten zu sprechen	Para hablar a la gente	Pour parler aux gens	Per parlare alla gente	Para falar com as pessoas	Do rozmowy z widzami
+Something else	Valami más	Etwas anderes	Otra cosa	Autre chose	Qualcos’altro	Outra coisa	Coś innego
+Pictures, videos, texts, colours and the chat	Képek, videók, szövegek, színek és a csevegés	Bilder, Videos, Texte, Farben und der Chat	Imágenes, vídeos, textos, colores y el chat	Images, vidéos, textes, couleurs et le chat	Immagini, video, testi, colori e la chat	Imagens, vídeos, textos, cores e o chat	Obrazy, filmy, teksty, kolory i czat
+What do you want to show?	Mit szeretnél megmutatni?	Was möchtest du zeigen?	¿Qué quieres mostrar?	Que voulez-vous montrer ?	Che cosa vuoi mostrare?	O que queres mostrar?	Co chcesz pokazać?
+Everything can be moved, changed and combined later.	Később minden áthelyezhető, módosítható és kombinálható.	Alles lässt sich später verschieben, ändern und kombinieren.	Todo se puede mover, cambiar y combinar después.	Tout peut être déplacé, modifié et combiné plus tard.	Tutto si può spostare, modificare e combinare in seguito.	Tudo pode ser movido, alterado e combinado depois.	Wszystko można później przesuwać, zmieniać i łączyć.
+Copy this scene	Jelenet másolása	Diese Szene kopieren	Copiar esta escena	Copier cette scène	Copia questa scena	Copiar esta cena	Kopiuj tę scenę
+New scene	Új jelenet	Neue Szene	Nueva escena	Nouvelle scène	Nuova scena	Nova cena	Nowa scena
+Move up	Feljebb	Nach oben	Subir	Monter	Sposta su	Mover para cima	W górę
+Move down	Lejjebb	Nach unten	Bajar	Descendre	Sposta giù	Mover para baixo	W dół
+Delete this scene	Jelenet törlése	Diese Szene löschen	Eliminar esta escena	Supprimer cette scène	Elimina questa scena	Eliminar esta cena	Usuń tę scenę
+Not connected	Nincs csatlakoztatva	Nicht verbunden	No conectado	Non connecté	Non collegato	Não ligado	Niepodłączony
+On or off	Be vagy ki	Ein oder aus	Activar o desactivar	Activer ou désactiver	Attiva o disattiva	Ligar ou desligar	Włącz lub wyłącz
+Microphones and programs	Mikrofonok és programok	Mikrofone und Programme	Micrófonos y programas	Micros et programmes	Microfoni e programmi	Microfones e programas	Mikrofony i programy
+Record	Felvétel	Aufnehmen	Grabar	Enregistrer	Registra	Gravar	Nagrywaj
+Go on	Folytatás	Fortsetzen	Continuar	Reprendre	Continua	Continuar	Wznów
+Pause	Szünet	Pause	Pausa	Pause	Pausa	Pausa	Pauza
+Go live	Élő adás	Live gehen	Emitir en directo	Passer en direct	Vai in diretta	Transmitir em direto	Na żywo
+End the stream	Adás vége	Stream beenden	Terminar la emisión	Arrêter le direct	Termina la diretta	Terminar a transmissão	Zakończ transmisję
+Save the last	Mentés: utolsó	Speichern: die letzten	Guardar los últimos	Enregistrer les dernières	Salva gli ultimi	Guardar os últimos	Zapisz ostatnie
+Stop keeping the last moments	Ne őrizze tovább az utolsó pillanatokat	Letzte Momente nicht mehr aufheben	Dejar de guardar los últimos momentos	Ne plus conserver les derniers instants	Non conservare più gli ultimi momenti	Deixar de guardar os últimos momentos	Nie zachowuj już ostatnich chwil
+Keep the last moments	Utolsó pillanatok megőrzése	Letzte Momente aufheben	Conservar los últimos momentos	Garder les derniers instants	Conserva gli ultimi momenti	Manter os últimos momentos	Zachowuj ostatnie chwile
+Connecting…	Kapcsolódás…	Verbindung wird aufgebaut …	Conectando…	Connexion…	Connessione…	A ligar…	Łączenie…
+The connection was lost, trying again	Megszakadt a kapcsolat, újrapróbálom	Verbindung verloren, neuer Versuch	Se perdió la conexión, reintentando	Connexion perdue, nouvel essai	Connessione persa, nuovo tentativo	Ligação perdida, a tentar de novo	Utracono połączenie, kolejna próba
+Pictures left out:	Kihagyott képkockák:	Ausgelassene Bilder:	Imágenes omitidas:	Images sautées :	Immagini saltate:	Imagens omitidas:	Pominięte klatki:
+Sources	Források	Quellen	Fuentes	Sources	Sorgenti	Fontes	Źródła
+Chat	Csevegés	Chat	Chat	Chat	Chat	Chat	Czat
+Your Twitch channel	A Twitch-csatornád	Dein Twitch-Kanal	Tu canal de Twitch	Votre chaîne Twitch	Il tuo canale Twitch	O teu canal do Twitch	Twój kanał na Twitchu
+Write the name of your channel here, and its chat appears. Nothing has to be signed in to.	Írd be ide a csatornád nevét, és megjelenik a csevegése. Bejelentkezni sehová sem kell.	Schreib hier den Namen deines Kanals hinein, und sein Chat erscheint. Eine Anmeldung ist nicht nötig.	Escribe aquí el nombre de tu canal y aparecerá su chat. No hace falta iniciar sesión.	Écrivez ici le nom de votre chaîne et son chat apparaît. Aucune connexion n’est nécessaire.	Scrivi qui il nome del tuo canale e comparirà la sua chat. Non serve alcun accesso.	Escreve aqui o nome do teu canal e o chat aparece. Não é preciso iniciar sessão.	Wpisz tu nazwę swojego kanału, a pojawi się jego czat. Logowanie nie jest potrzebne.
+Nobody has written yet.	Még nem írt senki.	Noch hat niemand geschrieben.	Todavía no ha escrito nadie.	Personne n’a encore écrit.	Nessuno ha ancora scritto.	Ainda ninguém escreveu.	Nikt jeszcze nie napisał.
+Show the chat in the picture	A csevegés legyen a képen is	Chat im Bild zeigen	Mostrar el chat en la imagen	Afficher le chat dans l’image	Mostra la chat nell’immagine	Mostrar o chat na imagem	Pokaż czat na obrazie
+Forward	Előrébb	Nach vorne	Hacia delante	Vers l’avant	Avanti	Para a frente	Do przodu
+Backward	Hátrébb	Nach hinten	Hacia atrás	Vers l’arrière	Indietro	Para trás	Do tyłu
+Fixed in its place	Rögzítve a helyén	An seinem Platz fixiert	Fijo en su sitio	Fixé à sa place	Fissato al suo posto	Fixo no lugar	Przypięte w miejscu
+Shown or hidden	Látható vagy rejtett	Sichtbar oder verborgen	Visible u oculto	Visible ou masqué	Visibile o nascosto	Visível ou oculto	Widoczne lub ukryte
+Add something	Új hozzáadása	Etwas hinzufügen	Añadir algo	Ajouter quelque chose	Aggiungi qualcosa	Adicionar algo	Dodaj coś
+This scene is still empty.	Ez a jelenet még üres.	Diese Szene ist noch leer.	Esta escena aún está vacía.	Cette scène est encore vide.	Questa scena è ancora vuota.	Esta cena ainda está vazia.	Ta scena jest jeszcze pusta.
+Click on something in the picture to move or change it.	Kattints valamire a képen, ha át szeretnéd helyezni vagy módosítani.	Klick im Bild auf etwas, um es zu verschieben oder zu ändern.	Haz clic en algo de la imagen para moverlo o cambiarlo.	Cliquez sur un élément de l’image pour le déplacer ou le modifier.	Fai clic su qualcosa nell’immagine per spostarlo o modificarlo.	Clica em algo na imagem para o mover ou alterar.	Kliknij coś na obrazie, aby to przesunąć lub zmienić.
+Try again	Újra	Noch einmal	Reintentar	Réessayer	Riprova	Tentar de novo	Spróbuj ponownie
+Choose another screen or window	Másik képernyő vagy ablak	Anderen Bildschirm oder anderes Fenster wählen	Elegir otra pantalla o ventana	Choisir un autre écran ou une autre fenêtre	Scegli un altro schermo o un’altra finestra	Escolher outro ecrã ou janela	Wybierz inny ekran lub okno
+Text	Szöveg	Text	Texto	Texte	Testo	Texto	Tekst
+Bold	Félkövér	Fett	Negrita	Gras	Grassetto	Negrito	Pogrubienie
+Again and again	Ismétlés	Endlos wiederholen	Repetir siempre	En boucle	Ripeti sempre	Repetir sempre	W pętli
+To the middle	Középre	In die Mitte	Al centro	Au centre	Al centro	Ao centro	Na środek
+Opacity	Átlátszatlanság	Deckkraft	Opacidad	Opacité	Opacità	Opacidade	Krycie
+Round corners	Lekerekítés	Runde Ecken	Esquinas redondas	Coins arrondis	Angoli arrotondati	Cantos redondos	Zaokrąglenie
+Frame	Keret	Rahmen	Marco	Cadre	Cornice	Moldura	Ramka
+Mirrored	Tükrözve	Gespiegelt	Reflejado	En miroir	Specchiato	Espelhado	Odbicie lustrzane
+Cut off	Levágás	Zuschneiden	Recortar	Rogner	Ritaglia	Recortar	Przycięcie
+Left	Balról	Links	Izquierda	Gauche	Sinistra	Esquerda	Z lewej
+Right	Jobbról	Rechts	Derecha	Droite	Destra	Direita	Z prawej
+Top	Felülről	Oben	Arriba	Haut	Sopra	Cima	Z góry
+Bottom	Alulról	Unten	Abajo	Bas	Sotto	Baixo	Z dołu
+Colours	Színek	Farben	Colores	Couleurs	Colori	Cores	Kolory
+Brightness	Fényerő	Helligkeit	Brillo	Luminosité	Luminosità	Brilho	Jasność
+Contrast	Kontraszt	Kontrast	Contraste	Contraste	Contrasto	Contraste	Kontrast
+Saturation	Telítettség	Sättigung	Saturación	Saturation	Saturazione	Saturação	Nasycenie
+Remove a background colour	Háttérszín eltüntetése	Hintergrundfarbe entfernen	Quitar un color de fondo	Retirer une couleur de fond	Rimuovi un colore di sfondo	Remover uma cor de fundo	Usuń kolor tła
+How much	Mértéke	Wie viel	Cuánto	Intensité	Quanto	Quanto	Jak mocno
+As at first	Alaphelyzet	Zurücksetzen	Restablecer	Réinitialiser	Ripristina	Repor	Przywróć
+Take out	Eltávolítás	Entfernen	Quitar	Retirer	Rimuovi	Remover	Usuń
+Streaming	Élő adás	Streaming	Emisión en directo	Diffusion en direct	Diretta	Transmissão	Transmisja
+Cameras	Kamerák	Kameras	Cámaras	Caméras	Fotocamere	Câmaras	Kamery
+No camera is plugged in.	Nincs kamera csatlakoztatva.	Es ist keine Kamera angeschlossen.	No hay ninguna cámara conectada.	Aucune caméra n’est branchée.	Nessuna fotocamera collegata.	Não há nenhuma câmara ligada.	Nie podłączono kamery.
+From the other scenes	A többi jelenetből	Aus den anderen Szenen	De las otras escenas	Depuis les autres scènes	Dalle altre scene	Das outras cenas	Z innych scen
+Take out keyboards and fans	Billentyűzet- és ventilátorzaj kiszűrése	Tastatur- und Lüftergeräusche entfernen	Quitar el ruido de teclados y ventiladores	Supprimer le bruit des claviers et ventilateurs	Elimina il rumore di tastiere e ventole	Remover o ruído de teclados e ventoinhas	Usuń szum klawiatury i wentylatorów
+The microphone chosen in the system	A rendszerben beállított mikrofon	Das im System gewählte Mikrofon	El micrófono elegido en el sistema	Le micro choisi dans le système	Il microfono scelto nel sistema	O microfone escolhido no sistema	Mikrofon wybrany w systemie
+Add another one	Továbbiak hozzáadása	Weitere hinzufügen	Añadir otro	En ajouter un autre	Aggiungine un altro	Adicionar outro	Dodaj kolejne
+Programs are in the list while they play something. Whoever adds a program should take out the sound of the computer, or it is heard twice.	Egy program akkor látszik a listában, amikor épp megszólal. Ha külön hozzáadsz egyet, távolítsd el a gép hangját, különben kétszer fog szólni.	Programme stehen in der Liste, während sie etwas abspielen. Wer ein Programm hinzufügt, sollte den Ton des Computers entfernen, sonst ist es doppelt zu hören.	Los programas aparecen en la lista mientras reproducen algo. Si añades uno, quita el sonido del equipo o se oirá dos veces.	Les programmes apparaissent dans la liste quand ils jouent un son. Si vous en ajoutez un, retirez le son de l’ordinateur, sinon il s’entendra deux fois.	I programmi compaiono nell’elenco mentre riproducono qualcosa. Se ne aggiungi uno, rimuovi l’audio del computer, altrimenti si sentirà due volte.	Os programas aparecem na lista enquanto reproduzem algo. Se adicionares um, remove o som do computador, senão ouve-se duas vezes.	Programy są na liście, gdy coś odtwarzają. Jeśli dodasz program, usuń dźwięk komputera, inaczej będzie słychać go dwa razy.
+Where do you want to stream? Choose a service, and paste the key that you get from it. Several at once work as well.	Hová szeretnél közvetíteni? Válassz szolgáltatást, és illeszd be a tőle kapott kulcsot. Egyszerre több helyre is mehet az adás.	Wohin möchtest du streamen? Wähle einen Dienst und füge den Schlüssel ein, den du dort bekommst. Es gehen auch mehrere gleichzeitig.	¿Dónde quieres emitir? Elige un servicio y pega la clave que te da. También puedes usar varios a la vez.	Où voulez-vous diffuser ? Choisissez un service et collez la clé qu’il vous donne. Plusieurs à la fois, c’est possible aussi.	Dove vuoi trasmettere? Scegli un servizio e incolla la chiave che ti fornisce. Ne funzionano anche diversi insieme.	Onde queres transmitir? Escolhe um serviço e cola a chave que ele te dá. Também podes usar vários ao mesmo tempo.	Gdzie chcesz nadawać? Wybierz usługę i wklej klucz, który od niej dostaniesz. Można też nadawać w kilku miejscach naraz.
+Stream key	Adáskulcs	Stream-Schlüssel	Clave de transmisión	Clé de diffusion	Chiave della diretta	Chave de transmissão	Klucz transmisji
+Stream here	Adás ide	Hierhin streamen	Emitir aquí	Diffuser ici	Trasmetti qui	Transmitir aqui	Nadawaj tutaj
+Where is my key?	Hol találom a kulcsot?	Wo ist mein Schlüssel?	¿Dónde está mi clave?	Où est ma clé ?	Dov’è la mia chiave?	Onde está a minha chave?	Gdzie jest mój klucz?
+Add a service	Szolgáltatás hozzáadása	Dienst hinzufügen	Añadir un servicio	Ajouter un service	Aggiungi un servizio	Adicionar um serviço	Dodaj usługę
+A stream key is like a password: whoever has it can stream in your name. It stays on this computer, in a file that only you can read.	Az adáskulcs olyan, mint egy jelszó: akinél ott van, az a nevedben közvetíthet. Ezen a gépen marad, egy csak általad olvasható fájlban.	Ein Stream-Schlüssel ist wie ein Passwort: Wer ihn hat, kann in deinem Namen streamen. Er bleibt auf diesem Computer, in einer Datei, die nur du lesen kannst.	La clave es como una contraseña: quien la tenga puede emitir en tu nombre. Se queda en este equipo, en un archivo que solo tú puedes leer.	Une clé de diffusion est comme un mot de passe : qui la possède peut diffuser en votre nom. Elle reste sur cet ordinateur, dans un fichier que vous seul pouvez lire.	La chiave è come una password: chi ce l’ha può trasmettere a tuo nome. Resta su questo computer, in un file che solo tu puoi leggere.	A chave é como uma palavra-passe: quem a tiver pode transmitir em teu nome. Fica neste computador, num ficheiro que só tu podes ler.	Klucz transmisji jest jak hasło: kto go ma, może nadawać w twoim imieniu. Zostaje na tym komputerze, w pliku, który możesz odczytać tylko ty.
+Picture of the stream	Az adás képe	Bild des Streams	Imagen de la emisión	Image du direct	Immagine della diretta	Imagem da transmissão	Obraz transmisji
+Like the recording	Mint a felvételé	Wie die Aufnahme	Como la grabación	Comme l’enregistrement	Come la registrazione	Como a gravação	Jak nagranie
+Data per second	Adatsebesség	Datenrate	Datos por segundo	Débit	Dati al secondo	Dados por segundo	Dane na sekundę
+Record every stream as well	Minden adásról készüljön felvétel is	Jeden Stream auch aufnehmen	Grabar también cada emisión	Enregistrer aussi chaque direct	Registra anche ogni diretta	Gravar também cada transmissão	Nagrywaj też każdą transmisję
+When the network is slow, the stream uses less by itself, and more again later.	Ha lassú a hálózat, az adás magától kevesebb adatot küld, később pedig újra többet.	Ist das Netz langsam, braucht der Stream von selbst weniger und später wieder mehr.	Si la red va lenta, la emisión usa menos datos por sí sola, y luego vuelve a usar más.	Si le réseau est lent, le direct utilise moins de données de lui-même, puis à nouveau davantage.	Se la rete è lenta, la diretta usa da sola meno dati, e poi di nuovo di più.	Se a rede estiver lenta, a transmissão usa menos dados sozinha, e depois volta a usar mais.	Gdy sieć jest wolna, transmisja sama używa mniej danych, a później znów więcej.
+The size and the quality can be changed when nothing is being recorded or streamed.	A méret és a minőség akkor módosítható, amikor nincs folyamatban felvétel vagy adás.	Größe und Qualität lassen sich ändern, wenn nichts aufgenommen oder gestreamt wird.	El tamaño y la calidad se pueden cambiar cuando no se graba ni se emite.	La taille et la qualité se modifient quand rien n’est enregistré ni diffusé.	Dimensioni e qualità si possono cambiare quando non si registra né si trasmette.	O tamanho e a qualidade podem ser alterados quando nada está a ser gravado ou transmitido.	Rozmiar i jakość można zmienić, gdy nic nie jest nagrywane ani transmitowane.
+Picture	Kép	Bild	Imagen	Image	Immagine	Imagem	Obraz
+Pictures per second	Képkocka másodpercenként	Bilder pro Sekunde	Imágenes por segundo	Images par seconde	Immagini al secondo	Imagens por segundo	Klatki na sekundę
+graphics card	videokártya	Grafikkarte	tarjeta gráfica	carte graphique	scheda grafica	placa gráfica	karta graficzna
+processor	processzor	Prozessor	procesador	processeur	processore	processador	procesor
+Small files	Kis fájlok	Kleine Dateien	Archivos pequeños	Petits fichiers	File piccoli	Ficheiros pequenos	Małe pliki
+Good	Jó	Gut	Buena	Bonne	Buona	Boa	Dobra
+Very good	Nagyon jó	Sehr gut	Muy buena	Très bonne	Molto buona	Muito boa	Bardzo dobra
+The best	A legjobb	Die beste	La mejor	La meilleure	La migliore	A melhor	Najlepsza
+Recording	Felvétel	Aufnahme	Grabación	Enregistrement	Registrazione	Gravação	Nagranie
+Quality	Minőség	Qualität	Calidad	Qualité	Qualità	Qualidade	Jakość
+Format	Formátum	Format	Formato	Format	Formato	Formato	Format
+Files that open everywhere (mp4)	Mindenhol megnyitható fájlok (mp4)	Dateien, die sich überall öffnen lassen (mp4)	Archivos que se abren en todas partes (mp4)	Fichiers lisibles partout (mp4)	File che si aprono ovunque (mp4)	Ficheiros que abrem em todo o lado (mp4)	Pliki, które otworzą się wszędzie (mp4)
+Every sound on its own track, for editing	Minden hang külön sávon, a vágáshoz	Jeder Ton auf eigener Spur, zum Schneiden	Cada sonido en su pista, para editar	Chaque son sur sa piste, pour le montage	Ogni suono su una traccia propria, per il montaggio	Cada som na sua faixa, para editar	Każdy dźwięk na osobnej ścieżce, do montażu
+Also record upright, for phones	Álló változat is, telefonra	Auch hochkant aufnehmen, für Handys	Grabar también en vertical, para móviles	Enregistrer aussi à la verticale, pour téléphones	Registra anche in verticale, per i telefoni	Gravar também na vertical, para telemóveis	Nagrywaj też pionowo, na telefony
+The last moments are this long	Az utolsó pillanatok hossza	So lang sind die letzten Momente	Duración de los últimos momentos	Durée des derniers instants	Durata degli ultimi momenti	Duração dos últimos momentos	Długość ostatnich chwil
+No	Nem	Nein	No	Non	No	Não	Nie
+At once	Azonnal	Sofort	Al instante	Immédiat	Subito	De imediato	Od razu
+Everything glides to its place	Minden a helyére siklik	Alles gleitet an seinen Platz	Todo se desliza a su sitio	Tout glisse à sa place	Tutto scivola al suo posto	Tudo desliza para o seu lugar	Wszystko płynnie trafia na miejsce
+Slides in from the side	Oldalról úszik be	Schiebt sich von der Seite herein	Entra desde un lado	Entre par le côté	Entra di lato	Entra pelo lado	Wsuwa się z boku
+Through black	Elsötétülve	Über Schwarz	Pasando por negro	Par un fondu au noir	Passando dal nero	Passando pelo preto	Przez czerń
+Fast	Gyors	Schnell	Rápido	Rapide	Veloce	Rápido	Szybko
+Normal	Normál	Normal	Normal	Normal	Normale	Normal	Normalnie
+Slow	Lassú	Langsam	Lento	Lent	Lento	Lento	Wolno
+Change	Módosítás	Ändern	Cambiar	Modifier	Cambia	Alterar	Zmień
+Folder	Mappa	Ordner	Carpeta	Dossier	Cartella	Pasta	Folder
+Behaviour	Működés	Verhalten	Comportamiento	Comportement	Comportamento	Comportamento	Zachowanie
+Count down before recording	Visszaszámlálás a felvétel előtt	Countdown vor der Aufnahme	Cuenta atrás antes de grabar	Compte à rebours avant l’enregistrement	Conto alla rovescia prima di registrare	Contagem decrescente antes de gravar	Odliczanie przed nagraniem
+From scene to scene	Jelenetváltás	Von Szene zu Szene	De escena a escena	D’une scène à l’autre	Da una scena all’altra	De cena para cena	Zmiana sceny
+From the keyboard, in games as well	Billentyűzetről, játék közben is	Mit der Tastatur, auch in Spielen	Desde el teclado, también en juegos	Au clavier, même en jeu	Dalla tastiera, anche nei giochi	Pelo teclado, também em jogos	Z klawiatury, także w grach
+Save the last moments	Az utolsó pillanatok mentése	Letzte Momente speichern	Guardar los últimos momentos	Enregistrer les derniers instants	Salva gli ultimi momenti	Guardar os últimos momentos	Zapisz ostatnie chwile
+Microphone on or off	Mikrofon be vagy ki	Mikrofon ein oder aus	Activar o desactivar el micrófono	Activer ou couper le micro	Microfono attivo o muto	Ligar ou desligar o microfone	Mikrofon włącz lub wyłącz
+The microphone is off	A mikrofon ki van kapcsolva	Das Mikrofon ist aus	El micrófono está apagado	Le micro est coupé	Il microfono è disattivato	O microfone está desligado	Mikrofon jest wyłączony
+The microphone is on	A mikrofon be van kapcsolva	Das Mikrofon ist an	El micrófono está encendido	Le micro est activé	Il microfono è attivo	O microfone está ligado	Mikrofon jest włączony
+Choose a video or a song	Válassz egy videót vagy zenét	Wähle ein Video oder ein Lied	Elige un vídeo o una canción	Choisissez une vidéo ou une chanson	Scegli un video o una canzone	Escolhe um vídeo ou uma canção	Wybierz film lub piosenkę
+Choose a picture	Válassz egy képet	Wähle ein Bild	Elige una imagen	Choisissez une image	Scegli un’immagine	Escolhe uma imagem	Wybierz obraz
+Screen or window	Képernyő vagy ablak	Bildschirm oder Fenster	Pantalla o ventana	Écran ou fenêtre	Schermo o finestra	Ecrã ou janela	Ekran lub okno
+Camera	Kamera	Kamera	Cámara	Caméra	Fotocamera	Câmara	Kamera
+Video or music	Videó vagy zene	Video oder Musik	Vídeo o música	Vidéo ou musique	Video o musica	Vídeo ou música	Film lub muzyka
+Colour	Szín	Farbe	Color	Couleur	Colore	Cor	Kolor
+Record and stream. In games, Super+Alt+R records and Super+Alt+C saves the last moments.	Felvétel és élő adás. Játék közben a Super+Alt+R felvételt indít, a Super+Alt+C az utolsó pillanatokat menti.	Aufnehmen und streamen. In Spielen nimmt Super+Alt+R auf, Super+Alt+C speichert die letzten Momente.	Graba y emite. En los juegos, Super+Alt+R graba y Super+Alt+C guarda los últimos momentos.	Enregistrer et diffuser. En jeu, Super+Alt+R enregistre et Super+Alt+C garde les derniers instants.	Registra e trasmetti. Nei giochi Super+Alt+R registra e Super+Alt+C salva gli ultimi momenti.	Gravar e transmitir. Nos jogos, Super+Alt+R grava e Super+Alt+C guarda os últimos momentos.	Nagrywanie i transmisja. W grach Super+Alt+R nagrywa, a Super+Alt+C zapisuje ostatnie chwile.

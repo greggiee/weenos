@@ -26,7 +26,7 @@ pub const VIEW: (u32, u32) = (960, 540);
 
 pub type Result<T> = std::result::Result<T, String>;
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub enum Event {
     /// A new picture waits in `Engine::view`.
     Picture,
@@ -61,6 +61,8 @@ pub struct Engine {
     /// Screens that the portal has opened: file and node
     screens: HashMap<u32, (OwnedFd, u32)>,
     encoders: HashMap<Use, Encoder>,
+    /// Take screens as plain memory: slower, but it works everywhere
+    pub plain: bool,
     settings: Settings,
     /// Counts scene changes, so that a new one stops the one before
     change: Arc<AtomicU64>,
@@ -254,6 +256,10 @@ impl Engine {
         let bus = pipeline.bus().ok_or("bus")?;
         std::thread::spawn(move || {
             for message in bus.iter_timed(gst::ClockTime::NONE) {
+                // the engine is gone
+                if message.type_() == gst::MessageType::Application {
+                    break;
+                }
                 if let gst::MessageView::StateChanged(change) = message.view()
                     && change.current() == gst::State::Null
                 {
@@ -277,6 +283,7 @@ impl Engine {
             pads: Arc::default(),
             screens: HashMap::new(),
             encoders: HashMap::new(),
+            plain: false,
             settings: settings.clone(),
             change: Arc::default(),
             view,
@@ -341,8 +348,11 @@ impl Engine {
         let _ = self.pipeline.remove(&bin);
     }
 
-    /// Brings the pipeline in line with the project. Gives what could not be started.
+    /// Brings the pipeline in line with the project, all but the places of the sources and the size
+    /// of the whole picture. Gives what could not be started.
     pub fn follow(&mut self, project: &Project) -> Vec<(u32, String)> {
+        let (height, fps) = (self.settings.height, self.settings.fps);
+        self.settings = Settings { height, fps, ..project.settings.clone() };
         let mut troubles = Vec::new();
         let gone: Vec<u32> = self.seen.keys().filter(|id| project.source(**id).is_none()).copied().collect();
         for id in gone {
@@ -394,7 +404,6 @@ impl Engine {
             }
             self.set_volume(sound.id, sound.volume, sound.muted);
         }
-        self.place(project.scene());
         troubles
     }
 
@@ -416,7 +425,10 @@ impl Engine {
         let end = "glupload ! glcolorconvert ! video/x-raw(memory:GLMemory),format=RGBA ! glshader name=effects";
         let queue = "queue leaky=downstream max-size-buffers=3 max-size-time=0 max-size-bytes=0";
         let head = match kind {
-            Kind::Screen { .. } => "pipewiresrc name=from do-timestamp=true keepalive-time=500".into(),
+            Kind::Screen { .. } => {
+                let form = if self.plain { " ! video/x-raw" } else { "" };
+                format!("pipewiresrc name=from do-timestamp=true keepalive-time=500{form}")
+            }
             // the first of these that the camera can do is taken
             Kind::Camera { .. } => "v4l2src name=from do-timestamp=true ! capsfilter caps=\
                 \"image/jpeg,width=1920,height=1080,framerate=(fraction)[30/1,60/1];\
@@ -647,9 +659,13 @@ impl Engine {
         }
     }
 
-    /// How many sounds are on their own track after the mix.
+    /// How many sounds come after the picture: the mix, and those with a track of their own.
     pub fn tracks(&self, purpose: Use) -> usize {
-        if purpose == Use::Stream || !self.settings.tracks { 0 } else { self.heard.len() }
+        match self.encoders.get(&purpose) {
+            Some(encoder) => encoder.parts.len() - 1,
+            None if purpose == Use::Stream || !self.settings.tracks => 1,
+            None => self.heard.len() + 1,
+        }
     }
 
     pub fn codec(&self, purpose: Use) -> Codec {
@@ -712,7 +728,7 @@ impl Engine {
         let takers = Takers::default();
         let mut parts = vec![(pictures, None, Some(self.pictures.clone()))];
         parts.push((self.sound_encoder(purpose, false)?, None, Some(self.sounds.clone())));
-        if self.tracks(purpose) > 0 {
+        if self.tracks(purpose) > 1 {
             let mut each: Vec<_> = self.heard.iter().collect();
             each.sort_by_key(|(id, _)| **id);
             for (id, branch) in each {
@@ -767,6 +783,9 @@ impl Drop for Engine {
     fn drop(&mut self) {
         self.change.fetch_add(1, Relaxed);
         let _ = self.pipeline.set_state(gst::State::Null);
+        if let Some(bus) = self.pipeline.bus() {
+            let _ = bus.post(gst::message::Application::new(gst::Structure::new_empty("end")));
+        }
     }
 }
 
@@ -813,6 +832,7 @@ fn understand(message: &gst::Message) -> Option<Event> {
         }
         gst::MessageView::Error(error) => {
             let text = error.error().message().to_string();
+            eprintln!("{text} {}", error.debug().unwrap_or_default());
             Some(match whose(message.src()) {
                 Some(id) => Event::Lost(id, text),
                 None => Event::Broken(text),
@@ -908,6 +928,21 @@ fn tune(encoder: &gst::Element, name: &str, purpose: Use, settings: &Settings) {
     }
 }
 
+/// Programs that play something now, by the name that they have in the mixer of the system.
+pub fn programs() -> Vec<String> {
+    let dump = std::process::Command::new("pw-dump").output().map(|output| output.stdout).unwrap_or_default();
+    let all: Vec<serde_json::Value> = serde_json::from_slice(&dump).unwrap_or_default();
+    let mut names: Vec<String> = all
+        .iter()
+        .map(|thing| &thing["info"]["props"])
+        .filter(|about| about["media.class"] == "Stream/Output/Audio" && about["application.name"] != "Ween Studio")
+        .filter_map(|about| about["node.name"].as_str().map(String::from))
+        .collect();
+    names.sort();
+    names.dedup();
+    names
+}
+
 /// Cameras and microphones that are plugged in: name for people, name for the computer.
 pub fn devices(class: &str) -> Vec<(String, String)> {
     let monitor = gst::DeviceMonitor::new();
@@ -979,6 +1014,7 @@ mod tests {
             }
         });
         println!("troubles {:?}", engine.follow(&project));
+        engine.place(project.scene());
         engine.paint(10, [20, 40, 120, 255].repeat(64), 8, 8);
         engine.paint(11, [255, 120, 40, 255].repeat(64), 8, 8);
         while engine.view.lock().unwrap().is_none() {
@@ -1001,7 +1037,7 @@ mod tests {
         let tracks = engine.tracks(Use::File);
         let file = Output::new(Target::File(folder.join("a.mkv")), tracks).unwrap();
         let memory = Output::new(Target::Memory(Duration::from_secs(3)), tracks).unwrap();
-        let net = Output::new(Target::Net(1, "rtmp://127.0.0.1:1935/live/key".into()), 0).unwrap();
+        let net = Output::new(Target::Net(1, "rtmp://127.0.0.1:1935/live/key".into()), engine.tracks(Use::Stream)).unwrap();
         engine.attach(Use::File, file.clone()).unwrap();
         engine.attach(Use::File, memory.clone()).unwrap();
         moving(&engine, "with a file");
@@ -1039,6 +1075,10 @@ mod tests {
         engine.view.lock().unwrap().take();
         wait(0.3);
         assert!(engine.view.lock().unwrap().is_some());
+        // the picture, the mix and every sound
+        let sounds = |path: &PathBuf| probe(path).matches("aac").count();
+        assert_eq!([sounds(&film), sounds(&clip)], [1 + engine.heard.len(); 2]);
         println!("stream: {}", probe(&folder.join("net.flv")));
+        assert_eq!(sounds(&folder.join("net.flv")), 1);
     }
 }

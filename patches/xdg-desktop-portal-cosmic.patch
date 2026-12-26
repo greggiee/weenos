@@ -1,0 +1,52 @@
+diff --git a/src/screencast_thread.rs b/src/screencast_thread.rs
+index 47dfeb5..e57a70c 100644
+--- a/src/screencast_thread.rs
++++ b/src/screencast_thread.rs
+@@ -357,17 +357,17 @@ impl StreamData {
+         if let Some(modifier_prop) = object.find_prop(Id(spa_sys::SPA_FORMAT_VIDEO_modifier)) {
+             let value =
+                 PodDeserializer::deserialize_from::<pod::Value>(modifier_prop.value().as_bytes());
+-            let Ok((_, pod::Value::Choice(pod::ChoiceValue::Long(spa::utils::Choice(_, choice))))) =
+-                &value
+-            else {
+-                tracing::error!("invalid modifier prop: {:?}", value);
+-                return;
+-            };
+-
+             if modifier_prop
+                 .flags()
+                 .contains(pod::PodPropFlags::DONT_FIXATE)
+             {
++                let Ok((_, pod::Value::Choice(pod::ChoiceValue::Long(spa::utils::Choice(_, choice))))) =
++                    &value
++                else {
++                    tracing::error!("invalid modifier prop: {:?}", value);
++                    return;
++                };
++
+                 let spa::utils::ChoiceEnum::Enum {
+                     default,
+                     alternatives,
+@@ -413,6 +413,22 @@ impl StreamData {
+                     return;
+                 }
+             }
++
++            // Clients like GStreamer do not ask for `DONT_FIXATE`: PipeWire has chosen already, and
++            // expects dmabufs with this modifier.
++            use spa::utils::{Choice, ChoiceEnum};
++            self.modifier = match value {
++                Ok((_, pod::Value::Long(x))) => Some(x),
++                Ok((_, pod::Value::Choice(pod::ChoiceValue::Long(Choice(_, choice))))) => match choice {
++                    ChoiceEnum::None(x) => Some(x),
++                    ChoiceEnum::Enum { default, .. } => Some(default),
++                    _ => None,
++                },
++                _ => None,
++            }
++            .map(|x| gbm::Modifier::from(x as u64));
++        } else {
++            self.modifier = None;
+         }
+ 
+         tracing::info!("modifier fixated. Setting other params.");

@@ -380,6 +380,18 @@ impl Project {
     }
 }
 
+/// Gives something the shape of its picture: `shape` is its width through its height. What is new is
+/// put into the box that waits for it; what has changed keeps its height, if there is room.
+pub fn fit(item: &mut Item, shape: f32, new: bool) {
+    // sizes are parts of a 16:9 picture
+    let shape = shape * 9.0 / 16.0;
+    let middle = (item.x + item.w / 2.0, item.y + item.h / 2.0);
+    let room = if new { item.w } else { 1.0 };
+    let high = item.h.min(room / shape);
+    (item.w, item.h) = (high * shape, high);
+    (item.x, item.y) = (middle.0 - item.w / 2.0, middle.1 - item.h / 2.0);
+}
+
 /// Stream keys are passwords: they have their own file that only its owner can read.
 pub type Keys = HashMap<u32, String>;
 
@@ -500,6 +512,22 @@ mod tests {
         assert_eq!((at(&start, 1).x, at(&start, 2).alpha, at(&start, 3).alpha), (0.0, 1.0, 0.0));
         let half = moment(Change::Glide, &a, &b, 0.5);
         assert!(at(&half, 1).x > 0.25 && at(&half, 1).x < 0.5 && at(&half, 2).alpha < 0.5);
+    }
+
+    #[test]
+    fn pictures_keep_their_shape() {
+        let near = |a: f32, b: f32| assert!((a - b).abs() < 0.001, "{a} {b}");
+        let mut item = Item { x: 0.6, y: 0.0, w: 0.4, h: 1.0, ..Default::default() };
+        fit(&mut item, 16.0 / 9.0, true);
+        near(item.w, 0.4);
+        near(item.h, 0.4);
+        near(item.y, 0.3);
+        // a window that becomes narrow and wide again is as large as before
+        fit(&mut item, 8.0 / 9.0, false);
+        near(item.w, 0.2);
+        fit(&mut item, 16.0 / 9.0, false);
+        near(item.w, 0.4);
+        near(item.x, 0.6);
     }
 
     #[test]

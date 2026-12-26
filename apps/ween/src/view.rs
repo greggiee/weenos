@@ -3,7 +3,7 @@
 use std::sync::LazyLock;
 
 use cosmic::{
-    Element, Theme,
+    Element,
     iced::{
         Alignment, Background, Border, Color, ContentFit, Length, Radians, Shadow, Vector,
         gradient::Linear,
@@ -18,6 +18,7 @@ use crate::{
     install::Kind,
     look::{self, Glass, Icons, KINDS, LAYOUTS, LOOKS, Look, Minimize, OPENS},
     paint::{Desk, Show, Stage, color},
+    parts::{card, tile, tiles, title},
     system::{self, Maker, Saved},
     text::t,
 };
@@ -62,69 +63,6 @@ pub fn page(app: &Center) -> View<'_> {
     }
     let column = column.push(body).max_width(1040);
     widget::scrollable(widget::container(column.width(Length::Fill)).center_x(Length::Fill)).into()
-}
-
-fn title<'a>(name: &'a str, about: &'a str) -> View<'a> {
-    widget::column::with_children(vec![text::title2(name).into(), text::body(about).into()])
-        .spacing(4)
-        .into()
-}
-
-fn card<'a>(inside: impl Into<View<'a>>) -> View<'a> {
-    widget::container(inside)
-        .padding(18)
-        .width(Length::Fill)
-        .class(theme::Container::custom(|theme| {
-            let cosmic = theme.cosmic();
-            let ink = Color::from(cosmic.on_bg_color());
-            widget::container::Style {
-                background: Some(Color { a: 0.07, ..ink }.into()),
-                border: Border {
-                    radius: cosmic.corner_radii.radius_m.into(),
-                    width: 1.0,
-                    color: Color { a: 0.10, ..ink },
-                },
-                ..Default::default()
-            }
-        }))
-        .into()
-}
-
-/// A tile to choose from; the chosen one glows.
-fn tile<'a>(inside: impl Into<View<'a>>, chosen: bool, message: Message) -> View<'a> {
-    let style = move |lift: f32| {
-        move |_focused: bool, theme: &Theme| {
-            let cosmic = theme.cosmic();
-            let ink = Color::from(cosmic.on_bg_color());
-            let accent = Color::from(cosmic.accent_color());
-            let mut style = button::Style::new();
-            style.background = Some(if chosen {
-                Color { a: 0.22 + lift, ..accent }.into()
-            } else {
-                Color { a: 0.06 + lift, ..ink }.into()
-            });
-            style.border_radius = cosmic.corner_radii.radius_m.into();
-            style.border_width = if chosen { 2.0 } else { 1.0 };
-            style.border_color = if chosen { accent } else { Color { a: 0.12, ..ink } };
-            style.text_color = Some(ink);
-            style.icon_color = Some(ink);
-            style
-        }
-    };
-    button::custom(inside)
-        .padding(10)
-        .class(theme::Button::Custom {
-            active: Box::new(style(0.0)),
-            disabled: Box::new(move |theme| style(0.0)(false, theme)),
-            hovered: Box::new(style(0.08)),
-            pressed: Box::new(style(0.14)),
-        })
-        .on_press(message)
-        .into()
-}
-
-fn tiles<'a>(list: Vec<View<'a>>) -> View<'a> {
-    widget::flex_row(list).row_spacing(14).column_spacing(14).into()
 }
 
 fn current_look(app: &Center) -> &'static Look {
@@ -680,6 +618,11 @@ fn games(app: &Center) -> View<'_> {
             t("Display"),
             t("Refresh rate, variable refresh and scaling"),
             button::standard(t("Open")).on_press(Message::Start("cosmic-settings", &["displays"])).into(),
+        ))
+        .add(row(
+            "Ween Studio",
+            t("Record and stream. In games, Super+Alt+R records and Super+Alt+C saves the last moments."),
+            button::standard(t("Open")).on_press(Message::Start("ween-studio", &[])).into(),
         ));
     let checks = system::anticheat();
     let ready = checks.iter().all(|(_, good)| *good);

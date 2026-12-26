@@ -15,6 +15,9 @@ Requires:       cosmic-session cosmic-icon-theme bsdtar squashfs-tools binutils 
 Requires:       flatpak dnf5 libnotify xdg-utils desktop-file-utils glib2 mokutil fwupd
 Requires:       plymouth-plugin-two-step
 Requires:       curl pipewire-utils wireplumber pop-launcher cosmic-applets
+# Ween Studio
+Requires:       gstreamer1-plugins-base gstreamer1-plugins-good gstreamer1-plugins-bad-free pipewire-gstreamer /usr/bin/ffmpeg
+Recommends:     gstreamer1-plugins-ugly gstreamer1-plugins-bad-freeworld gstreamer1-plugin-openh264
 Requires(post): glib2 plymouth-scripts plymouth-plugin-two-step
 Recommends:     prizma steam
 
@@ -83,6 +86,16 @@ The COSMIC login screen. It shows a Ween wallpaper until somebody has chosen the
 %preun -n cosmic-greeter
 %systemd_preun cosmic-greeter.service cosmic-greeter-daemon.service
 
+%package -n xdg-desktop-portal-cosmic
+Epoch:          1
+Version:        %{cosmic}
+Summary:        COSMIC screen sharing that hands its pictures over inside the graphics card
+Requires:       cosmic-icon-theme >= 1.12.0 xdg-desktop-portal
+
+%description -n xdg-desktop-portal-cosmic
+The part of COSMIC that shares screens and windows with programs, with a fix for
+programs that use GStreamer.
+
 %install
 cp -a %{stage}/. %{buildroot}/
 find %{buildroot}/usr/share/icons -name .icon-theme.cache -delete
@@ -118,6 +131,7 @@ ln -sfn /dev/null '/etc/systemd/user/app-com.system76.CosmicInitialSetup@autosta
 
 %files
 /usr/bin/ween
+/usr/bin/ween-studio
 /usr/bin/umu-run
 /usr/libexec/ween
 /usr/libexec/livesys/sessions.d/livesys-ween
@@ -177,6 +191,14 @@ ln -sfn /dev/null '/etc/systemd/user/app-com.system76.CosmicInitialSetup@autosta
 /usr/share/icons/hicolor/*x*/apps/com.system76.CosmicFiles.svg
 /usr/share/doc/cosmic-files
 /usr/share/licenses/cosmic-files
+
+%files -n xdg-desktop-portal-cosmic
+/usr/libexec/xdg-desktop-portal-cosmic
+/usr/lib/systemd/user/org.freedesktop.impl.portal.desktop.cosmic.service
+/usr/share/dbus-1/services/org.freedesktop.impl.portal.desktop.cosmic.service
+/usr/share/xdg-desktop-portal
+/usr/share/icons/hicolor/scalable/actions/screenshot-*.svg
+/usr/share/licenses/xdg-desktop-portal-cosmic
 
 %files -n cosmic-greeter
 /usr/bin/cosmic-greeter*

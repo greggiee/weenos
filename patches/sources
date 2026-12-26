@@ -5,3 +5,4 @@ cosmic-panel https://github.com/pop-os/cosmic-panel 7e3dc12e50d80181b8f935a33e58
 cosmic-files https://github.com/pop-os/cosmic-files f120c0cc6f994b577e88943f7cd98dd561561400 -p cosmic-files
 cosmic-files https://github.com/pop-os/cosmic-files f120c0cc6f994b577e88943f7cd98dd561561400 -p cosmic-files-applet
 cosmic-greeter https://github.com/pop-os/cosmic-greeter d01786a53f82e1f1ad1fa9ca1634f0a4906fd84c
+xdg-desktop-portal-cosmic https://github.com/pop-os/xdg-desktop-portal-cosmic e046d1f29669e24d76fa7042e88e91dca8cdb782

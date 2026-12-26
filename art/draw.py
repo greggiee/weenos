@@ -80,6 +80,8 @@ APPS = {
     "org.weenos.Center": LOGO,
     # the start button: only the letter, in the colours of the logo, so that it sits in the bar like a jewel
     "org.weenos.Start": pane("#8f74ff", "#4b7bf5", "#35e0d0", line(W_PATH, 15)),
+    "org.weenos.Studio": pane("#a06bff", "#5b36d6", "#1c1a52",
+        '<circle cx="64" cy="64" r="29" fill="#fff" fill-opacity=".14" stroke="url(#w)" stroke-width="8"/>' + '<circle cx="64" cy="64" r="15" fill="#ff4f6d"/>'),
     "com.system76.CosmicStore": pane("#ff7ac0", "#c052ef", "#5b5bf6",
         solid("M38 50H90L95 92Q95 97 90 97H38Q33 97 33 92Z") + line("M50 58V46A14 14 0 0 1 78 46V58", 7)
         + line("M64 64V84M55 76L64 85L73 76", 6, "#a23fe0")),

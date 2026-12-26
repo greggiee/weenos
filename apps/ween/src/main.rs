@@ -6,6 +6,8 @@ mod install;
 mod look;
 mod orbit;
 mod paint;
+#[allow(dead_code)]
+mod parts;
 mod player;
 mod shell;
 mod system;

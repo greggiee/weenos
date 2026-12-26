@@ -1,0 +1,48 @@
+[Desktop Entry]
+Type=Application
+Name=Ween Studio
+GenericName=Screen recorder
+GenericName[hu]=Képernyőfelvevő
+GenericName[de]=Bildschirmaufnahme
+GenericName[es]=Grabador de pantalla
+GenericName[fr]=Enregistreur d’écran
+GenericName[it]=Registratore dello schermo
+GenericName[pt]=Gravador de ecrã
+GenericName[pl]=Nagrywanie ekranu
+Comment=Record the screen, stream it and save the best moments
+Comment[hu]=Képernyőfelvétel, élő adás és a legjobb pillanatok mentése
+Comment[de]=Bildschirm aufnehmen, streamen und die besten Momente speichern
+Comment[es]=Graba la pantalla, emite en directo y guarda los mejores momentos
+Comment[fr]=Enregistrer l’écran, diffuser en direct et garder les meilleurs moments
+Comment[it]=Registra lo schermo, trasmetti in diretta e salva i momenti migliori
+Comment[pt]=Grava o ecrã, transmite em direto e guarda os melhores momentos
+Comment[pl]=Nagrywaj ekran, nadawaj na żywo i zapisuj najlepsze chwile
+Exec=ween-studio
+Icon=org.weenos.Studio
+Terminal=false
+StartupNotify=true
+Categories=AudioVideo;Recorder;
+Keywords=record;screen;stream;obs;twitch;youtube;clip;webcam;felvétel;képernyő;adás;közvetítés;kamera;
+Actions=record;clip;
+
+[Desktop Action record]
+Name=Record
+Name[hu]=Felvétel
+Name[de]=Aufnehmen
+Name[es]=Grabar
+Name[fr]=Enregistrer
+Name[it]=Registra
+Name[pt]=Gravar
+Name[pl]=Nagrywaj
+Exec=ween-studio record
+
+[Desktop Action clip]
+Name=Save the last moments
+Name[hu]=Az utolsó pillanatok mentése
+Name[de]=Letzte Momente speichern
+Name[es]=Guardar los últimos momentos
+Name[fr]=Enregistrer les derniers instants
+Name[it]=Salva gli ultimi momenti
+Name[pt]=Guardar os últimos momentos
+Name[pl]=Zapisz ostatnie chwile
+Exec=ween-studio clip

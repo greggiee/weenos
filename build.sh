@@ -58,7 +58,7 @@ rpms() {
         curl -fsIL -o /dev/null -w '%{url_effective}' https://github.com/greggiee/prizma/releases/latest | sed 's|.*/v||' > "$cache/prizma/version"
     fi
     # the files around the patched programs come from Fedora's own packages
-    [ -d "$cache/fedora" ] || box ween-builder dnf -y download --destdir /c/fedora 'cosmic-files-1.12.0*' 'cosmic-greeter-1.12.0*'
+    [ -d "$cache/fedora" ] || box ween-builder dnf -y download --destdir /c/fedora 'cosmic-files-1.12.0*' 'cosmic-greeter-1.12.0*' 'xdg-desktop-portal-cosmic-1.12.0*'
     box -v "$key:/k" -e "REL=$rel" -e "VERSION=$version" ween-builder bash /w/os/rpms.sh
 }
 

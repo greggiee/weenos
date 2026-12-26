@@ -1,6 +1,11 @@
 //! Asks the desktop for a screen or a window. The person chooses which, and only once.
 
-use std::{fmt, os::fd::OwnedFd, sync::{Arc, Mutex}};
+use std::{
+    fmt,
+    os::fd::OwnedFd,
+    sync::{Arc, Mutex},
+    time::Instant,
+};
 
 use ashpd::desktop::{
     PersistMode, Session,
@@ -15,7 +20,7 @@ pub struct Opened {
     pub node: u32,
     /// Opens the same screen again without a question
     pub token: String,
-    pub size: Option<(i32, i32)>,
+    pub since: Instant,
     session: Arc<Session<Screencast>>,
 }
 
@@ -41,10 +46,10 @@ async fn ask(token: String) -> ashpd::Result<Opened> {
     portal.select_sources(&session, wish).await?;
     let answer = portal.start(&session, None, Default::default()).await?.response()?;
     let stream = answer.streams().first().ok_or(ashpd::Error::NoResponse)?;
-    let (node, size) = (stream.pipe_wire_node_id(), stream.size());
+    let node = stream.pipe_wire_node_id();
     let token = answer.restore_token().unwrap_or_default().to_string();
     let file = portal.open_pipe_wire_remote(&session, Default::default()).await?;
-    Ok(Opened { file: Arc::new(Mutex::new(Some(file))), node, token, size, session: Arc::new(session) })
+    Ok(Opened { file: Arc::new(Mutex::new(Some(file))), node, token, since: Instant::now(), session: Arc::new(session) })
 }
 
 impl Opened {
