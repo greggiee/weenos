@@ -1,0 +1,7 @@
+/target/
+/out/
+*.iso
+*.qcow2
+*.raw
+*.log
+.env

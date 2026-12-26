@@ -1,0 +1,12 @@
+[Unit]
+Description=Ween OS release notifications
+PartOf=graphical-session.target
+
+[Timer]
+OnActiveSec=3min
+OnUnitActiveSec=6h
+RandomizedDelaySec=8min
+Unit=ween-updates.service
+
+[Install]
+WantedBy=graphical-session.target

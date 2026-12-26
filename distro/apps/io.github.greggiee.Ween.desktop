@@ -1,0 +1,25 @@
+[Desktop Entry]
+Name=Ween Store
+GenericName=Software and games
+GenericName[hu]=Alkalmazások és játékok
+Exec=ween
+Icon=ween
+Type=Application
+Terminal=false
+Categories=Settings;PackageManager;
+Keywords=Ween;Steam;Fortnite;Heroic;Flatpak;Proton;
+Actions=Settings;Fortnite;System;
+
+[Desktop Action Settings]
+Name=Personalization
+Name[hu]=Személyre szabás
+Exec=ween --settings
+
+[Desktop Action Fortnite]
+Name=Fortnite
+Exec=ween --fortnite
+
+[Desktop Action System]
+Name=System information
+Name[hu]=Rendszerinformáció
+Exec=ween --system
