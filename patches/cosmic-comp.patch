@@ -1384,12 +1384,18 @@ index f672abd..547ed62 100644
                      Ok(Some(elem)) => {
                          if let Some(push_below) = push_below {
 diff --git a/src/wayland/handlers/compositor.rs b/src/wayland/handlers/compositor.rs
-index 995ca0f..c220197 100644
+index 995ca0f..be43673 100644
 --- a/src/wayland/handlers/compositor.rs
 +++ b/src/wayland/handlers/compositor.rs
-@@ -261,6 +261,16 @@ impl CompositorHandler for State {
+@@ -260,7 +260,22 @@ impl CompositorHandler for State {
+         });
      }
  
++    fn destroyed(&mut self, surface: &WlSurface) {
++        // a program that quits loses its surfaces before its windows
++        self.farewell(surface);
++    }
++
      fn commit(&mut self, surface: &WlSurface) {
 +        let hides = with_states(surface, |states| {
 +            matches!(
@@ -1418,10 +1424,10 @@ index 186306d..e90e8a0 100644
                  xdg_popup.send_popup_done();
 diff --git a/src/ween.rs b/src/ween.rs
 new file mode 100644
-index 0000000..09d00f5
+index 0000000..a84fef9
 --- /dev/null
 +++ b/src/ween.rs
-@@ -0,0 +1,663 @@
+@@ -0,0 +1,667 @@
 +// SPDX-License-Identifier: GPL-3.0-only
 +//! Ween OS: liquid glass and the way windows come and go.
 +
@@ -1445,7 +1451,10 @@ index 0000000..09d00f5
 +                element::{PixelShaderElement, TextureShaderElement},
 +            },
 +            glow::GlowRenderer,
-+            utils::{CommitCounter, DamageSet, OpaqueRegions, RendererSurfaceStateUserData},
++            utils::{
++                CommitCounter, DamageSet, OpaqueRegions, RendererSurfaceStateUserData,
++                with_renderer_surface_state,
++            },
 +        },
 +    },
 +    desktop::space::SpaceElement,
@@ -2006,7 +2015,8 @@ index 0000000..09d00f5
 +impl State {
 +    /// Keeps a picture of a window that is about to go, so that it can leave gracefully.
 +    pub fn farewell(&mut self, surface: &WlSurface) {
-+        if config().close == WindowEffect::None {
++        let drawn = with_renderer_surface_state(surface, |state| state.buffer().is_some());
++        if config().close == WindowEffect::None || drawn != Some(true) {
 +            return;
 +        }
 +        let (window, workspace, geometry, output) = {
