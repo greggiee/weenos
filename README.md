@@ -21,7 +21,18 @@ A script összefűzi az ISO részeit, ellenőrzi a KVM-et, és elindítja a rend
 2. Indítsd róla a gépet. A Secure Boot bekapcsolva maradhat.
 3. Próbáld ki, és ha tetszik, kattints a nyitólapon a **Ween OS telepítése** gombra.
 
-**A telepítő törli a kiválasztott lemezt**, ezért előtte ments le mindent, ami fontos.
+**A „Teljes lemez felhasználása” mindent töröl a kiválasztott lemezről**, ezért előtte ments le mindent, ami fontos.
+
+### Fedora lecserélése a saját fájlok megtartásával
+
+Ha a gépen a Fedora szokásos felosztása van, a telepítő le tudja cserélni úgy, hogy a `/home` mappa megmarad:
+
+1. A fontos fájlokat így is mentsd le egy másik lemezre.
+2. Ha a Fedora más lemezt is magától csatol, az `/etc/fstab` fájlban tegyél `#` jelet annak a sora elé. Enélkül a telepítő nem kínálja fel a következő lehetőséget. A lemezen lévő adatokhoz ez nem nyúl.
+3. A **Telepítési mód** oldalon csak a Fedora lemezét válaszd ki, majd **A Fedora újratelepítése** lehetőséget.
+4. Ugyanazt a felhasználónevet add meg, mint eddig.
+
+A fájlok és a programok beállításai megmaradnak, magukat a programokat viszont újra kell telepíteni.
 
 ## Mit tud?
 
@@ -52,7 +63,7 @@ Az OBS-hez hasonló felvevő és streamelő program, a rendszer részeként. Át
 
 - **Jelenetek és források:** képernyő, ablak, kamera, kép, videó, szöveg, színes háttér, Twitch-csevegés. Mindegyik a képen húzható, méretezhető, kerekíthető, keretezhető és színezhető, a zöld háttér eltüntethető.
 - **Felvétel** H.264, HEVC vagy AV1 formátumban, a videokártya kódolójával, akár külön hangsávokkal. Egyszerre készülhet mellé álló, 9:16-os változat is.
-- **Élő adás** Twitchre, YouTube-ra, Kickre vagy saját szerverre, akár több helyre egyszerre. Ha megszakad a kapcsolat, magától visszatér.
+- **Élő adás** Twitchre, YouTube-ra, Kickre, Facebookra vagy saját szerverre, akár több helyre egyszerre. Ha megszakad a kapcsolat, magától visszatér.
 - **Utolsó pillanatok megőrzése:** egy gombnyomással elmenti, ami az előbb történt.
 - **Játék közben is, billentyűzetről:** Super+Alt+R felvétel, Super+Alt+C az utolsó pillanatok, Super+Alt+M mikrofon.
 
@@ -62,7 +73,7 @@ Az OBS-ből ezek hiányoznak: böngészőforrás, virtuális kamera, SRT, valami
 
 - **Fortnite virtuális gépben nem indul**, mert az Easy Anti-Cheat nem engedi. Igazi gépen a Fedora aláírt kernele fut, az Epic által kért beállításokkal.
 - **NVIDIA kártyával** a zárt drivert a gép saját kulcsa írja alá, amelyet az első újraindításkor jóvá kell hagyni (a jelszó `ween`). Hogy az Easy Anti-Cheat ezt minden esetben elfogadja-e, azt még senki sem próbálta ki Ween OS-en.
-- A rendszert QEMU-ban teszteltük, a Studio motorját igazi AMD kártyán is. Igazi gépre telepítve még nem próbáltuk.
+- A rendszert QEMU-ban teszteltük, a Studio motorját igazi AMD kártyán is. A Fedora lecserélését a Fedora felosztását utánzó virtuális gépen próbáltuk ki. Igazi gépre telepítve még nem próbáltuk a rendszert.
 
 ## Építés forrásból
 
