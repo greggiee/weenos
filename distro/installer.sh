@@ -6,7 +6,7 @@ bash distro/rpm.sh
 tmp=$(mktemp -d "$PWD/out/setup.XXXXXX")
 trap 'rm -rf -- "$tmp"' EXIT
 mkdir "$tmp"/{tree,iso}
-rpm2cpio out/weenos-desktop-*.rpm | (cd "$tmp/tree"; cpio -idmu --quiet)
+rpm2cpio out/weenos-desktop-0.1.1-*.rpm | (cd "$tmp/tree"; cpio -idmu --quiet)
 tar --owner=0 --group=0 -cf "$tmp/iso/ween.tar" -C "$tmp/tree" usr
 digest=$(sha256sum "$tmp/iso/ween.tar" | cut -d' ' -f1)
 sed "s/@CHECKSUM@/$digest/g" distro/ween.ks > "$tmp/iso/ks.cfg"

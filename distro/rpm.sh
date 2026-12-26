@@ -9,6 +9,6 @@ install -m755 target/release/ween "$base/SOURCES/ween"
 (cd "$base/SOURCES"; ./ween --cursor)
 tar -cf "$base/SOURCES/ween-assets.tar" assets/*.png distro/{apps,systemd,ween.svg,zz-ween.gschema.override}
 rpmbuild -bb --define "_buildhost builder.weenos.local" --define "_tmppath $base" --define "_topdir $base" distro/weenos.spec
-cp "$base"/RPMS/x86_64/weenos-desktop-*.rpm out/
+cp "$base"/RPMS/x86_64/weenos-desktop-0.1.1-*.rpm out/
 # Local development RPM is unsigned. Verify its internal digests only.
-rpm -K --nosignature out/weenos-desktop-*.rpm
+rpm -K --nosignature out/weenos-desktop-0.1.1-*.rpm

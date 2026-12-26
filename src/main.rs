@@ -2,6 +2,7 @@
 mod desktop;
 mod game;
 mod icons;
+mod input;
 mod kms;
 mod paint;
 mod system;
@@ -9,9 +10,7 @@ mod ui;
 use crate::{paint::Canvas, system::Prefs, ui::App};
 use std::{
     env,
-    fs::{File, OpenOptions},
-    io::Read,
-    os::unix::fs::OpenOptionsExt,
+    fs::File,
     time::{Duration, Instant},
 };
 fn key(code: u16, shift: bool) -> &'static str {
@@ -81,51 +80,15 @@ const KEYS: &[(u16, &str, &str)] = &[
     (52, ".", ">"),
     (53, "/", "?"),
 ];
-fn input(file: &mut File, app: &mut App, shift: &mut bool, w: f64, h: f64) {
-    let scale = (w / 1280.).min(h / 768.);
-    let mut events = [0u8; 24 * 64];
-    while let Ok(n) = file.read(&mut events) {
-        if n == 0 {
-            break;
-        }
-        for ev in events[..n].chunks_exact(24) {
-            let kind = u16::from_le_bytes(ev[16..18].try_into().unwrap());
-            let code = u16::from_le_bytes(ev[18..20].try_into().unwrap());
-            let v = i32::from_le_bytes(ev[20..24].try_into().unwrap());
-            match (kind, code) {
-                (1, 42 | 54) => *shift = v != 0,
-                (1, 272) if v == 1 => app.click(),
-                (1, _) => app.key(key(code, *shift), v > 0),
-                (2, 0) => app.point(app.x + v as f64, app.y),
-                (2, 1) => app.point(app.x, app.y + v as f64),
-                (2, 8) if matches!(app.screen, 1 | 2) => app.act(ui::Act::Scroll(-v)),
-                (3, 0) => app.point((v as f64 / 32767. - 0.5) * w / scale + 640., app.y),
-                (3, 1) => app.point(app.x, (v as f64 / 32767. - 0.5) * h / scale + 384.),
-                _ => (),
-            }
-        }
-    }
-}
 fn live() {
     let mut d = kms::Display::open();
-    let mut files: Vec<_> = (0..24)
-        .filter_map(|i| {
-            OpenOptions::new()
-                .read(true)
-                .custom_flags(0x800)
-                .open(format!("/dev/input/event{i}"))
-                .ok()
-        })
-        .collect();
+    let mut devices = input::Devices::default();
     let mut c = Canvas::new(d.width, d.height);
     let mut app = App::new(true, "/usr/share/ween", Prefs::load());
-    let mut shift = false;
     let mut first = true;
     while !app.done {
         let begin = Instant::now();
-        for f in &mut files {
-            input(f, &mut app, &mut shift, c.w, c.h);
-        }
+        devices.pump(&mut app, c.w, c.h);
         app.tick();
         if app.dirty {
             app.draw(&c);

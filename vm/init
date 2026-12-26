@@ -25,7 +25,22 @@ for ((i=0;i<50;i++)); do
 done
 ls /dev/dri
 ls /dev/input
-chown 1000:1000 /dev/dri/card* /dev/input/event*
+chown 1000:1000 /dev/dri/card*
+# The keyboard can register before the virtual pointing device. Handle devtmpfs
+# nodes that appear later, including a reattached tablet using the same index.
+grant_input() {
+  local node
+  for node in /dev/input/event[0-9]*; do
+    if [[ -c "$node" && ! -L "$node" && -O "$node" ]]; then
+      chmod 0400 "$node" && chown 1000:1000 "$node"
+    fi
+  done
+}
+grant_input
+(
+  cd / || exit 1
+  while sleep 0.5; do grant_input; done
+) &
 while true; do
   setpriv --reuid=1000 --regid=1000 --clear-groups --no-new-privs /bin/ween --live
   code=$?

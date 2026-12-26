@@ -1,5 +1,5 @@
 Name:           weenos-desktop
-Version:        0.1.0
+Version:        0.1.1
 Release:        1%{?dist}
 Summary:        Ween Store, Orbit Rush and Ween OS defaults for Fedora Workstation
 License:        LicenseRef-WeenOS

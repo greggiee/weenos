@@ -10,6 +10,7 @@ test:
 smoke: live
 	python3 vm/smoke.py
 	python3 vm/smoke.py uefi
+	python3 vm/pointer_test.py
 verify: desktop
 	isoinfo -i out/WeenOS-Setup.iso -R -x /ks.cfg >out/ks.verify
 	isoinfo -i out/WeenOS-Setup.iso -R -x /ween.tar >out/payload.tar

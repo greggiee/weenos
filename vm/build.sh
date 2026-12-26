@@ -17,12 +17,13 @@ ln -s ../bin "$r/usr/bin"
 ln -s ../lib64 "$r/usr/lib64"
 install -m755 vm/init "$r/init"
 xz -dc "/usr/lib/modules/$k/kernel/drivers/gpu/drm/tiny/bochs.ko.xz" > "$r/bochs.ko"
+xz -dc "/usr/lib/modules/$k/kernel/drivers/virtio/virtio_input.ko.xz" > "$r/virtio_input.ko"
 install -m755 target/release/ween "$r/bin/ween"
 install -m644 assets/*.png "$r/usr/share/ween/"
 install -m644 /usr/share/zoneinfo/Europe/Budapest "$r/etc/localtime"
 echo -e 'root:x:0:0:root:/root:/bin/bash\nween:x:1000:1000:Ween:/home/ween:/bin/bash' > "$r/etc/passwd"
 echo -e 'root:x:0:\nween:x:1000:' > "$r/etc/group"
-echo -e 'NAME="Ween OS"\nID=weenos\nID_LIKE=fedora\nVERSION_ID=0.1.0\nPRETTY_NAME="Ween OS 0.1 • Borealis Live"' > "$r/etc/os-release"
+echo -e 'NAME="Ween OS"\nID=weenos\nID_LIKE=fedora\nVERSION_ID=0.1.1\nPRETTY_NAME="Ween OS 0.1 • Borealis Live"' > "$r/etc/os-release"
 echo '<fontconfig><dir>/usr/share/fonts</dir><cachedir>/tmp/fonts</cachedir></fontconfig>' > "$r/etc/fonts/fonts.conf"
 fonts=(/usr/share/fonts/rsms-inter-fonts/Inter-{Regular,Bold}.ttf /usr/share/fonts/liberation-mono-fonts/LiberationMono-Regular.ttf)
 install -m644 "${fonts[@]}" "$r/usr/share/fonts/"
@@ -50,5 +51,5 @@ mkfs.vfat "$iso/boot/efi.img" >/dev/null
 mmd -i "$iso/boot/efi.img" ::/EFI ::/EFI/BOOT
 mcopy -i "$iso/boot/efi.img" "$tmp/BOOTX64.EFI" ::/EFI/BOOT/
 genisoimage -quiet -R -J -V WEEN_LIVE -b boot/grub.bin -no-emul-boot -boot-load-size 4 -boot-info-table -eltorito-alt-boot -e boot/efi.img -no-emul-boot -o "$tmp/image.iso" "$iso"
-mv "$tmp/image.iso" out/WeenOS-0.1.0-Live-x86_64.iso
-(cd out && sha256sum WeenOS-0.1.0-Live-x86_64.iso | tee SHA256SUMS)
+mv "$tmp/image.iso" out/WeenOS-0.1.1-Live-x86_64.iso
+(cd out && sha256sum WeenOS-0.1.1-Live-x86_64.iso | tee SHA256SUMS)

@@ -197,7 +197,7 @@ impl App {
     }
     fn system(&mut self, c: &Canvas) {
         c.icon(5, 439., 182., 62.);
-        c.txt(520., 207., "Ween OS   0.1.0", 23., 1, WHITE);
+        c.txt(520., 207., "Ween OS   0.1.1", 23., 1, WHITE);
         c.txt(
             520.,
             234.,

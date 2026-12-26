@@ -1,4 +1,4 @@
-Ween OS 0.1.0 • Borealis   /   x86_64
+Ween OS 0.1.1 • Borealis   /   x86_64
 https://github.com/greggiee/weenos
 
 GYORS PRÓBA FEDORÁN
@@ -7,6 +7,17 @@ Csomagold ki a ZIP-et. Nyisd meg a WeenOS mappát, majd a jobb klikkes
 menüből nyiss terminált a mappában. Futtasd ezt az egy sort.
 
     bash Live.sh
+
+Ha még a 0.1.0 fut, előbb nyomd meg az F8-at, majd az Entert.
+Az új indító ugyanazt a profillemezt használja, a beállításaid megmaradnak.
+A 0.1.1 alapból VirtIO mutatóeszközt használ. Ha az egér továbbra sem mozdul,
+állítsd le a vendéget, majd indítsd újra az alábbi paranccsal.
+
+    bash Live.sh --ps2
+
+Ebben a módban kattints a virtuális gép ablakába. Az egér elengedéséhez
+használd a QEMU ablakában jelzett billentyűkombinációt. Az USB-s mód külön
+a bash Live.sh --usb paranccsal választható.
 
 A gépeden QEMU szükséges. Ha hiányzik, Fedora alatt így telepíthető.
 
@@ -21,7 +32,7 @@ A csomag saját, 256 MiB méretű ritka lemezképet hoz létre itt.
 Ebben tárolja a vendégként mentett fájlokat, a témát, a nevet és a rekordot.
 A Live vendégprofil jelszó nélküli. Ne tárolj rajta titkokat.
 
-A Live ISO önállóan is bootolható. QEMU, Standard VGA, USB tablet, 2 virtuális
+A Live ISO önállóan is bootolható. QEMU, Standard VGA, VirtIO tablet, 2 virtuális
 CPU és 1 GiB RAM javasolt. BIOS vagy a virtuális gépben aláírás-ellenőrzés
 nélküli UEFI szükséges. A fizikai gép Secure Boot beállításait hagyd érintetlenül.
 Csak az ISO használatával a változtatások leállításkor elvesznek.
