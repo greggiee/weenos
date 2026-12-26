@@ -1,0 +1,1235 @@
+diff --git a/i18n/af/cosmic_store.ftl b/i18n/af/cosmic_store.ftl
+index ebf40ba..fcd6e57 100644
+--- a/i18n/af/cosmic_store.ftl
++++ b/i18n/af/cosmic_store.ftl
+@@ -7,6 +7,6 @@ match-desktop = Stelselstandaard
+ back = Terug
+ check-for-updates = Kyk vir opdaterings
+ checking-for-updates = Kyk tans vir opdaterings…
+-app-name = COSMIC Winkel
++app-name = Ween Store
+ appearance = Vertoon
+ import = Voer in
+diff --git a/i18n/ar/cosmic_store.ftl b/i18n/ar/cosmic_store.ftl
+index 874d352..42becf3 100644
+--- a/i18n/ar/cosmic_store.ftl
++++ b/i18n/ar/cosmic_store.ftl
+@@ -1,5 +1,5 @@
+-app-name = متجر COSMIC
+-comment = متجر تطبيقات لسطح مكتب COSMIC
++app-name = Ween Store
++comment = متجر تطبيقات لسطح مكتب Ween OS
+ keywords = متجر;تطبيق;تطبيقات;برامج;
+ back = ارجع
+ cancel = ألغِ
+diff --git a/i18n/be/cosmic_store.ftl b/i18n/be/cosmic_store.ftl
+index 880f74a..1959699 100644
+--- a/i18n/be/cosmic_store.ftl
++++ b/i18n/be/cosmic_store.ftl
+@@ -1,4 +1,4 @@
+-app-name = Крама COSMIC
++app-name = Ween Store
+ back = Назад
+ cancel = Скасаваць
+ check-for-updates = Праверыць абнаўленні
+diff --git a/i18n/bg/cosmic_store.ftl b/i18n/bg/cosmic_store.ftl
+index c4ff09c..73c4384 100644
+--- a/i18n/bg/cosmic_store.ftl
++++ b/i18n/bg/cosmic_store.ftl
+@@ -1,4 +1,4 @@
+-app-name = Магазин за програми на COSMIC
++app-name = Ween Store
+ back = Назад
+ cancel = Отказване
+ check-for-updates = Проверка за обновления
+diff --git a/i18n/ca/cosmic_store.ftl b/i18n/ca/cosmic_store.ftl
+index ca9eb00..3ad2832 100644
+--- a/i18n/ca/cosmic_store.ftl
++++ b/i18n/ca/cosmic_store.ftl
+@@ -14,10 +14,10 @@ uninstall = Desinstal·la
+ notification-in-progress = Hi ha instal·lacions i actualitzacions en curs.
+ open = Obre
+ no-installed-applications = No hi ha cap aplicació instal·lada.
+-app-name = Botiga del COSMIC
++app-name = Ween Store
+ install = Instal·la
+ place-on-desktop = Col·loca a l'escriptori
+-comment = Botiga d'aplicacions per a l'escriptori COSMIC
++comment = Botiga d'aplicacions per a l'escriptori Ween OS
+ keywords = Aplicacions;Apps;Software;Botiga;Store;
+ create = Crea
+ remove = Elimina
+diff --git a/i18n/cs/cosmic_store.ftl b/i18n/cs/cosmic_store.ftl
+index 4d7e223..f6092c2 100644
+--- a/i18n/cs/cosmic_store.ftl
++++ b/i18n/cs/cosmic_store.ftl
+@@ -1,5 +1,5 @@
+-app-name = Obchod COSMIC
+-comment = Obchod s aplikacemi pro prostředí COSMIC
++app-name = Ween Store
++comment = Obchod s aplikacemi pro prostředí Ween OS
+ keywords = Aplikace;Balíček;Balíčky;Programy;Software;Obchod;Repozitáře;Zdroje;Instalovat;Odinstalovat;Přidat;Odstranit;Odebrat;Aktualizace;Aktualizovat;Flatpak;
+ back = Zpět
+ cancel = Zrušit
+diff --git a/i18n/da/cosmic_store.ftl b/i18n/da/cosmic_store.ftl
+index 0093353..5ca3715 100644
+--- a/i18n/da/cosmic_store.ftl
++++ b/i18n/da/cosmic_store.ftl
+@@ -1,4 +1,4 @@
+-app-name = COSMIC Store
++app-name = Ween Store
+ back = Tilbage
+ cancel = Afbryd
+ check-for-updates = Søg efter opdateringer
+@@ -92,5 +92,5 @@ theme = Tema
+ match-desktop = Følg skrivebordets indstillinger
+ dark = Mørkt
+ light = Lyst
+-comment = Softwarecenter til COSMIC-skrivebordet
++comment = Softwarecenter til Ween OS-skrivebordet
+ remove = Fjern
+diff --git a/i18n/de/cosmic_store.ftl b/i18n/de/cosmic_store.ftl
+index 10bab99..cbd8bcb 100644
+--- a/i18n/de/cosmic_store.ftl
++++ b/i18n/de/cosmic_store.ftl
+@@ -1,4 +1,4 @@
+-app-name = COSMIC Store
++app-name = Ween Store
+ back = Zurück
+ cancel = Abbrechen
+ check-for-updates = Auf Aktualisierungen prüfen
+@@ -130,7 +130,7 @@ delete-app-data = App-Daten endgültig löschen
+ repository-add-error-title = „Repositorium konnte nicht hinzugefügt werden“
+ repository-remove-title = Repositorium „{ $name }“ entfernen?
+ place-applet-desc = Wähle aus, wo das Applet hinzugefügt werden soll, bevor du dessen Position anpasst.
+-comment = App-Store für den COSMIC Desktop
++comment = App-Store für den Ween OS Desktop
+ notification-in-progress = Installationen und Aktualisierungen werden derzeit durchgeführt.
+ place-on-desktop = Auf dem Desktop platzieren
+ codec-footer =
+diff --git a/i18n/el/cosmic_store.ftl b/i18n/el/cosmic_store.ftl
+index b94f35f..fbaa9a4 100644
+--- a/i18n/el/cosmic_store.ftl
++++ b/i18n/el/cosmic_store.ftl
+@@ -51,7 +51,7 @@ develop = Ανάπτυξη
+ settings = Ρυθμίσεις
+ pending = Σε εκκρεμότητα
+ development-tools = Εργαλεία ανάπτυξης
+-app-name = Κατάστημα COSMIC
++app-name = Ween Store
+ donation = Δωρεά
+ install = Εγκατάσταση
+ add = Προσθήκη
+@@ -120,7 +120,7 @@ system-packages-summary =
+        *[other] { $count } πακέτα
+     }
+ flatpak-runtimes = Flatpak Runtime
+-comment = Κατάστημα εφαρμογών για το περιβάλλον επιφάνειας εργασίας COSMIC
++comment = Κατάστημα εφαρμογών για το περιβάλλον επιφάνειας εργασίας Ween OS
+ keywords = Πακέτο;Πρόγραμμα;Αποθετήριο;Πηγή;Εγκατάσταση;Αφαίρεση;Απεγκατάσταση;Κατάργηση;Ενημέρωση;Αναβάθμιση;Κατάστημα;Μαγαζί;Εφαρμογή;Λογισμικό;App;Package;Program;Software;Store;Shop;Repository;Source;Install;Uninstall;Add;Remove;Update;Upgrade;Flatpak;
+ loading = Φόρτωση...
+ by-name = Από { $name }
+diff --git a/i18n/en/cosmic_store.ftl b/i18n/en/cosmic_store.ftl
+index bf7f822..e2e6516 100644
+--- a/i18n/en/cosmic_store.ftl
++++ b/i18n/en/cosmic_store.ftl
+@@ -1,5 +1,5 @@
+-app-name = COSMIC Store
+-comment = Application store for the COSMIC desktop
++app-name = Ween Store
++comment = Application store for the Ween OS desktop
+ keywords = App;Package;Program;Software;Store;Shop;Repository;Source;Install;Uninstall;Add;Remove;Update;Upgrade;Flatpak;
+ back = Back
+ by-name = By {$name}
+diff --git a/i18n/es-419/cosmic_store.ftl b/i18n/es-419/cosmic_store.ftl
+index 33aaa7c..fca5811 100644
+--- a/i18n/es-419/cosmic_store.ftl
++++ b/i18n/es-419/cosmic_store.ftl
+@@ -1,4 +1,4 @@
+-app-name = Tienda de aplicaciones de COSMIC
++app-name = Ween Store
+ back = Volver
+ cancel = Cancelar
+ check-for-updates = Buscar actualizaciones
+diff --git a/i18n/es/cosmic_store.ftl b/i18n/es/cosmic_store.ftl
+index 5e28cfc..350f51f 100644
+--- a/i18n/es/cosmic_store.ftl
++++ b/i18n/es/cosmic_store.ftl
+@@ -1,5 +1,5 @@
+-app-name = Tienda COSMIC
+-comment = Tienda de aplicaciones para el escritorio COSMIC
++app-name = Ween Store
++comment = Tienda de aplicaciones para el escritorio Ween OS
+ keywords = Aplicaciones;Software;Tienda;Store;
+ back = Atrás
+ cancel = Cancelar
+diff --git a/i18n/et/cosmic_store.ftl b/i18n/et/cosmic_store.ftl
+index 8d07435..eaeb2e7 100644
+--- a/i18n/et/cosmic_store.ftl
++++ b/i18n/et/cosmic_store.ftl
+@@ -86,7 +86,7 @@ recommended-flatpak-sources = Soovitatavad Flatpaki allikad
+ custom-flatpak-sources = Sinu valitud Flatpaki allikad
+ import-flatpakrepo = Sinu soovitud allika lisamiseks impordi .flatpakrepo fail
+ no-custom-flatpak-sources = Sinu lisatud Flatpaki allikaid pole
+-app-name = COSMICu pood
++app-name = Ween Store
+ place-applet = Aseta rakend
+ place-applet-desc = Enne rakendi asukoha täpsustamist vali koht, kus ta üldjoontes võiks olla.
+ panel = Riba
+diff --git a/i18n/fa/cosmic_store.ftl b/i18n/fa/cosmic_store.ftl
+index 8eb3814..5c57335 100644
+--- a/i18n/fa/cosmic_store.ftl
++++ b/i18n/fa/cosmic_store.ftl
+@@ -1,4 +1,4 @@
+-app-name = فروشگاه برنامه کازمیک
++app-name = Ween Store
+ back = بازگشت
+ cancel = لغو
+ check-for-updates = بازبینی بروزرسانی ها
+diff --git a/i18n/fi/cosmic_store.ftl b/i18n/fi/cosmic_store.ftl
+index a22245c..c176fd8 100644
+--- a/i18n/fi/cosmic_store.ftl
++++ b/i18n/fi/cosmic_store.ftl
+@@ -1,4 +1,4 @@
+-app-name = COSMICin sovelluskauppa
++app-name = Ween Store
+ back = Takaisin
+ cancel = Peru
+ check-for-updates = Tarkista päivitykset
+@@ -99,7 +99,7 @@ system-packages-summary =
+        *[other] { $count } pakettia
+     }
+ system-packages = Järjestelmäpaketit
+-comment = Sovelluskauppa COSMIC-työpöydälle
++comment = Sovelluskauppa Ween OS-työpöydälle
+ keywords = App;Software;Store;Shop;Sovellus;Appi;Ohjelma;Ohjelmisto;Kauppa;Sovelluskauppa;
+ dismiss = Hylkää viesti
+ place-and-refine = Sijoita ja hienosäädä
+diff --git a/i18n/fr/cosmic_store.ftl b/i18n/fr/cosmic_store.ftl
+index 32d8b98..876873b 100644
+--- a/i18n/fr/cosmic_store.ftl
++++ b/i18n/fr/cosmic_store.ftl
+@@ -1,4 +1,4 @@
+-app-name = Store COSMIC
++app-name = Ween Store
+ back = Retour
+ cancel = Annuler
+ check-for-updates = Rechercher des mises à jour
+@@ -143,7 +143,7 @@ system-packages-summary =
+     }
+ system-packages = Paquets système
+ flatpak-runtimes = Runtimes Flatpak
+-comment = Store d'applications pour le bureau COSMIC
++comment = Store d'applications pour le bureau Ween OS
+ keywords = Appli;Paquet;Programme;Logiciel;Store;Magasin;Dépôt;Source;Installer;Désinstaller;Ajouter;Supprimer;Mettre à jour;Mise à jour;Flatpak;
+ loading = Chargement...
+ by-name = Par { $name }
+diff --git a/i18n/fy/cosmic_store.ftl b/i18n/fy/cosmic_store.ftl
+index b89fa96..3e9f968 100644
+--- a/i18n/fy/cosmic_store.ftl
++++ b/i18n/fy/cosmic_store.ftl
+@@ -1,6 +1,6 @@
+ check-for-updates = Sykje nei updates
+ checking-for-updates = Siket nei updates…
+-app-name = COSMIC Winkel
++app-name = Ween Store
+ back = Werom
+ cancel = Annulearje
+ settings = Ynstellings
+diff --git a/i18n/ga/cosmic_store.ftl b/i18n/ga/cosmic_store.ftl
+index 8e7994d..aa2ac3e 100644
+--- a/i18n/ga/cosmic_store.ftl
++++ b/i18n/ga/cosmic_store.ftl
+@@ -1,4 +1,4 @@
+-app-name = Stóras COSMIC
++app-name = Ween Store
+ back = Ar ais
+ cancel = Cealaigh
+ check-for-updates = Seiceáil do nuashonruithe
+@@ -143,7 +143,7 @@ system-packages-summary =
+         [one] { $count } pacáiste
+        *[other] { $count } pacáistí
+     }
+-comment = Siopa feidhmchlár don deasc COSMIC
++comment = Siopa feidhmchlár don deasc Ween OS
+ keywords = Aip;Pacáiste;Clár;Bogearraí;Siopa;Stór;Foinse;Suiteáil;Díshuiteáil;Cuir leis;Bain;Nuashonraigh;Uasghrádaigh;Flatpak;Store;
+ loading = Ag lódáil...
+ by-name = Le { $name }
+diff --git a/i18n/gl/cosmic_store.ftl b/i18n/gl/cosmic_store.ftl
+index f69dda6..18a87ea 100644
+--- a/i18n/gl/cosmic_store.ftl
++++ b/i18n/gl/cosmic_store.ftl
+@@ -21,8 +21,8 @@ panel = Panel
+ add = Engadir
+ applets = Miniaplicativo
+ dock = Dock
+-app-name = Tenda de COSMIC
+-comment = Tenda de aplicacións para o escritorio COSMIC
++app-name = Ween Store
++comment = Tenda de aplicacións para o escritorio Ween OS
+ keywords = App;Software;Tenda;Tenda de aplicacións;
+ check-for-updates = Comprobar actualizacións
+ checking-for-updates = Comprobando actualizacións...
+diff --git a/i18n/he/cosmic_store.ftl b/i18n/he/cosmic_store.ftl
+index 1828555..af93335 100644
+--- a/i18n/he/cosmic_store.ftl
++++ b/i18n/he/cosmic_store.ftl
+@@ -1,4 +1,4 @@
+-app-name = חנות COSMIC
++app-name = Ween Store
+ back = חזרה
+ cancel = ביטול
+ check-for-updates = איתור עדכונים
+diff --git a/i18n/hi/cosmic_store.ftl b/i18n/hi/cosmic_store.ftl
+index 5e01b51..cec3ac8 100644
+--- a/i18n/hi/cosmic_store.ftl
++++ b/i18n/hi/cosmic_store.ftl
+@@ -1,4 +1,4 @@
+-app-name = कॉस्मिक स्टोर
++app-name = Ween Store
+ back = वापस
+ cancel = रद्द करें
+ check-for-updates = अपडेट की जाँच करें
+diff --git a/i18n/hu/cosmic_store.ftl b/i18n/hu/cosmic_store.ftl
+index ddbbad8..cb76cde 100644
+--- a/i18n/hu/cosmic_store.ftl
++++ b/i18n/hu/cosmic_store.ftl
+@@ -1,5 +1,5 @@
+-app-name = COSMIC Áruház
+-comment = Alkalmazásáruház a COSMIC asztali környezethez
++app-name = Ween Store
++comment = Alkalmazásáruház a Ween OS asztali környezethez
+ keywords = applikációk;bolt;szoftver;tároló;források;telepítés;eltávolítás;hozzáadás;frissítés;csomagkezelő;alkalmazások;programok;Flatpak;
+ back = Vissza
+ cancel = Mégse
+diff --git a/i18n/id/cosmic_store.ftl b/i18n/id/cosmic_store.ftl
+index 7bc67f4..b8ddeee 100644
+--- a/i18n/id/cosmic_store.ftl
++++ b/i18n/id/cosmic_store.ftl
+@@ -1,4 +1,4 @@
+-app-name = Toko COSMIC
++app-name = Ween Store
+ back = Kembali
+ cancel = Batalkan
+ check-for-updates = Periksa pembaruan
+@@ -121,6 +121,6 @@ system-packages-summary =
+ system-packages = Paket Sistem
+ flatpak-runtimes = Waktu Proses Flatpak
+ keywords = Aplikasi;Paket;Program;Perangkat Lunak;Toko;Belanja;Repositori;Sumber;Pasang;Copot;Tambahkan;Hapus;Perbarui;Tingkatkan;Flatpak;
+-comment = Toko aplikasi untuk desktop COSMIC
++comment = Toko aplikasi untuk desktop Ween OS
+ loading = Memuat...
+ by-name = Berdasarkan { $name }
+diff --git a/i18n/is/cosmic_store.ftl b/i18n/is/cosmic_store.ftl
+index cd6c7c6..959d73e 100644
+--- a/i18n/is/cosmic_store.ftl
++++ b/i18n/is/cosmic_store.ftl
+@@ -1,4 +1,4 @@
+-app-name = COSMIC verslun
++app-name = Ween Store
+ cancel = Hætta við
+ import = Flytja inn
+ settings = Stillingar
+diff --git a/i18n/it/cosmic_store.ftl b/i18n/it/cosmic_store.ftl
+index 19f8e0a..ef31bbc 100644
+--- a/i18n/it/cosmic_store.ftl
++++ b/i18n/it/cosmic_store.ftl
+@@ -1,5 +1,5 @@
+-app-name = COSMIC Store
+-comment = App Store di COSMIC
++app-name = Ween Store
++comment = App Store di Ween OS
+ keywords = Applicazioni;Software;Store;
+ back = Indietro
+ cancel = Annulla
+diff --git a/i18n/ja/cosmic_store.ftl b/i18n/ja/cosmic_store.ftl
+index b0ca36d..b245a4a 100644
+--- a/i18n/ja/cosmic_store.ftl
++++ b/i18n/ja/cosmic_store.ftl
+@@ -1,4 +1,4 @@
+-app-name = COSMICストア
++app-name = Ween Store
+ back = 戻る
+ cancel = キャンセル
+ check-for-updates = アップデートの確認
+diff --git a/i18n/ka/cosmic_store.ftl b/i18n/ka/cosmic_store.ftl
+index 6f877f0..be9961f 100644
+--- a/i18n/ka/cosmic_store.ftl
++++ b/i18n/ka/cosmic_store.ftl
+@@ -100,7 +100,7 @@ settings = მორგება
+ complete = დასრულდა
+ pending = რიგშია
+ development-tools = პროგრამირების ხელსაწყოები
+-app-name = COSMIC-ის მაღაზია
++app-name = Ween Store
+ donation = შეწირულობა
+ install = დაყენება
+ add = დამატება
+diff --git a/i18n/kab/cosmic_store.ftl b/i18n/kab/cosmic_store.ftl
+index 7d4bba4..aba9960 100644
+--- a/i18n/kab/cosmic_store.ftl
++++ b/i18n/kab/cosmic_store.ftl
+@@ -15,7 +15,7 @@ match-desktop = Semṣada akked tnarit
+ dark = Aɣmayan
+ light = Aceɛlal
+ back = Ɣer deffir
+-comment = Taḥanut n yisnasen i tnarit n COSMIC
++comment = Taḥanut n yisnasen i tnarit n Ween OS
+ check-for-updates = Senqed ileqman n umucceḍ
+ checking-for-updates = Asenqed n yileqman n umucceḍ…
+ close = Mdel
+@@ -44,7 +44,7 @@ codec-footer =
+ codec-error = Tella-d tuccḍa deg usbeddi n ukemmus.
+ codec-installed = Ikemmusen ttwasbedden.
+ operations-running = { $running } n timhalin itteddun ({ $percent }%)…
+-app-name = Taḥanut n COSMIC
++app-name = Ween Store
+ operations-running-finished = { $running } n timhalin itteddun ({ $percent }%), { $finished } fukkent…
+ repository-add-error-title = "Timerna n usarsay ur yeddi ara"
+ repository-remove-title = Kkes asarsay "{ $name }"?
+diff --git a/i18n/kk/cosmic_store.ftl b/i18n/kk/cosmic_store.ftl
+index f92a266..eea27a2 100644
+--- a/i18n/kk/cosmic_store.ftl
++++ b/i18n/kk/cosmic_store.ftl
+@@ -1,4 +1,4 @@
+-app-name = COSMIC дүкені
++app-name = Ween Store
+ back = Артқа
+ cancel = Бас тарту
+ check-for-updates = Жаңартуларды тексеру
+@@ -120,7 +120,7 @@ system-packages-summary =
+     }
+ system-packages = Жүйелік дестелер
+ flatpak-runtimes = Flatpak орындалу орталары
+-comment = COSMIC жұмыс үстелі үшін қолданбалар дүкені
++comment = Ween OS жұмыс үстелі үшін қолданбалар дүкені
+ keywords = Қолданба;Десте;Бағдарлама;БҚ;Бағдарламалық қамтама;Дүкен;Репозиторий;Дереккөз;Орнату;Өшіру;Қосу;Жаңарту;Жаңғырту;
+ loading = Жүктеу...
+ by-name = { $name } ұсынған
+diff --git a/i18n/kmr/cosmic_store.ftl b/i18n/kmr/cosmic_store.ftl
+index 1818760..9ebc431 100644
+--- a/i18n/kmr/cosmic_store.ftl
++++ b/i18n/kmr/cosmic_store.ftl
+@@ -56,7 +56,7 @@ addons = Pêvek
+ settings = Sazkarî
+ complete = Qediya
+ pending = Li bendê ye
+-app-name = Markêta COSMIC
++app-name = Ween Store
+ donation = Bexş bike
+ install = Saz bike
+ add = Tevlî bike
+@@ -67,7 +67,7 @@ enable-flathub-cosmic = Tika ye Flathub û COSMIC Flatpak çalak bike da ku sepa
+ no-flatpak = Piştgiriya Flatpak tune ye
+ failed = Têk çû
+ system-package-updates = Rojanekirinên pakêtan
+-comment = Markêta sepanan ji bo sermaseya COSMIC
++comment = Markêta sepanan ji bo sermaseya Ween OS
+ keywords = Sepanok;Pakêt;Bername;Nermalav;Markêt;Bistîne;Enbar;Çavkanî;Saz bike; Sazkirinê rake;Tevlî bike;Rake;Rojane bike;Bilind bike;Flatpak;
+ bug-tracker = Şopandina şaşetiyan
+ codec-header = Pêdiviya "{ $application }" bi pakêtên vebijarkî ye da ku "{ $description }" peyda bike.
+diff --git a/i18n/kn/cosmic_store.ftl b/i18n/kn/cosmic_store.ftl
+index 7ef6c46..dbb3bc5 100644
+--- a/i18n/kn/cosmic_store.ftl
++++ b/i18n/kn/cosmic_store.ftl
+@@ -1,4 +1,4 @@
+-app-name = ಕಾಸ್ಮಿಕ್ ಸ್ಟೋರ್
++app-name = Ween Store
+ back = ಹಿಂದಕ್ಕೆ
+ cancel = ರದ್ದುಮಾಡಿ
+ check-for-updates = ನವೀಕರಣಗಳಿಗಾಗಿ ಪರಿಶೀಲಿಸಿ
+diff --git a/i18n/ko/cosmic_store.ftl b/i18n/ko/cosmic_store.ftl
+index f67cdda..a616f6a 100644
+--- a/i18n/ko/cosmic_store.ftl
++++ b/i18n/ko/cosmic_store.ftl
+@@ -1,4 +1,4 @@
+-app-name = COSMIC 스토어
++app-name = Ween Store
+ back = 뒤로가기
+ codec-header = "{ $application }"은(는) "{ $description }"을(를) 제공하는 추가 패키지가 필요합니다.
+ codec-footer =
+@@ -112,7 +112,7 @@ place-on-desktop = 바탕화면에 배치
+ custom-flatpak-sources = 사용자 지정 Flatpak 저장소
+ import-flatpakrepo = 사용자 지정 저장소를 추가하려면 .flatpakrepo 파일을 가져오세요
+ no-custom-flatpak-sources = 추가된 사용자 지정 Flatpak 저장소가 없습니다
+-comment = COSMIC 데스크톱용 앱 스토어
++comment = Ween OS 데스크톱용 앱 스토어
+ keywords = 앱;소프트웨어;스토어;상점;
+ system-package-updates = 패키지 업데이트
+ system-packages = 시스템 패키지
+diff --git a/i18n/lt/cosmic_store.ftl b/i18n/lt/cosmic_store.ftl
+index a594dc4..5416406 100644
+--- a/i18n/lt/cosmic_store.ftl
++++ b/i18n/lt/cosmic_store.ftl
+@@ -1,4 +1,4 @@
+-app-name = COSMIC Store
++app-name = Ween Store
+ back = Grįžti
+ cancel = Atšaukti
+ check-for-updates = Patikrinti, ar yra atnaujinimų
+@@ -120,5 +120,5 @@ system-packages = Sistemos Paketai
+ flatpak-runtimes = Flatpak Vykdymo paketai
+ light = Šviesus
+ dark = Tamsus
+-comment = COSMIC desktop aplikacijų parduotuvė
++comment = Ween OS desktop aplikacijų parduotuvė
+ keywords = Aplikacija;Programinė įranga;Parduotuvė;Parduotuvė;
+diff --git a/i18n/lv/cosmic_store.ftl b/i18n/lv/cosmic_store.ftl
+index b031546..a3c9e9e 100644
+--- a/i18n/lv/cosmic_store.ftl
++++ b/i18n/lv/cosmic_store.ftl
+@@ -17,8 +17,8 @@ failed = Neizdevās
+ complete = Pabeigts
+ back = Atpakaļ
+ import = Importēt
+-app-name = COSMIC veikals
+-comment = COSMIC darbvirsmas lietotņu veikals
++app-name = Ween Store
++comment = Ween OS darbvirsmas lietotņu veikals
+ keywords = lietotne;pakotne;programma;programmatūra;veikals;repozitorijs;avots;instalēt;atinstalēt;pievienot;noņemt;atjaunināt;App;Package;Program;Software;Store;Shop;Repository;Source;Install;Uninstall;Add;Remove;Update;Upgrade;Flatpak;
+ by-name = Izstrādātājs: { $name }
+ check-for-updates = Pārbaudīt atjauninājumus
+diff --git a/i18n/nb-NO/cosmic_store.ftl b/i18n/nb-NO/cosmic_store.ftl
+index 67ecae9..ed8a8d6 100644
+--- a/i18n/nb-NO/cosmic_store.ftl
++++ b/i18n/nb-NO/cosmic_store.ftl
+@@ -8,7 +8,7 @@ cancel = Avbryt
+ check-for-updates = Søk etter oppdateringer
+ checking-for-updates = Søker etter oppdateringer…
+ close = Lukk
+-app-name = COSMIC Butikk
++app-name = Ween Store
+ install = Installer
+ no-installed-applications = Ingen installerte programmer.
+ no-updates = Alle installerte program er oppdaterte.
+diff --git a/i18n/nl/cosmic_store.ftl b/i18n/nl/cosmic_store.ftl
+index c9092d7..cde6813 100644
+--- a/i18n/nl/cosmic_store.ftl
++++ b/i18n/nl/cosmic_store.ftl
+@@ -1,4 +1,4 @@
+-app-name = COSMIC Store
++app-name = Ween Store
+ back = Terug
+ cancel = Annuleren
+ install = Installeren
+@@ -143,7 +143,7 @@ system-packages-summary =
+        *[other] { $count } Pakketten
+     }
+ flatpak-runtimes = Flatpak runtime-omgevingen
+-comment = Appstore voor COSMIC
++comment = Appstore voor Ween OS
+ keywords = Toepassing;App;Software;Store;Winkel;Appstore;
+ loading = Aan het laden…
+ by-name = Door { $name }
+diff --git a/i18n/nn/cosmic_store.ftl b/i18n/nn/cosmic_store.ftl
+index 5006da2..6593407 100644
+--- a/i18n/nn/cosmic_store.ftl
++++ b/i18n/nn/cosmic_store.ftl
+@@ -1,4 +1,4 @@
+-app-name = COSMIC Butikk
++app-name = Ween Store
+ cancel = Avbryt
+ close = Lukk
+ back = Tilbake
+diff --git a/i18n/pa/cosmic_store.ftl b/i18n/pa/cosmic_store.ftl
+index 2682e97..da90054 100644
+--- a/i18n/pa/cosmic_store.ftl
++++ b/i18n/pa/cosmic_store.ftl
+@@ -79,7 +79,7 @@ manage-repositories = ਰਿਪੋਜ਼ਟਰੀਆਂ ਦਾ ਇੰਤਜ਼ਾਮ
+ addons = ਐਡ-ਆਨ
+ develop = ਡਿਵੈਲਪ
+ development-tools = ਡਿਵੈਲਪਮੈਂਟ ਟੂਲ
+-app-name = COSMIC ਸਟੋਰ
++app-name = Ween Store
+ donation = ਦਾਨ
+ install = ਇੰਸਟਾਲ
+ popular-apps = ਹਰਮਨਪਿਆਰੀਆਂ ਐਪਾ
+@@ -93,7 +93,7 @@ system-packages-summary =
+        *[other] { $count } ਪੈਕੇਜ
+     }
+ system-packages = ਸਿਸਟਮ ਪੈਕੇਜ
+-comment = COSMIC ਡੈਸਕਟਾਪ ਲਈ ਐਪਲੀਕੇਸ਼ਨ ਸਟੋਰ
++comment = Ween OS ਡੈਸਕਟਾਪ ਲਈ ਐਪਲੀਕੇਸ਼ਨ ਸਟੋਰ
+ keywords = ਐਪ;ਸਾਫਟਵੇਅਰ;ਸਟੋਰ;ਦੁਕਾਨ;
+ faq = ਸਵਾਲ-ਜਵਾਬ
+ flatpak-runtimes = ਫਲੈਟਪੈਕ ਰਨਟਾਈਮ
+diff --git a/i18n/pl/cosmic_store.ftl b/i18n/pl/cosmic_store.ftl
+index 53062f3..0489a4d 100644
+--- a/i18n/pl/cosmic_store.ftl
++++ b/i18n/pl/cosmic_store.ftl
+@@ -1,5 +1,5 @@
+-app-name = Sklep COSMIC
+-comment = Sklep z aplikacjami dla środowiska COSMIC
++app-name = Ween Store
++comment = Sklep z aplikacjami dla środowiska Ween OS
+ keywords = Aplikacje;Soft;Oprogramowanie;Sklep;Flatpak;Repozytorium;Dodaj;Usuń;Aktualizuj;Paczka;Program;Odinstaluj;Zainstaluj;
+ back = Powrót
+ cancel = Anuluj
+diff --git a/i18n/pt-BR/cosmic_store.ftl b/i18n/pt-BR/cosmic_store.ftl
+index 1aa1e93..b2024ff 100644
+--- a/i18n/pt-BR/cosmic_store.ftl
++++ b/i18n/pt-BR/cosmic_store.ftl
+@@ -1,5 +1,5 @@
+-app-name = Loja de Aplicativos
+-comment = Loja de aplicativos do ambiente COSMIC
++app-name = Ween Store
++comment = Loja de aplicativos do ambiente Ween OS
+ back = Voltar
+ cancel = Cancelar
+ check-for-updates = Verificar por atualizações
+diff --git a/i18n/pt/cosmic_store.ftl b/i18n/pt/cosmic_store.ftl
+index 9dcfc40..6616feb 100644
+--- a/i18n/pt/cosmic_store.ftl
++++ b/i18n/pt/cosmic_store.ftl
+@@ -1,5 +1,5 @@
+-app-name = Loja de Aplicações COSMIC
+-comment = Loja de aplicações para o ambiente de trabalho COSMIC
++app-name = Ween Store
++comment = Loja de aplicações para o ambiente de trabalho Ween OS
+ keywords = App;Aplicação;Software;Programas;Loja;Store;
+ back = Voltar
+ cancel = Cancelar
+diff --git a/i18n/ro/cosmic_store.ftl b/i18n/ro/cosmic_store.ftl
+index 08f7502..1c3c1a1 100644
+--- a/i18n/ro/cosmic_store.ftl
++++ b/i18n/ro/cosmic_store.ftl
+@@ -1,4 +1,4 @@
+-app-name = Magazin COSMIC
++app-name = Ween Store
+ back = Înapoi
+ cancel = Anulează
+ check-for-updates = Verifică actualizările
+diff --git a/i18n/ru/cosmic_store.ftl b/i18n/ru/cosmic_store.ftl
+index 087c62a..cb4f9da 100644
+--- a/i18n/ru/cosmic_store.ftl
++++ b/i18n/ru/cosmic_store.ftl
+@@ -1,4 +1,4 @@
+-app-name = Магазин приложений
++app-name = Ween Store
+ keywords = Приложения;Приложений;ПО;Программы;Маркет;Магазин;Пакеты;Источники;Удалить;Обновить;Обновление;Flatpak;Флэтпак;
+ back = Назад
+ cancel = Отмена
+@@ -138,6 +138,6 @@ system-packages-summary =
+         [few] { $count } пакета
+        *[other] { $count } пакетов
+     }
+-comment = Магазин приложений для среды COSMIC
++comment = Магазин приложений для среды Ween OS
+ loading = Загрузка...
+ by-name = От: { $name }
+diff --git a/i18n/sk/cosmic_store.ftl b/i18n/sk/cosmic_store.ftl
+index a43f7ba..64fa67c 100644
+--- a/i18n/sk/cosmic_store.ftl
++++ b/i18n/sk/cosmic_store.ftl
+@@ -1,5 +1,5 @@
+-app-name = Obchod COSMIC
+-comment = Obchod s aplikáciami pre pracovné prostredie COSMIC
++app-name = Ween Store
++comment = Obchod s aplikáciami pre pracovné prostredie Ween OS
+ keywords = Aplikácie;Softvér;Obchod;Shop;Programy;
+ back = Späť
+ cancel = Zrušiť
+diff --git a/i18n/sr-Cyrl/cosmic_store.ftl b/i18n/sr-Cyrl/cosmic_store.ftl
+index a3b1101..03a40c2 100644
+--- a/i18n/sr-Cyrl/cosmic_store.ftl
++++ b/i18n/sr-Cyrl/cosmic_store.ftl
+@@ -1,4 +1,4 @@
+-app-name = COSMIC Продавница
++app-name = Ween Store
+ back = Назад
+ cancel = Прекини
+ check-for-updates = Проверите ажурирања
+diff --git a/i18n/sr-Latn/cosmic_store.ftl b/i18n/sr-Latn/cosmic_store.ftl
+index e8b3775..cabc251 100644
+--- a/i18n/sr-Latn/cosmic_store.ftl
++++ b/i18n/sr-Latn/cosmic_store.ftl
+@@ -1,4 +1,4 @@
+-app-name = COSMIC Prodavnica
++app-name = Ween Store
+ back = Nazad
+ cancel = Poništi
+ check-for-updates = Proverite ažuriranja
+diff --git a/i18n/sr/cosmic_store.ftl b/i18n/sr/cosmic_store.ftl
+index 6c20735..372ca63 100644
+--- a/i18n/sr/cosmic_store.ftl
++++ b/i18n/sr/cosmic_store.ftl
+@@ -101,7 +101,7 @@ develop = Програмирање
+ complete = Завршено
+ pending = У току
+ development-tools = Развојни алати
+-app-name = Космик продавница
++app-name = Ween Store
+ donation = Донација
+ install = Инсталирај
+ popular-apps = Популарни програми
+diff --git a/i18n/sv/cosmic_store.ftl b/i18n/sv/cosmic_store.ftl
+index 6801318..a9d8625 100644
+--- a/i18n/sv/cosmic_store.ftl
++++ b/i18n/sv/cosmic_store.ftl
+@@ -1,5 +1,5 @@
+-app-name = COSMIC Butik
+-comment = Programbutik för skrivbordsmiljön COSMIC
++app-name = Ween Store
++comment = Programbutik för skrivbordsmiljön Ween OS
+ keywords = App;Paket;Program;Programvara;Butik;Handla;Förråd;Källa;Installera;Avinstallera;Lägg till;Ta bort;Uppdatera;Uppgradera;Flatpak;
+ back = Bakåt
+ cancel = Avbryt
+diff --git a/i18n/th/cosmic_store.ftl b/i18n/th/cosmic_store.ftl
+index 39a4cf8..75a5d35 100644
+--- a/i18n/th/cosmic_store.ftl
++++ b/i18n/th/cosmic_store.ftl
+@@ -1,4 +1,4 @@
+-app-name = ร้านค้า COSMIC
++app-name = Ween Store
+ back = กลับ
+ cancel = ยกเลิก
+ check-for-updates = ตรวจสอบอัปเดต
+diff --git a/i18n/tr/cosmic_store.ftl b/i18n/tr/cosmic_store.ftl
+index f10c37c..5d0ccf2 100644
+--- a/i18n/tr/cosmic_store.ftl
++++ b/i18n/tr/cosmic_store.ftl
+@@ -1,4 +1,4 @@
+-app-name = COSMIC Uygulama Mağazası
++app-name = Ween Store
+ back = Geri
+ cancel = Vazgeç
+ check-for-updates = Güncellemeleri kontrol et
+@@ -126,7 +126,7 @@ no-custom-flatpak-sources = Özel Flatpak kaynağı yok
+ import = İçe aktar
+ no-flatpak = Flatpak desteği yok
+ software-repositories = Yazılım depoları
+-comment = COSMIC masaüstü için uygulama mağazası
++comment = Ween OS masaüstü için uygulama mağazası
+ delete-app-data = Uygulama verilerini kalıcı olarak sil
+ uninstall-app-flatpak-warning = { $name } uygulamasını kaldırmak, belgelerini ve verilerini koruyacaktır.
+ keywords = Uygulama;Yazılım;Mağaza;Dükkan;
+diff --git a/i18n/uk/cosmic_store.ftl b/i18n/uk/cosmic_store.ftl
+index 2ab839d..60776a2 100644
+--- a/i18n/uk/cosmic_store.ftl
++++ b/i18n/uk/cosmic_store.ftl
+@@ -1,4 +1,4 @@
+-app-name = Крамниця COSMIC
++app-name = Ween Store
+ back = Назад
+ cancel = Скасувати
+ check-for-updates = Пошук оновлень
+@@ -138,6 +138,6 @@ system-packages-summary =
+ system-packages = Системні пакети
+ flatpak-runtimes = Інструменти Flatpak
+ keywords = Застосунок;Пакет;Програма;Програмне;Забезпечення;Крам;Крамниця;Сховища;Репозиторій;Джерело;Інсталювати;Деінсталювати;Додати;Видалити;Оновлення;Оновити;Flatpak;
+-comment = Крамниця застосунків для середовища COSMIC
++comment = Крамниця застосунків для середовища Ween OS
+ loading = Завантаження...
+ by-name = Від { $name }
+diff --git a/i18n/vi/cosmic_store.ftl b/i18n/vi/cosmic_store.ftl
+index bff6a4e..e48aadd 100644
+--- a/i18n/vi/cosmic_store.ftl
++++ b/i18n/vi/cosmic_store.ftl
+@@ -107,7 +107,7 @@ develop = Phát triển
+ complete = Hoàn tất
+ pending = Đang chờ
+ development-tools = Công cụ phát triển
+-app-name = Cửa hàng COSMIC
++app-name = Ween Store
+ donation = Quyên góp
+ install = Cài đặt
+ add = Thêm
+@@ -119,6 +119,6 @@ no-custom-flatpak-sources = Không có nguồn Flatpak tùy chỉnh
+ enable-flathub-cosmic = Vui lòng bật Flathub và COSMIC Flatpak để xem các applet có sẵn.
+ no-flatpak = Không hỗ trợ flatpak
+ failed = Thất bại
+-comment = Kho ứng dụng dành cho desktop COSMIC
++comment = Kho ứng dụng dành cho desktop Ween OS
+ by-name = Bởi { $name }
+ loading = Đang tải...
+diff --git a/i18n/zh-CN/cosmic_store.ftl b/i18n/zh-CN/cosmic_store.ftl
+index 3e57f4e..44c0188 100644
+--- a/i18n/zh-CN/cosmic_store.ftl
++++ b/i18n/zh-CN/cosmic_store.ftl
+@@ -1,4 +1,4 @@
+-app-name = COSMIC 软件商店
++app-name = Ween Store
+ back = 返回
+ cancel = 取消
+ check-for-updates = 检查更新
+@@ -152,7 +152,7 @@ system-packages-summary =
+     }
+ system-packages = 系统软件包
+ flatpak-runtimes = Flatpak 运行时
+-comment = COSMIC 桌面的软件商店
++comment = Ween OS 桌面的软件商店
+ keywords = 应用;软件包;程序;应用程序;软件;商店;商场;远程仓库;代码源;安装;卸载;添加;移除;更新;升级;Flatpak;
+ loading = 正在加载…
+ by-name = 以 { $name }
+diff --git a/i18n/zh-TW/cosmic_store.ftl b/i18n/zh-TW/cosmic_store.ftl
+index b28a1ba..380a621 100644
+--- a/i18n/zh-TW/cosmic_store.ftl
++++ b/i18n/zh-TW/cosmic_store.ftl
+@@ -1,4 +1,4 @@
+-app-name = COSMIC 應用程式商店
++app-name = Ween Store
+ back = 返回
+ cancel = 取消
+ check-for-updates = 檢查更新
+@@ -140,6 +140,6 @@ import-flatpakrepo = 匯入 .flatpakrepo 檔案以添增自訂軟體庫來源
+ no-custom-flatpak-sources = 無自訂的 Flatpak 軟體庫來源
+ no-flatpak = 無 Flatpak 支援
+ software-repositories = 軟體庫
+-comment = COSMIC 桌面應用程式商店
++comment = Ween OS 桌面應用程式商店
+ loading = 載入中...
+ by-name = 以 { $name }
+diff --git a/res/com.system76.CosmicStore.desktop b/res/com.system76.CosmicStore.desktop
+index baba511..bd07b8c 100644
+--- a/res/com.system76.CosmicStore.desktop
++++ b/res/com.system76.CosmicStore.desktop
+@@ -1,6 +1,6 @@
+ [Desktop Entry]
+-Name=COSMIC Store
+-Comment=Application store for the COSMIC desktop
++Name=Ween Store
++Comment=Application store for Ween OS
+ Exec=cosmic-store %u
+ Terminal=false
+ Type=Application
+diff --git a/res/com.system76.CosmicStore.metainfo.xml b/res/com.system76.CosmicStore.metainfo.xml
+index 49774aa..04ae761 100644
+--- a/res/com.system76.CosmicStore.metainfo.xml
++++ b/res/com.system76.CosmicStore.metainfo.xml
+@@ -8,10 +8,10 @@
+   <update_contact>jeremy@system76.com</update_contact>
+   <url type="homepage">https://github.com/pop-os/cosmic-store</url>
+   <url type="bugtracker">https://github.com/pop-os/cosmic-store</url>
+-  <name>COSMIC Store</name>
+-  <summary>Application store for the COSMIC desktop</summary>
++  <name>Ween Store</name>
++  <summary>Application store for Ween OS</summary>
+   <description>
+-      <p>Application store for the COSMIC desktop</p>
++      <p>Application store for Ween OS</p>
+       <p xml:lang="ar">متجر تطبيقات لسطح مكتب COSMIC</p>
+       <p xml:lang="cs">Obchod s aplikacemi pro pracovní prostředí COSMIC</p>
+       <p xml:lang="pl">Sklep z aplikacjami pulpitu COSMIC</p>
+diff --git a/src/editors_choice.rs b/src/editors_choice.rs
+index 34a6fd6..3af6f64 100644
+--- a/src/editors_choice.rs
++++ b/src/editors_choice.rs
+@@ -1,13 +1,17 @@
+ pub const EDITORS_CHOICE: &[&str] = &[
+-    "com.slack.Slack",
+-    "org.telegram",
+-    "org.gnome.meld",
+     "com.valvesoftware.Steam",
++    "com.discordapp.Discord",
++    "com.heroicgameslauncher.hgl",
++    "com.spotify.Client",
++    "org.prismlauncher.PrismLauncher",
++    "com.obsproject.Studio",
+     "net.lutris.Lutris",
+-    "com.mattermost.Desktop",
++    "org.blender.Blender",
++    "org.videolan.VLC",
++    "org.kde.krita",
+     "com.visualstudio.code",
+-    "com.spotify.Client",
+-    "virt-manager",
++    "org.telegram.desktop",
++    "org.libreoffice.LibreOffice",
+     "org.signal.Signal",
+-    "org.chromium.Chromium",
++    "org.gimp.GIMP",
+ ];
+diff --git a/src/main.rs b/src/main.rs
+index ad7534e..9ab92a4 100644
+--- a/src/main.rs
++++ b/src/main.rs
+@@ -93,6 +93,7 @@ use search::{CachedExploreResults, GridMetrics, SearchResult};
+ mod search;
+ 
+ mod view;
++mod ween;
+ 
+ mod update;
+ 
+@@ -296,6 +297,8 @@ pub enum Message {
+     DialogCancel,
+     DialogConfirm,
+     DialogPage(DialogPage),
++    BannerShow(usize),
++    BannerTick,
+     ExplorePage(Option<ExplorePage>),
+     AllExploreResults(
+         HashMap<ExplorePage, Vec<SearchResult>>,
+@@ -444,6 +447,7 @@ pub struct App {
+     pub backends: Backends,
+     pub context_page: ContextPage,
+     pub dialog_pages: VecDeque<DialogPage>,
++    pub banner: ween::Banner,
+     pub explore_page_opt: Option<ExplorePage>,
+     pub key_binds: HashMap<KeyBind, Action>,
+     pub nav_model: widget::nav_bar::Model,
+@@ -2191,6 +2195,7 @@ impl Application for App {
+             backends: Backends::new(),
+             context_page: ContextPage::Settings,
+             dialog_pages: VecDeque::new(),
++            banner: ween::Banner::default(),
+             explore_page_opt: None,
+             key_binds: key_binds(),
+             nav_model,
+@@ -2872,6 +2877,14 @@ impl Application for App {
+                 .map(|_| Message::PreviewTick),
+         );
+ 
++        if self.selected_opt.is_none()
++            && self.search_results.is_none()
++            && self.explore_page_opt.is_none()
++            && self.nav_model.active_data::<NavPage>() == Some(&NavPage::Explore)
++        {
++            subscriptions.push(self.banner.subscription());
++        }
++
+         if !self.pending_operations.is_empty() {
+             #[cfg(feature = "logind")]
+             {
+diff --git a/src/search.rs b/src/search.rs
+index d1e8fc2..1d5189e 100644
+--- a/src/search.rs
++++ b/src/search.rs
+@@ -11,7 +11,7 @@ use cosmic::{
+         Alignment, Length,
+         core::text::{Ellipsize, EllipsizeHeightLimit},
+     },
+-    theme, widget,
++    widget,
+ };
+ 
+ use crate::backend::{BackendName, Backends};
+@@ -258,7 +258,8 @@ impl SearchResult {
+                 col = 0;
+             }
+             grid = grid.push(
+-                widget::mouse_area(result.card_view(&spacing, item_width))
++                crate::ween::glass(result.card_view(&spacing, item_width), 24.0)
++                    .padding(0)
+                     .on_press(callback(result_i)),
+             );
+             col += 1;
+@@ -283,10 +284,7 @@ impl SearchResult {
+                 .into(),
+         };
+         widget::row::with_children([
+-            widget::container(icon)
+-                .padding(spacing.space_xxs)
+-                .class(theme::Container::Card)
+-                .into(),
++            icon,
+             widget::column::with_children([
+                 widget::text::heading(&self.info.name)
+                     .ellipsize(Ellipsize::End(EllipsizeHeightLimit::Lines(1)))
+diff --git a/src/update.rs b/src/update.rs
+index 503df95..d98997c 100644
+--- a/src/update.rs
++++ b/src/update.rs
+@@ -60,6 +60,8 @@ impl App {
+         }
+ 
+         match message {
++            Message::BannerShow(at) => self.banner.show(at),
++            Message::BannerTick => self.banner.tick(),
+             Message::AppTheme(app_theme) => {
+                 config_set!(app_theme, app_theme);
+                 return self.update_config();
+diff --git a/src/view.rs b/src/view.rs
+index 84f4620..3ce43b8 100644
+--- a/src/view.rs
++++ b/src/view.rs
+@@ -126,9 +126,7 @@ pub fn package_card_view<'a>(
+ 
+     widget::row::with_capacity(2)
+         .push(
+-            widget::container(icon)
+-                .padding(spacing.space_xxs)
+-                .class(theme::Container::Card),
++            icon,
+         )
+         .push(column)
+         .align_y(Alignment::Center)
+@@ -893,6 +891,17 @@ impl App {
+                                         widget::column::with_capacity(explore_pages.len())
+                                             .spacing(space_xl)
+                                             .width(Length::Fill);
++                                    if let Some(results) =
++                                        self.explore_results.get(&ExplorePage::EditorsChoice)
++                                    {
++                                        column = column.push(
++                                            widget::column::with_children(vec![
++                                                self.banner.view(results),
++                                                crate::ween::kinds(),
++                                            ])
++                                            .spacing(space_s),
++                                        );
++                                    }
+                                     for explore_page in explore_pages.iter() {
+                                         //TODO: ensure explore_page matches
+                                         match self.explore_results.get(explore_page) {
+diff --git a/src/ween.rs b/src/ween.rs
+new file mode 100644
+index 0000000..d81b3dc
+--- /dev/null
++++ b/src/ween.rs
+@@ -0,0 +1,255 @@
++// Ween Store: the glass cards and the moving front page banner.
++// SPDX-License-Identifier: GPL-3.0-only
++
++use std::time::{Duration, Instant};
++
++use cosmic::iced::core::text::{Ellipsize, EllipsizeHeightLimit};
++use cosmic::iced::{
++    Alignment, Background, Color, Length, Radians, Subscription, Vector, gradient::Linear,
++    time,
++};
++use cosmic::widget::{self, button};
++use cosmic::{Element, Theme, theme};
++
++use crate::Message;
++use crate::explore::ExplorePage;
++use crate::fl;
++use crate::icon_cache::icon_cache_icon;
++use crate::search::SearchResult;
++
++const STAY: Duration = Duration::from_secs(7);
++const SLIDE: Duration = Duration::from_millis(600);
++const FEATURED: usize = 6;
++
++/// Which featured app the banner shows, and since when.
++pub struct Banner {
++    at: usize,
++    since: Instant,
++}
++
++impl Default for Banner {
++    fn default() -> Self {
++        Self {
++            at: 0,
++            since: Instant::now(),
++        }
++    }
++}
++
++impl Banner {
++    pub fn show(&mut self, at: usize) {
++        if self.at != at {
++            self.at = at;
++            self.since = Instant::now();
++        }
++    }
++
++    pub fn tick(&mut self) {
++        if self.since.elapsed() >= STAY {
++            self.show((self.at + 1) % FEATURED);
++        }
++    }
++
++    /// Frames only while it slides, otherwise one wake-up per app.
++    pub fn subscription(&self) -> Subscription<Message> {
++        let every = if self.since.elapsed() < SLIDE {
++            Duration::from_millis(16)
++        } else {
++            STAY
++        };
++        time::every(every).map(|_| Message::BannerTick)
++    }
++
++    pub fn view<'a>(&self, results: &'a [SearchResult]) -> Element<'a, Message> {
++        let results = &results[..results.len().min(FEATURED)];
++        if results.is_empty() {
++            return widget::space().into();
++        }
++        let at = self.at % results.len();
++        let left = 1.0 - (self.since.elapsed().as_secs_f32() / SLIDE.as_secs_f32()).min(1.0);
++        let left = left.powi(3);
++        let app = &results[at];
++        let one_line = Ellipsize::End(EllipsizeHeightLimit::Lines(1));
++
++        let picks = results.iter().enumerate().map(|(i, result)| {
++            let size = if i == at { 52 } else { 36 };
++            widget::mouse_area(
++                widget::container(icon(result, size))
++                    .center_x(60)
++                    .center_y(60),
++            )
++            .on_press(Message::BannerShow(i))
++            .into()
++        });
++        let words = widget::column::with_children(vec![
++            widget::text::caption_heading(fl!("editors-choice")).into(),
++            widget::text::title1(&app.info.name)
++                .size(40)
++                .line_height(cosmic::iced::core::text::LineHeight::Relative(1.2))
++                .ellipsize(one_line)
++                .into(),
++            widget::text::title4(&app.info.summary)
++                .ellipsize(Ellipsize::End(EllipsizeHeightLimit::Lines(2)))
++                .into(),
++            widget::row::with_children(picks.collect::<Vec<_>>())
++                .align_y(Alignment::Center)
++                .into(),
++        ])
++        .spacing(6)
++        .width(Length::Fill);
++
++        let inside = widget::row::with_children(vec![
++            widget::space().width(Length::Fixed(90.0 * left)).into(),
++            words.into(),
++            widget::container(icon(app, (150.0 * (1.0 - 0.25 * left)) as u16))
++                .center_x(180)
++                .center_y(160)
++                .into(),
++        ])
++        .align_y(Alignment::Center);
++
++        let turn = at as f32 * 0.55 - 0.55 * left;
++        let style = move |glow: f32| {
++            move |_focused: bool, theme: &Theme| {
++                let cosmic = theme.cosmic();
++                let palette = &cosmic.palette;
++                let colors = [
++                    Color::from(cosmic.accent_color()),
++                    palette.accent_purple.into(),
++                    palette.accent_blue.into(),
++                    palette.accent_pink.into(),
++                    palette.accent_indigo.into(),
++                    palette.accent_orange.into(),
++                ];
++                let deep = |c: Color, a: f32| Color {
++                    r: c.r * 0.62,
++                    g: c.g * 0.62,
++                    b: c.b * 0.62,
++                    a,
++                };
++                let shine = Linear::new(Radians(1.9 + turn * 0.3))
++                    .add_stop(0.0, deep(colors[(at + 1) % colors.len()], 0.88 + glow))
++                    .add_stop(1.0, deep(colors[at % colors.len()], 0.70 + glow));
++                let mut style = button::Style::new();
++                style.background = Some(Background::from(shine));
++                style.text_color = Some(Color {
++                    a: 1.0 - left,
++                    ..Color::WHITE
++                });
++                style.icon_color = Some(Color::WHITE);
++                style.border_radius = cosmic.corner_radii.radius_l.into();
++                style.border_width = 1.0;
++                style.border_color = Color {
++                    a: 0.35,
++                    ..Color::WHITE
++                };
++                style.shadow_offset = Vector::new(0.0, 0.0);
++                style
++            }
++        };
++        button::custom(inside)
++            .padding([26, 34])
++            .width(Length::Fill)
++            .class(theme::Button::Custom {
++                active: Box::new(style(0.0)),
++                disabled: Box::new(move |theme| style(0.0)(false, theme)),
++                hovered: Box::new(style(0.08)),
++                pressed: Box::new(style(0.12)),
++            })
++            .on_press(Message::SelectExploreResult(ExplorePage::EditorsChoice, at))
++            .into()
++    }
++}
++
++fn icon(result: &SearchResult, size: u16) -> Element<'_, Message> {
++    match &result.icon_opt {
++        Some(icon) => widget::icon::icon(icon.clone()).size(size).into(),
++        None => widget::space().width(size).height(size).into(),
++    }
++}
++
++/// Shortcuts to the kinds of apps, right under the banner.
++pub fn kinds<'a>() -> Element<'a, Message> {
++    let kinds = [
++        (ExplorePage::Games, "store-game-symbolic"),
++        (ExplorePage::MusicAndVideoApps, "store-relax-symbolic"),
++        (ExplorePage::GraphicsAndPhotographyTools, "store-create-symbolic"),
++        (ExplorePage::SocialNetworkingApps, "store-socialize-symbolic"),
++        (ExplorePage::ProductivityApps, "store-work-symbolic"),
++        (ExplorePage::AppsForLearning, "store-learn-symbolic"),
++        (ExplorePage::DevelopmentTools, "store-develop-symbolic"),
++        (ExplorePage::Utilities, "store-utilities-symbolic"),
++    ];
++    widget::flex_row(
++        kinds
++            .into_iter()
++            .map(|(page, name)| {
++                let inside = widget::row::with_children(vec![
++                    icon_cache_icon(name, 16).into(),
++                    widget::text::body(page.title()).into(),
++                ])
++                .spacing(8)
++                .align_y(Alignment::Center);
++                glass(inside.into(), 100.0)
++                    .padding([8, 16])
++                    .on_press(Message::ExplorePage(Some(page)))
++                    .into()
++            })
++            .collect::<Vec<_>>(),
++    )
++    .row_spacing(10)
++    .column_spacing(10)
++    .into()
++}
++
++/// A pane of glass that lights up under the pointer.
++pub fn glass(inside: Element<'_, Message>, round: f32) -> widget::Button<'_, Message> {
++    let style = move |lift: f32| {
++        move |_focused: bool, theme: &Theme| {
++            let cosmic = theme.cosmic();
++            let ink = Color::from(cosmic.on_bg_color());
++            let accent = Color::from(cosmic.accent_color());
++            let mut style = button::Style::new();
++            style.background = Some(
++                Color {
++                    a: 0.055 + lift,
++                    ..ink
++                }
++                .into(),
++            );
++            style.border_radius = cosmic.corner_radii.radius_m.map(|r| r.min(round)).into();
++            style.border_width = 1.0;
++            style.border_color = if lift > 0.0 {
++                Color { a: 0.7, ..accent }
++            } else {
++                Color { a: 0.10, ..ink }
++            };
++            style.text_color = Some(ink);
++            style.icon_color = Some(ink);
++            style
++        }
++    };
++    button::custom(inside).class(theme::Button::Custom {
++        active: Box::new(style(0.0)),
++        disabled: Box::new(move |theme| style(0.0)(false, theme)),
++        hovered: Box::new(style(0.07)),
++        pressed: Box::new(style(0.12)),
++    })
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    #[test]
++    fn banner_moves_on_and_comes_around() {
++        let mut banner = Banner::default();
++        banner.tick();
++        assert_eq!(banner.at, 0);
++        for next in (1..FEATURED).chain([0]) {
++            banner.since -= STAY;
++            banner.tick();
++            assert_eq!(banner.at, next);
++        }
++    }
++}

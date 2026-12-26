@@ -1,0 +1,743 @@
+//! The pages of the Center.
+
+use std::sync::LazyLock;
+
+use cosmic::{
+    Element, Theme,
+    iced::{
+        Alignment, Background, Border, Color, ContentFit, Length, Radians, Shadow, Vector,
+        gradient::Linear,
+        widget::canvas::Canvas,
+    },
+    theme,
+    widget::{self, button, icon, image, settings, text},
+};
+
+use crate::{
+    Center, Job, Message, Page,
+    install::Kind,
+    look::{self, Glass, LAYOUTS, LOOKS, Look, Minimize},
+    paint::{Desk, Show, Stage, color},
+    system::{self, Maker},
+    text::t,
+};
+
+type View<'a> = Element<'a, Message>;
+
+static THUMBS: LazyLock<Vec<image::Handle>> =
+    LazyLock::new(|| LOOKS.iter().map(|look| image::Handle::from_bytes(look.thumb)).collect());
+
+pub fn page(app: &Center) -> View<'_> {
+    let body = match app.page {
+        _ if app.single => apps(app),
+        Page::Home => home(app),
+        Page::Looks => looks(app),
+        Page::Layouts => layouts(app),
+        Page::Glass => glass(app),
+        Page::Motion => motion(app),
+        Page::Cursor => cursor(app),
+        Page::Games => games(app),
+        Page::Apps => apps(app),
+        Page::Drivers => drivers(app),
+        Page::Updates => updates(app),
+    };
+    let mut column = widget::column::with_capacity(3).spacing(20).padding([8, 28, 28, 28]);
+    if let Some((good, note)) = &app.note {
+        let name = if *good { "emblem-ok-symbolic" } else { "dialog-warning-symbolic" };
+        column = column.push(card(
+            widget::row::with_children(vec![
+                icon::from_name(name).size(20).into(),
+                text::body(note.clone()).width(Length::Fill).into(),
+                button::icon(icon::from_name("window-close-symbolic").size(16))
+                    .on_press(Message::Dismiss)
+                    .into(),
+            ])
+            .spacing(12)
+            .align_y(Alignment::Center),
+        ));
+    }
+    if app.job.is_some() {
+        column = column.push(widget::indeterminate_linear().width(Length::Fill));
+    }
+    let column = column.push(body).max_width(1040);
+    widget::scrollable(widget::container(column.width(Length::Fill)).center_x(Length::Fill)).into()
+}
+
+fn title<'a>(name: &'a str, about: &'a str) -> View<'a> {
+    widget::column::with_children(vec![text::title2(name).into(), text::body(about).into()])
+        .spacing(4)
+        .into()
+}
+
+fn card<'a>(inside: impl Into<View<'a>>) -> View<'a> {
+    widget::container(inside)
+        .padding(18)
+        .width(Length::Fill)
+        .class(theme::Container::custom(|theme| {
+            let cosmic = theme.cosmic();
+            let ink = Color::from(cosmic.on_bg_color());
+            widget::container::Style {
+                background: Some(Color { a: 0.07, ..ink }.into()),
+                border: Border {
+                    radius: cosmic.corner_radii.radius_m.into(),
+                    width: 1.0,
+                    color: Color { a: 0.10, ..ink },
+                },
+                ..Default::default()
+            }
+        }))
+        .into()
+}
+
+/// A tile to choose from; the chosen one glows.
+fn tile<'a>(inside: impl Into<View<'a>>, chosen: bool, message: Message) -> View<'a> {
+    let style = move |lift: f32| {
+        move |_focused: bool, theme: &Theme| {
+            let cosmic = theme.cosmic();
+            let ink = Color::from(cosmic.on_bg_color());
+            let accent = Color::from(cosmic.accent_color());
+            let mut style = button::Style::new();
+            style.background = Some(if chosen {
+                Color { a: 0.22 + lift, ..accent }.into()
+            } else {
+                Color { a: 0.06 + lift, ..ink }.into()
+            });
+            style.border_radius = cosmic.corner_radii.radius_m.into();
+            style.border_width = if chosen { 2.0 } else { 1.0 };
+            style.border_color = if chosen { accent } else { Color { a: 0.12, ..ink } };
+            style.text_color = Some(ink);
+            style.icon_color = Some(ink);
+            style
+        }
+    };
+    button::custom(inside)
+        .padding(10)
+        .class(theme::Button::Custom {
+            active: Box::new(style(0.0)),
+            disabled: Box::new(move |theme| style(0.0)(false, theme)),
+            hovered: Box::new(style(0.08)),
+            pressed: Box::new(style(0.14)),
+        })
+        .on_press(message)
+        .into()
+}
+
+fn tiles<'a>(list: Vec<View<'a>>) -> View<'a> {
+    widget::flex_row(list).row_spacing(14).column_spacing(14).into()
+}
+
+fn current_look(app: &Center) -> &'static Look {
+    LOOKS.iter().find(|look| look.id == app.look).unwrap_or(&LOOKS[0])
+}
+
+// ---------------------------------------------------------------- home
+
+fn home(app: &Center) -> View<'_> {
+    let look = current_look(app);
+    let hero = widget::container(
+        widget::column::with_children(vec![
+            text::title1(t("Welcome to Ween OS")).size(38).into(),
+            text::title4(t("Make it yours. Everything here can be changed later.")).into(),
+            widget::row::with_children(vec![
+                button::suggested(t("Choose a layout")).on_press(Message::Go(Page::Layouts)).into(),
+                button::standard(t("Choose a theme")).on_press(Message::Go(Page::Looks)).into(),
+                button::standard(t("Get games")).on_press(Message::Go(Page::Games)).into(),
+            ])
+            .spacing(10)
+            .into(),
+        ])
+        .spacing(16),
+    )
+    .padding(34)
+    .width(Length::Fill)
+    .class(theme::Container::custom(move |theme| {
+        let shine = Linear::new(Radians(2.0))
+            .add_stop(0.0, Color { a: 0.62, ..color(look.second) })
+            .add_stop(1.0, Color { a: 0.42, ..color(look.accent) });
+        widget::container::Style {
+            background: Some(Background::from(shine)),
+            text_color: Some(Color::WHITE),
+            icon_color: Some(Color::WHITE),
+            border: Border {
+                radius: theme.cosmic().corner_radii.radius_l.into(),
+                width: 1.0,
+                color: Color { a: 0.35, ..Color::WHITE },
+            },
+            shadow: Shadow {
+                color: Color { a: 0.35, ..color(look.second) },
+                offset: Vector::new(0.0, 8.0),
+                blur_radius: 30.0,
+            },
+            ..Default::default()
+        }
+    }));
+
+    let place = |page: Page, about: &'static str| {
+        tile(
+            widget::column::with_children(vec![
+                icon::from_name(page.icon()).size(28).into(),
+                text::heading(page.title()).into(),
+                text::caption(about).into(),
+            ])
+            .spacing(6)
+            .width(212),
+            false,
+            Message::Go(page),
+        )
+    };
+    let (used, total) = system::memory();
+    let ready = system::anticheat().iter().all(|(_, good)| *good);
+    let facts = vec![
+        (t("Processor"), system::processor()),
+        (t("Memory"), format!("{used:.1} / {total:.0} GiB")),
+        (
+            t("Fortnite"),
+            t(if ready { "This computer meets the requirements" } else { "Something is missing" }).into(),
+        ),
+        (
+            t("Updates"),
+            if app.updates.is_empty() { t("Everything is up to date").into() } else { app.updates.len().to_string() },
+        ),
+    ];
+    let mut about = settings::section().title(t("This computer"));
+    for (name, value) in facts {
+        about = about.add(settings::item(name, text::body(value)));
+    }
+    widget::column::with_children(vec![
+        hero.into(),
+        tiles(vec![
+            place(Page::Glass, t("Refraction, light and blur")),
+            place(Page::Motion, t("How windows come and go")),
+            place(Page::Cursor, t("Shape and size")),
+            place(Page::Apps, t("tar.gz, AppImage, deb, exe and more")),
+            place(Page::Drivers, t("Graphics and firmware")),
+            place(Page::Updates, t("New versions of everything")),
+        ]),
+        about.into(),
+        widget::row::with_children(vec![
+            button::standard(t("All settings"))
+                .on_press(Message::Start("cosmic-settings", &[]))
+                .into(),
+            button::standard(t("Accounts and sign-in"))
+                .on_press(Message::Start("cosmic-settings", &["users"]))
+                .into(),
+            button::standard(t("Language and region"))
+                .on_press(Message::Start("cosmic-settings", &["region-language"]))
+                .into(),
+        ])
+        .spacing(10)
+        .into(),
+    ])
+    .spacing(22)
+    .into()
+}
+
+// ---------------------------------------------------------------- looks and layouts
+
+fn looks(app: &Center) -> View<'_> {
+    let list = LOOKS
+        .iter()
+        .enumerate()
+        .map(|(index, look)| {
+            let dot = |hex: u32| -> View<'_> {
+                widget::container(widget::space().width(12).height(12))
+                    .class(theme::Container::custom(move |_| widget::container::Style {
+                        background: Some(color(hex).into()),
+                        border: Border { radius: 6.0.into(), ..Default::default() },
+                        ..Default::default()
+                    }))
+                    .into()
+            };
+            tile(
+                widget::column::with_children(vec![
+                    widget::image(THUMBS[index].clone())
+                        .width(224)
+                        .height(126)
+                        .content_fit(ContentFit::Cover)
+                        .border_radius([12.0; 4])
+                        .into(),
+                    widget::row::with_children(vec![
+                        text::heading(look.name).width(Length::Fill).into(),
+                        dot(look.accent),
+                        dot(look.second),
+                        icon::from_name(if look.dark { "weather-clear-night-symbolic" } else { "weather-clear-symbolic" })
+                            .size(14)
+                            .into(),
+                    ])
+                    .spacing(6)
+                    .align_y(Alignment::Center)
+                    .into(),
+                ])
+                .spacing(8)
+                .width(224),
+                app.look == look.id,
+                Message::Look(index),
+            )
+        })
+        .collect();
+    widget::column::with_children(vec![
+        title(t("Themes"), t("Colours, wallpaper and roundness in one step.")),
+        settings::section()
+            .add(settings::item::builder(t("Dark mode")).toggler(app.dark, Message::Dark))
+            .into(),
+        tiles(list),
+        button::standard(t("Own colours, icons and fonts"))
+            .on_press(Message::Start("cosmic-settings", &["appearance"]))
+            .into(),
+    ])
+    .spacing(20)
+    .into()
+}
+
+fn layouts(app: &Center) -> View<'_> {
+    let look = current_look(app);
+    let list = LAYOUTS
+        .iter()
+        .enumerate()
+        .map(|(index, layout)| {
+            tile(
+                widget::column::with_children(vec![
+                    Canvas::new(Desk { layout, look }).width(300).height(172).into(),
+                    text::heading(layout.name).into(),
+                    text::caption(t(layout.about)).into(),
+                ])
+                .spacing(6)
+                .width(300),
+                app.layout == layout.id,
+                Message::Layout(index),
+            )
+        })
+        .collect();
+    widget::column::with_children(vec![
+        title(t("Layout"), t("Where the bars are. Pick one, then move anything you like.")),
+        tiles(list),
+        widget::row::with_children(vec![
+            button::standard(t("Edit the bar"))
+                .on_press(Message::Start("cosmic-settings", &["panel"]))
+                .into(),
+            button::standard(t("Edit the dock"))
+                .on_press(Message::Start("cosmic-settings", &["dock"]))
+                .into(),
+        ])
+        .spacing(10)
+        .into(),
+    ])
+    .spacing(20)
+    .into()
+}
+
+// ---------------------------------------------------------------- glass and motion
+
+fn percent<'a>(
+    name: &'static str,
+    value: f32,
+    most: f32,
+    set: impl Fn(f32) -> Glass + 'a,
+) -> View<'a> {
+    settings::item::builder(t(name))
+        .description(format!("{:.0}%", value / most * 100.0))
+        .control(
+            widget::slider(0.0..=100.0, value / most * 100.0, move |new: f32| {
+                Message::Glass(set(new / 100.0 * most))
+            })
+            .on_release(Message::GlassTheme)
+            .width(280),
+        )
+        .into()
+}
+
+fn glass(app: &Center) -> View<'_> {
+    let now = app.glass;
+    let presets = look::GLASSES
+        .iter()
+        .map(|(name, preset)| {
+            let new = now.with_glass_of(*preset);
+            let look = current_look(app);
+            // a pane of this very glass, roughly
+            let pane = widget::container(widget::space().width(120).height(64)).class(
+                theme::Container::custom(move |_| {
+                    let clear = Color { a: 0.75 - preset.clear * 0.7, ..Color::WHITE };
+                    widget::container::Style {
+                        background: Some(Background::from(
+                            Linear::new(Radians(2.4))
+                                .add_stop(0.0, clear)
+                                .add_stop(0.5, Color { a: 0.35, ..color(look.accent) })
+                                .add_stop(1.0, Color { a: 0.55, ..color(look.second) }),
+                        )),
+                        border: Border {
+                            radius: 18.0.into(),
+                            width: 1.0 + preset.highlight,
+                            color: Color { a: 0.25 + 0.6 * preset.highlight, ..Color::WHITE },
+                        },
+                        ..Default::default()
+                    }
+                }),
+            );
+            tile(
+                widget::column::with_children(vec![pane.into(), text::heading(t(name)).into()])
+                    .spacing(8)
+                    .width(120),
+                now == new,
+                Message::GlassPreset(new),
+            )
+        })
+        .collect();
+    let sliders = settings::section()
+        .title(t("By hand"))
+        .add(percent("Refraction at the edges", now.refraction, 80.0, move |v| Glass { refraction: v, ..now }))
+        .add(percent("Width of the edge", now.rim, 60.0, move |v| Glass { rim: v, ..now }))
+        .add(percent("Rainbow edge", now.dispersion, 1.0, move |v| Glass { dispersion: v, ..now }))
+        .add(percent("Light on the edge", now.highlight, 1.0, move |v| Glass { highlight: v, ..now }))
+        .add(percent("Colours behind the glass", now.saturation, 2.0, move |v| Glass { saturation: v, ..now }))
+        .add(percent("Grain", now.grain, 0.1, move |v| Glass { grain: v, ..now }))
+        .add(percent("Blur", now.blur as f32, 13.0, move |v| Glass { blur: v.round() as u8, ..now }))
+        .add(percent("Clearness", now.clear, 0.85, move |v| Glass { clear: v, ..now }));
+    widget::column::with_children(vec![
+        title(t("Liquid glass"), t("This window is made of it: watch its edges while you change them.")),
+        tiles(presets),
+        sliders.into(),
+    ])
+    .spacing(20)
+    .into()
+}
+
+fn motion(app: &Center) -> View<'_> {
+    let look = current_look(app);
+    let time = (app.now - app.started).as_secs_f32();
+    let now = app.glass;
+    let stage = move |name: &'static str, show: Show, chosen: bool, new: Glass| {
+        tile(
+            widget::column::with_children(vec![
+                Canvas::new(Stage { show, look, time }).width(150).height(94).into(),
+                text::body(t(name)).into(),
+            ])
+            .spacing(6)
+            .width(150),
+            chosen,
+            Message::Glass(new),
+        )
+    };
+    let pick = |chosen: look::Effect, set: fn(Glass, look::Effect) -> Glass| {
+        tiles(
+            look::EFFECTS
+                .iter()
+                .map(|(effect, name)| stage(name, Show::Window(*effect), chosen == *effect, set(now, *effect)))
+                .collect(),
+        )
+    };
+    let speeds = settings::section()
+        .add(
+            settings::item::builder(t("Speed"))
+                .description(format!("{:.1}×", now.speed))
+                .control(
+                    widget::slider(0.25..=3.0, now.speed, move |speed| Message::Glass(Glass { speed, ..now }))
+                        .step(0.05f32)
+                        .width(280),
+                ),
+        )
+        .add(
+            settings::item::builder(t("Menus and panels spring open"))
+                .toggler(now.popups, move |popups| Message::Glass(Glass { popups, ..now })),
+        );
+    widget::column::with_children(vec![
+        title(t("Animations"), t("How windows come and go")),
+        speeds.into(),
+        text::title4(t("Opening")).into(),
+        pick(now.open, |glass, open| Glass { open, ..glass }),
+        text::title4(t("Closing")).into(),
+        pick(now.close, |glass, close| Glass { close, ..glass }),
+        text::title4(t("Minimising")).into(),
+        tiles(vec![
+            stage("Genie", Show::Genie, now.minimize == Minimize::Genie, Glass { minimize: Minimize::Genie, ..now }),
+            stage("Zoom", Show::Zoom, now.minimize == Minimize::Zoom, Glass { minimize: Minimize::Zoom, ..now }),
+        ]),
+    ])
+    .spacing(18)
+    .into()
+}
+
+fn cursor(app: &Center) -> View<'_> {
+    let (name, size) = &app.cursor;
+    let size = *size;
+    let list = look::CURSORS
+        .iter()
+        .map(|(id, label)| {
+            let picture: View<'_> = icon::icon(icon::from_path(
+                format!("/usr/share/ween/cursors/{id}.svg").into(),
+            ))
+            .size(72)
+            .into();
+            tile(
+                widget::column::with_children(vec![
+                    widget::container(picture).center_x(150).center_y(96).into(),
+                    text::heading(*label).into(),
+                ])
+                .spacing(6)
+                .align_x(Alignment::Center)
+                .width(150),
+                name == id,
+                Message::Cursor((*id).into(), size),
+            )
+        })
+        .collect();
+    let chosen = name.clone();
+    widget::column::with_children(vec![
+        title(t("Pointer"), t("Shape and size")),
+        tiles(list),
+        settings::section()
+            .add(
+                settings::item::builder(t("Size")).description(format!("{size} px")).control(
+                    widget::slider(16..=96, size, move |size| Message::Cursor(chosen.clone(), size))
+                        .step(2u32)
+                        .width(280),
+                ),
+            )
+            .into(),
+    ])
+    .spacing(20)
+    .into()
+}
+
+// ---------------------------------------------------------------- games
+
+fn games(app: &Center) -> View<'_> {
+    let row = |name: &'static str, about: &'static str, control: View<'static>| {
+        settings::item::builder(name).description(about).control(control)
+    };
+    let epic: View<'static> = match system::epic_entry() {
+        Some(entry) => button::suggested(t("Open")).on_press(Message::Open(entry)).into(),
+        None => button::suggested(t("Install"))
+            .on_press_maybe(app.job.is_none().then_some(Message::Epic))
+            .into(),
+    };
+    let stores = settings::section()
+        .title(t("Game stores"))
+        .add(row(
+            "Steam",
+            t("Windows games run through Proton"),
+            button::suggested(t("Open")).on_press(Message::Start("steam", &[])).into(),
+        ))
+        .add(row("Epic Games", t("Fortnite and everything else from Epic, straight from Epic"), epic))
+        .add(row(
+            "Ween Store",
+            t("Heroic, Lutris, Minecraft and thousands more"),
+            button::standard(t("Open")).on_press(Message::Start("cosmic-store", &[])).into(),
+        ))
+        .add(row(
+            ".exe",
+            t("Double-click any Windows program, it just starts"),
+            button::standard(t("Choose a file")).on_press(Message::Choose).into(),
+        ));
+    let checks = system::anticheat();
+    let ready = checks.iter().all(|(_, good)| *good);
+    let mut list = settings::section().title(t("What Fortnite's anti-cheat asks for"));
+    for (name, good) in checks {
+        let mark = if good { "emblem-ok-symbolic" } else { "dialog-warning-symbolic" };
+        list = list.add(settings::item(t(name), icon::from_name(mark).size(18)));
+    }
+    let mut column = vec![
+        title(t("Games"), t("Steam, Epic and Windows programs, ready to play.")),
+        stores.into(),
+        list.into(),
+    ];
+    if !ready {
+        column.push(
+            text::caption(t("Secure Boot, the TPM and memory protection are switched on in the computer's own setup (BIOS), usually with Del or F2 right after power on."))
+                .into(),
+        );
+    }
+    widget::column::with_children(column).spacing(20).into()
+}
+
+// ---------------------------------------------------------------- files that can be installed
+
+fn kind_text(kind: Kind) -> &'static str {
+    match kind {
+        Kind::AppImage | Kind::App => t("This is an app. It gets its own icon among the others."),
+        Kind::Rpm => t("This is a system package. Your password is needed."),
+        Kind::Flatpak => t("This is a Flatpak app."),
+        Kind::Windows => t("This is a Windows program. It will run through Proton."),
+        Kind::Fonts => t("These are fonts."),
+        Kind::Icons => t("This is an icon or pointer theme."),
+        Kind::Source => t("This is source code, not a finished app. It can only be unpacked."),
+        Kind::Files => t("There is nothing to install in it. It can be unpacked."),
+    }
+}
+
+fn apps(app: &Center) -> View<'_> {
+    let free = app.job.is_none();
+    let main: View<'_> = if let Some(found) = &app.found {
+        let picture = match &found.icon {
+            Some(path) => icon::icon(icon::from_path(path.clone())).size(72),
+            None => icon::from_name("application-x-executable").size(72).icon(),
+        };
+        let unpacks = matches!(found.kind, Kind::Source | Kind::Files);
+        let mut buttons = vec![
+            button::suggested(t(if unpacks { "Unpack" } else { "Install" }))
+                .on_press_maybe(free.then_some(Message::Install))
+                .into(),
+        ];
+        if !app.single {
+            buttons.push(button::standard(t("Another file")).on_press(Message::Choose).into());
+        }
+        widget::column::with_children(vec![
+            picture.into(),
+            text::title2(found.name.clone()).into(),
+            text::body(kind_text(found.kind)).into(),
+            text::caption(format!(
+                "{} · {:.1} MB",
+                found.file.file_name().unwrap_or_default().to_string_lossy(),
+                found.size as f64 / 1e6
+            ))
+            .into(),
+            text::caption(t("Only install what you trust: an app can reach your files.")).into(),
+            widget::row::with_children(buttons).spacing(10).into(),
+        ])
+        .spacing(12)
+        .align_x(Alignment::Center)
+        .width(Length::Fill)
+        .into()
+    } else if let Some(done) = &app.done {
+        let mut column = vec![
+            icon::from_name("emblem-ok-symbolic").size(64).into(),
+            text::title2(done.name.clone()).into(),
+            text::body(t("It is ready.")).into(),
+        ];
+        if let Some(path) = &done.opens {
+            column.push(button::suggested(t("Open")).on_press(Message::Open(path.clone())).into());
+        }
+        widget::column::with_children(column)
+            .spacing(12)
+            .align_x(Alignment::Center)
+            .width(Length::Fill)
+            .into()
+    } else {
+        let about = if free { t("Whatever you downloaded, open it here or double-click it.") } else { t("Looking into it…") };
+        widget::column::with_children(vec![
+            icon::from_name("folder-download-symbolic").size(56).into(),
+            text::title3(about).into(),
+            text::caption("tar.gz · tar.xz · zip · 7z · AppImage · deb · rpm · flatpakref · exe · msi").into(),
+            button::suggested(t("Choose a file"))
+                .on_press_maybe(free.then_some(Message::Choose))
+                .into(),
+        ])
+        .spacing(12)
+        .align_x(Alignment::Center)
+        .width(Length::Fill)
+        .into()
+    };
+    let mut column = vec![card(widget::container(main).padding(20).width(Length::Fill))];
+    if !app.single && !app.installed.is_empty() {
+        let mut list = settings::section().title(t("Installed from files"));
+        for (index, entry) in app.installed.iter().enumerate() {
+            let picture = match &entry.icon {
+                Some(path) => icon::icon(icon::from_path(path.clone())).size(32),
+                None => icon::from_name("application-x-executable").size(32).icon(),
+            };
+            list = list.add(
+                widget::row::with_children(vec![
+                    picture.into(),
+                    text::body(entry.name.clone()).width(Length::Fill).into(),
+                    button::standard(t("Open")).on_press(Message::Open(entry.entry.clone())).into(),
+                    button::destructive(t("Remove")).on_press(Message::Remove(index)).into(),
+                ])
+                .spacing(12)
+                .align_y(Alignment::Center),
+            );
+        }
+        column.push(list.into());
+    }
+    widget::column::with_children(column).spacing(20).into()
+}
+
+// ---------------------------------------------------------------- drivers and updates
+
+fn drivers(app: &Center) -> View<'_> {
+    let mut list = settings::section().title(t("Graphics"));
+    let mut nvidia = false;
+    for card in &app.cards {
+        let name = match card.maker {
+            Maker::Amd => "AMD Radeon",
+            Maker::Intel => "Intel",
+            Maker::Nvidia => "NVIDIA",
+            Maker::Other => "GPU",
+        };
+        nvidia |= card.maker == Maker::Nvidia && card.driver != "nvidia";
+        let about = match (card.maker, card.driver.as_str()) {
+            (Maker::Nvidia, "nvidia") => t("NVIDIA's own driver is in use"),
+            (Maker::Nvidia, _) => t("The open driver is in use, games run faster with NVIDIA's own"),
+            _ => t("Its driver is part of the system"),
+        };
+        list = list.add(
+            settings::item::builder(name).description(about).control(text::body(card.driver.clone())),
+        );
+    }
+    let free = app.job.is_none();
+    let mut column = vec![
+        title(t("Drivers"), t("AMD, Intel and most other hardware needs nothing. NVIDIA's own driver is one click.")),
+        list.into(),
+    ];
+    if nvidia {
+        column.push(card(
+            widget::column::with_children(vec![
+                text::heading(t("NVIDIA's own driver")).into(),
+                text::body(t("With Secure Boot on, the next start shows a blue screen once: choose Enroll MOK, Continue, Yes, and type the password: ween")).into(),
+                button::suggested(t("Install"))
+                    .on_press_maybe(free.then_some(Message::Root(Job::Nvidia, "nvidia")))
+                    .into(),
+            ])
+            .spacing(10),
+        ));
+    }
+    column.push(
+        settings::section()
+            .title(t("Firmware"))
+            .add(
+                settings::item::builder(t("Mainboard, SSD and device firmware"))
+                    .description(t("From the makers themselves, through LVFS"))
+                    .control(
+                        button::standard(t("Update"))
+                            .on_press_maybe(free.then_some(Message::Root(Job::Firmware, "firmware"))),
+                    ),
+            )
+            .into(),
+    );
+    widget::column::with_children(column).spacing(20).into()
+}
+
+fn updates(app: &Center) -> View<'_> {
+    let free = app.job.is_none();
+    let head = if app.updates.is_empty() {
+        t("Everything is up to date")
+    } else if app.updates[0].ween {
+        t("A new version of Ween OS is here")
+    } else {
+        t("Updates are waiting")
+    };
+    let mut buttons = vec![
+        button::standard(t("Look for updates"))
+            .on_press_maybe(free.then_some(Message::Root(Job::Check, "check-updates")))
+            .into(),
+    ];
+    if !app.updates.is_empty() {
+        buttons.insert(
+            0,
+            button::suggested(t("Update everything"))
+                .on_press_maybe(free.then_some(Message::Root(Job::Update, "update")))
+                .into(),
+        );
+    }
+    let mut column = vec![
+        title(head, t("The system looks for new versions by itself and tells you.")),
+        widget::row::with_children(buttons).spacing(10).into(),
+    ];
+    if !app.updates.is_empty() {
+        let mut list = settings::section();
+        for update in app.updates.iter().take(200) {
+            let name = if update.ween { format!("★ {}", update.name) } else { update.name.clone() };
+            list = list.add(settings::item(name, text::body(update.version.clone())));
+        }
+        column.push(list.into());
+    }
+    widget::column::with_children(column).spacing(20).into()
+}

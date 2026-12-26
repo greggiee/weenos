@@ -1,0 +1,1369 @@
+diff --git a/i18n/af/cosmic_term.ftl b/i18n/af/cosmic_term.ftl
+index fa57cec..dc82314 100644
+--- a/i18n/af/cosmic_term.ftl
++++ b/i18n/af/cosmic_term.ftl
+@@ -17,7 +17,7 @@ default-zoom-step = Zoemstappe
+ repository = Kodebank
+ match-desktop = Stelselstandaard
+ appearance = Vertoon
+-cosmic-terminal = COSMIC Terminaal
++cosmic-terminal = Ween Terminal
+ new-terminal = Nuwe terminaal
+ rename = Hernoem
+ delete = Skrap
+diff --git a/i18n/ar/cosmic_term.ftl b/i18n/ar/cosmic_term.ftl
+index f30315b..3ddb562 100644
+--- a/i18n/ar/cosmic_term.ftl
++++ b/i18n/ar/cosmic_term.ftl
+@@ -1,4 +1,4 @@
+-cosmic-terminal = طرفية COSMIC
++cosmic-terminal = Ween Terminal
+ comment = محاكي طرفي لسطح مكتب COSMIC
+ keywords = cli;طرفية;أوامر;صدفة;أمر;
+ new-terminal = طرفية جديدة
+diff --git a/i18n/be/cosmic_term.ftl b/i18n/be/cosmic_term.ftl
+index d8c5a20..827e140 100644
+--- a/i18n/be/cosmic_term.ftl
++++ b/i18n/be/cosmic_term.ftl
+@@ -1,4 +1,4 @@
+-cosmic-terminal = Тэрмінал COSMIC
++cosmic-terminal = Ween Terminal
+ new-terminal = Новы тэрмінал
+ 
+ # Context Pages
+diff --git a/i18n/bg/cosmic_term.ftl b/i18n/bg/cosmic_term.ftl
+index 7db29cd..8d36a2a 100644
+--- a/i18n/bg/cosmic_term.ftl
++++ b/i18n/bg/cosmic_term.ftl
+@@ -1,4 +1,4 @@
+-cosmic-terminal = Терминал на COSMIC
++cosmic-terminal = Ween Terminal
+ new-terminal = Нов терминал
+ 
+ # Context Pages
+diff --git a/i18n/cs/cosmic_term.ftl b/i18n/cs/cosmic_term.ftl
+index dfd9cec..f93c1dc 100644
+--- a/i18n/cs/cosmic_term.ftl
++++ b/i18n/cs/cosmic_term.ftl
+@@ -9,7 +9,7 @@ light = Světlý
+ file = Soubor
+ quit = Ukončit
+ import = Importovat
+-cosmic-terminal = Terminál COSMIC
++cosmic-terminal = Ween Terminal
+ new-terminal = Nový terminál
+ repository = Repozitář
+ support = Podpora
+diff --git a/i18n/de/cosmic_term.ftl b/i18n/de/cosmic_term.ftl
+index 3dcb828..9c29e6e 100644
+--- a/i18n/de/cosmic_term.ftl
++++ b/i18n/de/cosmic_term.ftl
+@@ -1,4 +1,4 @@
+-cosmic-terminal = COSMIC Terminal
++cosmic-terminal = Ween Terminal
+ new-terminal = Neues Terminal
+ 
+ # Kontextseiten
+@@ -153,3 +153,12 @@ show-pane-borders = Bereichsrahmen anzeigen
+ window-header = Fenstertitel
+ move-tab-left = Tab nach links verschieben
+ move-tab-right = Tab nach rechts verschieben
++
++## Ween effects
++
++effects = Animationen
++effects-aurora = Wanderndes Licht
++effects-glow = Leuchten des Cursors
++effects-glide = Gleitender Cursor
++effects-sparks = Funken beim Tippen
++effects-flow = Fließende Ausgabe
+diff --git a/i18n/el/cosmic_term.ftl b/i18n/el/cosmic_term.ftl
+index f2a6414..049f948 100644
+--- a/i18n/el/cosmic_term.ftl
++++ b/i18n/el/cosmic_term.ftl
+@@ -1,4 +1,4 @@
+-cosmic-terminal = Τερματικό COSMIC
++cosmic-terminal = Ween Terminal
+ new-terminal = Νέο τερματικό
+ 
+ # Context Pages
+diff --git a/i18n/en-GB/cosmic_term.ftl b/i18n/en-GB/cosmic_term.ftl
+index 0c56e83..5a3f12f 100644
+--- a/i18n/en-GB/cosmic_term.ftl
++++ b/i18n/en-GB/cosmic_term.ftl
+@@ -1,4 +1,4 @@
+-cosmic-terminal = COSMIC Terminal
++cosmic-terminal = Ween Terminal
+ new-terminal = New terminal
+ 
+ # Context Pages
+diff --git a/i18n/en/cosmic_term.ftl b/i18n/en/cosmic_term.ftl
+index 7db8a16..4bfde53 100644
+--- a/i18n/en/cosmic_term.ftl
++++ b/i18n/en/cosmic_term.ftl
+@@ -1,4 +1,4 @@
+-cosmic-terminal = COSMIC Terminal
++cosmic-terminal = Ween Terminal
+ comment = Terminal emulator for the COSMIC desktop
+ keywords = Command;Shell;Terminal;CLI;
+ new-terminal = New terminal
+@@ -147,3 +147,12 @@ passwords-title = Passwords
+ add-password = Add Password
+ password-input = Password
+ password-input-description = Description
++
++## Ween effects
++
++effects = Animations
++effects-aurora = Drifting light
++effects-glow = Cursor glow
++effects-glide = Gliding cursor
++effects-sparks = Sparks while typing
++effects-flow = Flowing output
+diff --git a/i18n/es-419/cosmic_term.ftl b/i18n/es-419/cosmic_term.ftl
+index e4bdab1..a0bb2b2 100644
+--- a/i18n/es-419/cosmic_term.ftl
++++ b/i18n/es-419/cosmic_term.ftl
+@@ -1,4 +1,4 @@
+-cosmic-terminal = Terminal de COSMIC
++cosmic-terminal = Terminal Ween
+ new-terminal = Nueva terminal
+ 
+ # Context Pages
+@@ -113,3 +113,12 @@ menu-about = Acerca de la terminal de COSMIC...
+ repository = Repositorio
+ support = Apoyo
+ clear-scrollback = Limpiar historial de desplazamiento
++
++## Ween effects
++
++effects = Animaciones
++effects-aurora = Luces en movimiento
++effects-glow = Brillo del cursor
++effects-glide = Cursor deslizante
++effects-sparks = Chispas al escribir
++effects-flow = Salida fluida
+diff --git a/i18n/es-ES/cosmic_term.ftl b/i18n/es-ES/cosmic_term.ftl
+index 202761f..4a1bd0a 100644
+--- a/i18n/es-ES/cosmic_term.ftl
++++ b/i18n/es-ES/cosmic_term.ftl
+@@ -1,4 +1,4 @@
+-cosmic-terminal = Terminal COSMIC
++cosmic-terminal = Terminal Ween
+ comment = Emulador de terminal de escritorio COSMIC
+ keywords = Comando;Shell;Terminal;Consola;
+ new-terminal = Nuevo terminal
+@@ -114,3 +114,12 @@ menu-settings = Ajustes...
+ menu-about = Sobre Terminal COSMIC...
+ repository = Repositorio
+ support = Apoyo
++
++## Ween effects
++
++effects = Animaciones
++effects-aurora = Luces en movimiento
++effects-glow = Brillo del cursor
++effects-glide = Cursor deslizante
++effects-sparks = Chispas al escribir
++effects-flow = Salida fluida
+diff --git a/i18n/et/cosmic_term.ftl b/i18n/et/cosmic_term.ftl
+index 90b61c1..d20cdd6 100644
+--- a/i18n/et/cosmic_term.ftl
++++ b/i18n/et/cosmic_term.ftl
+@@ -47,7 +47,7 @@ syntax-dark = Tume värvide palett
+ syntax-light = Hele värvide palett
+ find-previous = Otsi järgmist
+ find-next = Otsi eelmist
+-cosmic-terminal = COSMICu terminal
++cosmic-terminal = Ween Terminal
+ hold = Hoia
+ remain-open = Jää avatuks peale järglasprotsessi töö lõppu.
+ splits = Vaate poolitamine
+diff --git a/i18n/fi/cosmic_term.ftl b/i18n/fi/cosmic_term.ftl
+index 1fc8b6b..14af80c 100644
+--- a/i18n/fi/cosmic_term.ftl
++++ b/i18n/fi/cosmic_term.ftl
+@@ -1,4 +1,4 @@
+-cosmic-terminal = COSMICin pääte
++cosmic-terminal = Ween Terminal
+ new-terminal = Uusi pääte
+ 
+ # Context Pages
+diff --git a/i18n/fr/cosmic_term.ftl b/i18n/fr/cosmic_term.ftl
+index 25c520f..3ccf19a 100644
+--- a/i18n/fr/cosmic_term.ftl
++++ b/i18n/fr/cosmic_term.ftl
+@@ -1,4 +1,4 @@
+-cosmic-terminal = Terminal COSMIC
++cosmic-terminal = Terminal Ween
+ new-terminal = Nouveau terminal
+ 
+ # Context Pages
+@@ -153,3 +153,12 @@ show-pane-borders = Afficher les bordures des panneaux
+ window-header = Barre de titre de la fenêtre
+ move-tab-left = Déplacer l'onglet à gauche
+ move-tab-right = Déplacer l'onglet à droite
++
++## Ween effects
++
++effects = Animations
++effects-aurora = Lueurs mouvantes
++effects-glow = Halo du curseur
++effects-glide = Curseur glissant
++effects-sparks = Étincelles à la frappe
++effects-flow = Défilement fluide
+diff --git a/i18n/fy/cosmic_term.ftl b/i18n/fy/cosmic_term.ftl
+index 6054dfd..2d5a95c 100644
+--- a/i18n/fy/cosmic_term.ftl
++++ b/i18n/fy/cosmic_term.ftl
+@@ -2,7 +2,7 @@ support = Stipe
+ repository = Argyf
+ settings = Ynstellings
+ match-desktop = Buroblêdstandert
+-cosmic-terminal = COSMIC Terminal
++cosmic-terminal = Ween Terminal
+ new-terminal = Nije terminal
+ appearance = Uterlik
+ dark = Donker
+diff --git a/i18n/ga/cosmic_term.ftl b/i18n/ga/cosmic_term.ftl
+index d77c86d..56e64ac 100644
+--- a/i18n/ga/cosmic_term.ftl
++++ b/i18n/ga/cosmic_term.ftl
+@@ -1,4 +1,4 @@
+-cosmic-terminal = Teirminéal COSMIC
++cosmic-terminal = Ween Terminal
+ new-terminal = Teirminéal nua
+ 
+ # Context Pages
+diff --git a/i18n/gl/cosmic_term.ftl b/i18n/gl/cosmic_term.ftl
+index ece23fd..50d0c76 100644
+--- a/i18n/gl/cosmic_term.ftl
++++ b/i18n/gl/cosmic_term.ftl
+@@ -34,7 +34,7 @@ import = Importar
+ reset-to-default = Restablecer aos valores predeterminados
+ type-to-search = Escribe para buscar...
+ add-another-keybinding = Engadir outro atallo de teclado
+-cosmic-terminal = Terminal de COSMIC
++cosmic-terminal = Ween Terminal
+ comment = Emulador de terminal para o escritorio COSMIC
+ keywords = Orde; Shell; Terminal; CLI;
+ new-terminal = Novo terminal
+diff --git a/i18n/hi/cosmic_term.ftl b/i18n/hi/cosmic_term.ftl
+index b2ef696..5833b2f 100644
+--- a/i18n/hi/cosmic_term.ftl
++++ b/i18n/hi/cosmic_term.ftl
+@@ -1,4 +1,4 @@
+-cosmic-terminal = कॉस्मिक टर्मिनल
++cosmic-terminal = Ween Terminal
+ new-terminal = नया टर्मिनल
+ 
+ ## About
+diff --git a/i18n/hu/cosmic_term.ftl b/i18n/hu/cosmic_term.ftl
+index daa12f2..ea55943 100644
+--- a/i18n/hu/cosmic_term.ftl
++++ b/i18n/hu/cosmic_term.ftl
+@@ -1,4 +1,4 @@
+-cosmic-terminal = COSMIC Terminál
++cosmic-terminal = Ween Terminál
+ comment = Terminálemulátor a COSMIC asztali környezethez
+ keywords = parancssor;héj;terminál;CLI;
+ new-terminal = Új terminál
+@@ -153,3 +153,12 @@ show-pane-borders = Ablaktábla-szegélyek megjelenítése
+ window-header = Ablakfejléc
+ move-tab-left = Lap mozgatása balra
+ move-tab-right = Lap mozgatása jobbra
++
++## Ween effects
++
++effects = Animációk
++effects-aurora = Vándorló fények
++effects-glow = A kurzor ragyogása
++effects-glide = Suhanó kurzor
++effects-sparks = Szikrák gépelés közben
++effects-flow = Gördülő kimenet
+diff --git a/i18n/id/cosmic_term.ftl b/i18n/id/cosmic_term.ftl
+index 4a179d4..382d73d 100644
+--- a/i18n/id/cosmic_term.ftl
++++ b/i18n/id/cosmic_term.ftl
+@@ -3,7 +3,7 @@ new-terminal = Terminal baru
+ repository = Repositori
+ support = Dukungan
+ color-schemes = Skema warna
+-cosmic-terminal = Terminal COSMIC
++cosmic-terminal = Ween Terminal
+ rename = Ganti Nama
+ export = Ekspor
+ delete = Hapus
+diff --git a/i18n/is/cosmic_term.ftl b/i18n/is/cosmic_term.ftl
+index fc52ce3..b1fa86b 100644
+--- a/i18n/is/cosmic_term.ftl
++++ b/i18n/is/cosmic_term.ftl
+@@ -1,4 +1,4 @@
+-cosmic-terminal = COSMIC Skjáhermir
++cosmic-terminal = Ween Terminal
+ new-terminal = Nýr skjáhermir
+ support = Stuðningur
+ color-schemes = Litastef
+diff --git a/i18n/it/cosmic_term.ftl b/i18n/it/cosmic_term.ftl
+index d4c5ff4..8339f81 100644
+--- a/i18n/it/cosmic_term.ftl
++++ b/i18n/it/cosmic_term.ftl
+@@ -1,4 +1,4 @@
+-cosmic-terminal = Terminale COSMIC
++cosmic-terminal = Terminale Ween
+ comment = Emulatore di terminale di COSMIC
+ keywords = Comando;Shell;Terminale;Console;
+ new-terminal = Nuovo terminale
+@@ -119,3 +119,12 @@ cancel = Annulla
+ keyboard-shortcuts = Scorciatoie da tastiera
+ replace = Sostituisci
+ menu-keyboard-shortcuts = Scorciatoie da tastiera...
++
++## Ween effects
++
++effects = Animazioni
++effects-aurora = Luci in movimento
++effects-glow = Bagliore del cursore
++effects-glide = Cursore scorrevole
++effects-sparks = Scintille durante la digitazione
++effects-flow = Output fluido
+diff --git a/i18n/ja/cosmic_term.ftl b/i18n/ja/cosmic_term.ftl
+index 928225f..b8f5848 100644
+--- a/i18n/ja/cosmic_term.ftl
++++ b/i18n/ja/cosmic_term.ftl
+@@ -1,4 +1,4 @@
+-cosmic-terminal = COSMIC端末
++cosmic-terminal = Ween Terminal
+ new-terminal = 新しい端末
+ 
+ # Context Pages
+diff --git a/i18n/ka/cosmic_term.ftl b/i18n/ka/cosmic_term.ftl
+index 5fcc379..a9f8a03 100644
+--- a/i18n/ka/cosmic_term.ftl
++++ b/i18n/ka/cosmic_term.ftl
+@@ -39,7 +39,7 @@ new-window = ახალი ფანჯარა
+ select-all = ყველაფრის მონიშვნა
+ new-tab = ახალი ჩანართი
+ close-tab = ჩანართის დახურვა
+-cosmic-terminal = COSMIC-ის ტერმინალი
++cosmic-terminal = Ween Terminal
+ new-terminal = ახალი ტერმინალი
+ color-schemes = ფერის სქემები
+ import-errors = შემოტანის შეცდომები
+diff --git a/i18n/kk/cosmic_term.ftl b/i18n/kk/cosmic_term.ftl
+index 7560358..8fc3ce3 100644
+--- a/i18n/kk/cosmic_term.ftl
++++ b/i18n/kk/cosmic_term.ftl
+@@ -26,7 +26,7 @@ find-placeholder = Табу...
+ find-previous = Алдыңғысын табу
+ find-next = Келесісін табу
+ find = Табу
+-cosmic-terminal = COSMIC терминалы
++cosmic-terminal = Ween Terminal
+ new-terminal = Жаңа терминал
+ color-schemes = Түстер схемалары
+ rename = Атауын өзгерту
+diff --git a/i18n/kmr/cosmic_term.ftl b/i18n/kmr/cosmic_term.ftl
+index 90eb787..c2dae7b 100644
+--- a/i18n/kmr/cosmic_term.ftl
++++ b/i18n/kmr/cosmic_term.ftl
+@@ -35,7 +35,7 @@ dark = Tarî
+ hold = Ragire
+ match-desktop = Bi sermaseyê re guncav bike
+ find-previous = Yê paş bibîne
+-cosmic-terminal = Termînalê COSMIC
++cosmic-terminal = Ween Terminal
+ find-placeholder = Bibîne...
+ advanced-font-settings = Sazkariyên pêşketî yên cûrenivîsê
+ settings = Sazkarî
+diff --git a/i18n/kn/cosmic_term.ftl b/i18n/kn/cosmic_term.ftl
+index b6f5305..7e57f18 100644
+--- a/i18n/kn/cosmic_term.ftl
++++ b/i18n/kn/cosmic_term.ftl
+@@ -1,4 +1,4 @@
+-cosmic-terminal = ಕಾಸ್ಮಿಕ್ ಟರ್ಮಿನಲ್
++cosmic-terminal = Ween Terminal
+ new-terminal = ಹೊಸ ಟರ್ಮಿನಲ್
+ 
+ ## About
+diff --git a/i18n/ko/cosmic_term.ftl b/i18n/ko/cosmic_term.ftl
+index 487e2db..213af55 100644
+--- a/i18n/ko/cosmic_term.ftl
++++ b/i18n/ko/cosmic_term.ftl
+@@ -12,7 +12,7 @@ dark = 다크
+ match-desktop = 시스템과 동기화
+ settings = 설정
+ file = 파일
+-cosmic-terminal = COSMIC 터미널
++cosmic-terminal = Ween Terminal
+ color-schemes = 색 구성표
+ import-errors = 가져오기 오류
+ import = 가져오기
+diff --git a/i18n/lt/cosmic_term.ftl b/i18n/lt/cosmic_term.ftl
+index dfa7d8f..f219572 100644
+--- a/i18n/lt/cosmic_term.ftl
++++ b/i18n/lt/cosmic_term.ftl
+@@ -1,6 +1,6 @@
+ name = Pavadinimas
+ delete = Ištrinti
+-cosmic-terminal = COSMIC Terminalas
++cosmic-terminal = Ween Terminal
+ new-terminal = Naujas terminalas
+ repository = Saugykla
+ support = Palaikymas
+diff --git a/i18n/lv/cosmic_term.ftl b/i18n/lv/cosmic_term.ftl
+index c0d9b32..0b955d7 100644
+--- a/i18n/lv/cosmic_term.ftl
++++ b/i18n/lv/cosmic_term.ftl
+@@ -29,7 +29,7 @@ menu-settings = Iestatījumi...
+ menu-keyboard-shortcuts = Īsinājumtaustiņi...
+ new-tab = Jauna cilne
+ close-tab = Aizvērt cilni
+-cosmic-terminal = COSMIC terminālis
++cosmic-terminal = Ween Terminal
+ comment = COSMIC darbvirsmas termināļa emulators
+ keywords = komanda;čaula;terminālis;komandrinda;Command;Shell;Terminal;CLI;
+ new-terminal = Jauns terminālis
+diff --git a/i18n/nb-NO/cosmic_term.ftl b/i18n/nb-NO/cosmic_term.ftl
+index c98430c..aac0541 100644
+--- a/i18n/nb-NO/cosmic_term.ftl
++++ b/i18n/nb-NO/cosmic_term.ftl
+@@ -5,7 +5,7 @@ dark = Mørk
+ light = Lys
+ file = Fil
+ quit = Avslutt
+-cosmic-terminal = COSMIC Terminal
++cosmic-terminal = Ween Terminal
+ new-terminal = Ny terminal
+ support = Støtte
+ color-schemes = Fargevalg
+diff --git a/i18n/nl/cosmic_term.ftl b/i18n/nl/cosmic_term.ftl
+index 23d1717..478e797 100644
+--- a/i18n/nl/cosmic_term.ftl
++++ b/i18n/nl/cosmic_term.ftl
+@@ -1,4 +1,4 @@
+-cosmic-terminal = COSMIC Terminal
++cosmic-terminal = Ween Terminal
+ new-terminal = Nieuwe terminal
+ 
+ # Context Pages
+diff --git a/i18n/nn/cosmic_term.ftl b/i18n/nn/cosmic_term.ftl
+index c1ce567..788cd0f 100644
+--- a/i18n/nn/cosmic_term.ftl
++++ b/i18n/nn/cosmic_term.ftl
+@@ -1,4 +1,4 @@
+-cosmic-terminal = COSMIC Terminal
++cosmic-terminal = Ween Terminal
+ new-terminal = Ny terminal
+ settings = Innstillingar
+ name = Namn
+diff --git a/i18n/pa/cosmic_term.ftl b/i18n/pa/cosmic_term.ftl
+index 83cd456..572a4c5 100644
+--- a/i18n/pa/cosmic_term.ftl
++++ b/i18n/pa/cosmic_term.ftl
+@@ -33,7 +33,7 @@ cancel = ਰੱਦ ਕਰੋ
+ replace = ਬਦਲੋ
+ keyboard-shortcuts = ਕੀਬੋਰਡ ਸ਼ਾਰਟਕੱਟ
+ menu-keyboard-shortcuts = ਕੀਬੋਰਡ ਸ਼ਾਰਟਕੱਟ...
+-cosmic-terminal = COSMIC ਟਰਮੀਨਲ
++cosmic-terminal = Ween Terminal
+ new-terminal = ਨਵਾਂ ਟਰਮੀਨਲ
+ color-schemes = ਰੰਗ ਸਕੀਮਾਂ
+ import-errors = ਇੰਪੋਰਟ ਗਲਤੀਆਂ
+diff --git a/i18n/pl/cosmic_term.ftl b/i18n/pl/cosmic_term.ftl
+index 4aa66d0..1bdd4de 100644
+--- a/i18n/pl/cosmic_term.ftl
++++ b/i18n/pl/cosmic_term.ftl
+@@ -1,4 +1,4 @@
+-cosmic-terminal = Terminal COSMIC
++cosmic-terminal = Terminal Ween
+ comment = Emulator terminala dla środowiska COSMIC
+ keywords = Cli;WierszPoleceń;Powłoka;Terminal;
+ new-terminal = Nowy terminal
+@@ -153,3 +153,12 @@ show-pane-borders = Pokaż obramowania paneli
+ window-header = Nagłówek okna
+ move-tab-left = Przesuń kartę w lewo
+ move-tab-right = Przesuń kartę w prawo
++
++## Ween effects
++
++effects = Animacje
++effects-aurora = Wędrujące światła
++effects-glow = Poświata kursora
++effects-glide = Płynący kursor
++effects-sparks = Iskry podczas pisania
++effects-flow = Płynne wyjście
+diff --git a/i18n/pt-BR/cosmic_term.ftl b/i18n/pt-BR/cosmic_term.ftl
+index 25df23c..8c1326c 100644
+--- a/i18n/pt-BR/cosmic_term.ftl
++++ b/i18n/pt-BR/cosmic_term.ftl
+@@ -1,4 +1,4 @@
+-cosmic-terminal = Terminal
++cosmic-terminal = Terminal Ween
+ comment = Emulador de terminal do ambiente COSMIC
+ keywords = Comando;Shell;Terminal;Console;CLI;
+ new-terminal = Novo terminal
+@@ -153,3 +153,12 @@ show-pane-borders = Mostrar bordas do quadro
+ window-header = Cabeçalho da janela
+ move-tab-left = Mover a aba para a esquerda
+ move-tab-right = Mover a aba para a direita
++
++## Ween effects
++
++effects = Animações
++effects-aurora = Luzes em movimento
++effects-glow = Brilho do cursor
++effects-glide = Cursor deslizante
++effects-sparks = Faíscas ao digitar
++effects-flow = Saída fluida
+diff --git a/i18n/pt/cosmic_term.ftl b/i18n/pt/cosmic_term.ftl
+index 756614a..e862fa8 100644
+--- a/i18n/pt/cosmic_term.ftl
++++ b/i18n/pt/cosmic_term.ftl
+@@ -1,4 +1,4 @@
+-cosmic-terminal = Terminal COSMIC
++cosmic-terminal = Terminal Ween
+ comment = Emulador de terminal do desktop COSMIC
+ keywords = Comando;Shell;Terminal;Console;
+ new-terminal = Novo terminal
+@@ -114,3 +114,12 @@ repository = Repositório
+ support = Suporte
+ clear-scrollback = Limpar scrollback
+ cancel = Cancelar
++
++## Ween effects
++
++effects = Animações
++effects-aurora = Luzes em movimento
++effects-glow = Brilho do cursor
++effects-glide = Cursor deslizante
++effects-sparks = Faíscas ao escrever
++effects-flow = Saída fluida
+diff --git a/i18n/ro/cosmic_term.ftl b/i18n/ro/cosmic_term.ftl
+index eb76741..31884f5 100644
+--- a/i18n/ro/cosmic_term.ftl
++++ b/i18n/ro/cosmic_term.ftl
+@@ -1,4 +1,4 @@
+-cosmic-terminal = Terminal COSMIC
++cosmic-terminal = Ween Terminal
+ new-terminal = Terminal nou
+ 
+ # Context Pages
+diff --git a/i18n/ru/cosmic_term.ftl b/i18n/ru/cosmic_term.ftl
+index 7b3112a..f4f51b0 100644
+--- a/i18n/ru/cosmic_term.ftl
++++ b/i18n/ru/cosmic_term.ftl
+@@ -1,4 +1,4 @@
+-cosmic-terminal = Терминал
++cosmic-terminal = Ween Terminal
+ comment = Эмулятор терминала для среды COSMIC
+ keywords = Команда;Оболочка;Терминал;Консоль;
+ new-terminal = Новый терминал
+diff --git a/i18n/sk/cosmic_term.ftl b/i18n/sk/cosmic_term.ftl
+index 48bf133..c64a17f 100644
+--- a/i18n/sk/cosmic_term.ftl
++++ b/i18n/sk/cosmic_term.ftl
+@@ -1,4 +1,4 @@
+-cosmic-terminal = Terminál COSMIC
++cosmic-terminal = Ween Terminal
+ comment = Emulátor terminálu pre pracovné prostredie COSMIC
+ keywords = Príkaz;Shell;Terminál;Konzola;
+ new-terminal = Nový terminál
+diff --git a/i18n/sr-Cyrl/cosmic_term.ftl b/i18n/sr-Cyrl/cosmic_term.ftl
+index 89f7345..1340f4e 100644
+--- a/i18n/sr-Cyrl/cosmic_term.ftl
++++ b/i18n/sr-Cyrl/cosmic_term.ftl
+@@ -1,4 +1,4 @@
+-cosmic-terminal = COSMIC Терминал
++cosmic-terminal = Ween Terminal
+ new-terminal = Нови терминал
+ 
+ # Context Pages
+diff --git a/i18n/sr-Latn/cosmic_term.ftl b/i18n/sr-Latn/cosmic_term.ftl
+index 6b225fe..ea618ea 100644
+--- a/i18n/sr-Latn/cosmic_term.ftl
++++ b/i18n/sr-Latn/cosmic_term.ftl
+@@ -1,4 +1,4 @@
+-cosmic-terminal = COSMIC Terminal
++cosmic-terminal = Ween Terminal
+ new-terminal = Novi terminal
+ 
+ # Context Pages
+diff --git a/i18n/sr/cosmic_term.ftl b/i18n/sr/cosmic_term.ftl
+index 8afbb4c..69d99a8 100644
+--- a/i18n/sr/cosmic_term.ftl
++++ b/i18n/sr/cosmic_term.ftl
+@@ -65,7 +65,7 @@ menu-password-manager = Лозинке...
+ match-desktop = Прати радну површину
+ find-previous = Нађи претходно
+ default-font-size = Величина фонта
+-cosmic-terminal = Космик терминал
++cosmic-terminal = Ween Terminal
+ split-horizontal = Водоравна подела
+ find-placeholder = Пронађи...
+ focus-follow-mouse = Фокус куцања прати миша
+diff --git a/i18n/sv-SE/cosmic_term.ftl b/i18n/sv-SE/cosmic_term.ftl
+index e2a5d60..8afedb0 100644
+--- a/i18n/sv-SE/cosmic_term.ftl
++++ b/i18n/sv-SE/cosmic_term.ftl
+@@ -1,4 +1,4 @@
+-cosmic-terminal = COSMIC Terminal
++cosmic-terminal = Ween Terminal
+ comment = Terminalemulator för skrivbordsmiljön COSMIC
+ keywords = Kommando;Skal;Terminal;CLI;Konsol;
+ new-terminal = Ny terminal
+diff --git a/i18n/th/cosmic_term.ftl b/i18n/th/cosmic_term.ftl
+index f95e682..7fcd132 100644
+--- a/i18n/th/cosmic_term.ftl
++++ b/i18n/th/cosmic_term.ftl
+@@ -1,4 +1,4 @@
+-cosmic-terminal = เทอร์มินัล COSMIC
++cosmic-terminal = Ween Terminal
+ new-terminal = เทอร์มินัลใหม่
+ 
+ # Context Pages
+diff --git a/i18n/tr/cosmic_term.ftl b/i18n/tr/cosmic_term.ftl
+index 26e9b8e..7902a3b 100644
+--- a/i18n/tr/cosmic_term.ftl
++++ b/i18n/tr/cosmic_term.ftl
+@@ -1,4 +1,4 @@
+-cosmic-terminal = COSMIC Uçbirim
++cosmic-terminal = Ween Terminal
+ new-terminal = Yeni uçbirim
+ 
+ # Context Pages
+diff --git a/i18n/uk/cosmic_term.ftl b/i18n/uk/cosmic_term.ftl
+index b495cc9..ffc02bc 100644
+--- a/i18n/uk/cosmic_term.ftl
++++ b/i18n/uk/cosmic_term.ftl
+@@ -1,4 +1,4 @@
+-cosmic-terminal = Термінал COSMIC
++cosmic-terminal = Ween Terminal
+ new-terminal = Новий термінал
+ 
+ # Context Pages
+diff --git a/i18n/vi/cosmic_term.ftl b/i18n/vi/cosmic_term.ftl
+index c0fd52b..c960f6f 100644
+--- a/i18n/vi/cosmic_term.ftl
++++ b/i18n/vi/cosmic_term.ftl
+@@ -56,7 +56,7 @@ command-line = Dòng lệnh
+ hold = Giữ
+ menu-password-manager = Mật khẩu...
+ default-font-size = Cỡ chữ
+-cosmic-terminal = Terminal COSMIC
++cosmic-terminal = Ween Terminal
+ split-horizontal = Chia ngang
+ focus-follow-mouse = Tiêu điểm gõ theo chuột
+ advanced-font-settings = Cài đặt phông chữ nâng cao
+diff --git a/i18n/zh-CN/cosmic_term.ftl b/i18n/zh-CN/cosmic_term.ftl
+index 8a8116b..0a41d9d 100644
+--- a/i18n/zh-CN/cosmic_term.ftl
++++ b/i18n/zh-CN/cosmic_term.ftl
+@@ -1,4 +1,4 @@
+-cosmic-terminal = COSMIC 终端
++cosmic-terminal = Ween Terminal
+ new-terminal = 新建终端
+ 
+ # Context Pages
+diff --git a/i18n/zh-TW/cosmic_term.ftl b/i18n/zh-TW/cosmic_term.ftl
+index be6f60a..1f190ea 100644
+--- a/i18n/zh-TW/cosmic_term.ftl
++++ b/i18n/zh-TW/cosmic_term.ftl
+@@ -1,4 +1,4 @@
+-cosmic-terminal = COSMIC 終端機
++cosmic-terminal = Ween Terminal
+ new-terminal = 新建終端機
+ 
+ # Context Pages
+diff --git a/res/com.system76.CosmicTerm.desktop b/res/com.system76.CosmicTerm.desktop
+index de41169..de59f07 100644
+--- a/res/com.system76.CosmicTerm.desktop
++++ b/res/com.system76.CosmicTerm.desktop
+@@ -1,6 +1,6 @@
+ [Desktop Entry]
+-Name=COSMIC Terminal
+-Comment=Terminal emulator for the COSMIC desktop
++Name=Ween Terminal
++Comment=Terminal emulator for Ween OS
+ Exec=cosmic-term
+ Terminal=false
+ Type=Application
+diff --git a/res/com.system76.CosmicTerm.metainfo.xml b/res/com.system76.CosmicTerm.metainfo.xml
+index dcc3635..08cdc95 100644
+--- a/res/com.system76.CosmicTerm.metainfo.xml
++++ b/res/com.system76.CosmicTerm.metainfo.xml
+@@ -8,10 +8,10 @@
+   <update_contact>jeremy@system76.com</update_contact>
+   <url type="homepage">https://github.com/pop-os/cosmic-term</url>
+   <url type="bugtracker">https://github.com/pop-os/cosmic-term</url>
+-  <name>COSMIC Terminal</name>
+-  <summary>Terminal emulator for the COSMIC desktop</summary>
++  <name>Ween Terminal</name>
++  <summary>Terminal emulator for Ween OS</summary>
+   <description>
+-    <p>Terminal emulator for the COSMIC desktop</p>
++    <p>Terminal emulator for Ween OS</p>
+     <p xml:lang="ar">محاكي طرفي لسطح مكتب COSMIC</p>
+     <p xml:lang="cs">Emulátor terminálu pro pracovní prostředí COSMIC</p>
+     <p xml:lang="pl">Emulator terminala dla pulpitu COSMIC</p>
+diff --git a/src/config.rs b/src/config.rs
+index caedf4d..61788b5 100644
+--- a/src/config.rs
++++ b/src/config.rs
+@@ -229,6 +229,8 @@ pub struct Config {
+     pub font_stretch: u16,
+     pub font_size_zoom_step_mul_100: u16,
+     pub opacity: u8,
++    #[serde(default)]
++    pub effects: crate::effects::Effects,
+     pub profiles: BTreeMap<ProfileId, Profile>,
+     pub show_headerbar: bool,
+     pub show_pane_borders: bool,
+@@ -259,6 +261,7 @@ impl Default for Config {
+             font_stretch: Stretch::Normal.to_number(),
+             font_weight: Weight::NORMAL.0,
+             opacity: 100,
++            effects: Default::default(),
+             profiles: BTreeMap::new(),
+             show_headerbar: true,
+             show_pane_borders: false,
+diff --git a/src/effects.rs b/src/effects.rs
+new file mode 100644
+index 0000000..518ad0f
+--- /dev/null
++++ b/src/effects.rs
+@@ -0,0 +1,393 @@
++// SPDX-License-Identifier: GPL-3.0-only
++//! Ween Terminal: the cursor glides, output flows, light drifts behind the text.
++
++use std::time::{Duration, Instant};
++
++use cosmic::{
++    Renderer,
++    iced::{
++        Background, Color, Point, Radians, Rectangle, Shadow, Size, Vector,
++        core::{
++            Border,
++            border::Radius,
++            renderer::{Quad, Renderer as _},
++        },
++        gradient::Linear,
++    },
++    theme::CosmicTheme,
++};
++use serde::{Deserialize, Serialize};
++
++/// The aurora is slow, it does not need every frame.
++const AURORA_FRAME: Duration = Duration::from_millis(40);
++const SPARK_LIFE: f32 = 0.55;
++const GLIMMER_LIFE: f32 = 0.45;
++
++#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
++#[serde(default)]
++pub struct Effects {
++    /// Strength of the drifting light behind the text, percent.
++    pub aurora: u8,
++    /// Strength of the light around the cursor, percent.
++    pub glow: u8,
++    pub glide: bool,
++    pub sparks: bool,
++    pub flow: bool,
++}
++
++impl Default for Effects {
++    fn default() -> Self {
++        Self {
++            aurora: 45,
++            glow: 60,
++            glide: true,
++            sparks: true,
++            flow: true,
++        }
++    }
++}
++
++#[derive(Clone, Copy, Debug)]
++struct Spark {
++    at: Vector,
++    speed: Vector,
++    born: Instant,
++    size: f32,
++}
++
++/// What the widget knows about the terminal at one frame.
++#[derive(Clone, Copy, Debug, PartialEq)]
++pub struct Frame {
++    /// Column and line of the cursor, `None` while scrolled back.
++    pub cursor: Option<(usize, i32)>,
++    pub cell: Size,
++    pub display_offset: usize,
++    pub history: usize,
++    pub focused: bool,
++}
++
++#[derive(Debug)]
++pub struct Motion {
++    config: Effects,
++    started: Instant,
++    stepped: Instant,
++    last: Option<Frame>,
++    typed: Option<Instant>,
++    /// The tail end of the cursor, px from the text origin.
++    tail: Vector,
++    /// How far the text still is from its place, px.
++    lag: f32,
++    glimmer: Option<(f32, f32, Instant)>,
++    sparks: Vec<Spark>,
++    seed: u32,
++}
++
++impl Default for Motion {
++    fn default() -> Self {
++        let now = Instant::now();
++        Self {
++            config: Effects::default(),
++            started: now,
++            stepped: now,
++            last: None,
++            typed: None,
++            tail: Vector::ZERO,
++            lag: 0.0,
++            glimmer: None,
++            sparks: Vec::new(),
++            seed: 0x9e37_79b9,
++        }
++    }
++}
++
++impl Motion {
++    fn random(&mut self) -> f32 {
++        self.seed ^= self.seed << 13;
++        self.seed ^= self.seed >> 17;
++        self.seed ^= self.seed << 5;
++        self.seed as f32 / u32::MAX as f32
++    }
++
++    pub fn typed(&mut self) {
++        self.typed = Some(Instant::now());
++    }
++
++    /// Moves everything on to `now`; returns when the next frame is wanted.
++    pub fn step(&mut self, config: Effects, frame: Frame, now: Instant) -> Option<Instant> {
++        self.config = config;
++        // after a pause the first frame counts as one ordinary frame
++        let dt = (now - self.stepped).as_secs_f32().min(1.0 / 30.0);
++        self.stepped = now;
++
++        let place = |(col, line): (usize, i32)| {
++            Vector::new(col as f32 * frame.cell.width, line as f32 * frame.cell.height)
++        };
++        let last = self.last.replace(frame);
++        let head = frame.cursor.map(place);
++
++        if let Some(last) = last.filter(|last| last.cell == frame.cell) {
++            let scrolled = frame.display_offset as f32 - last.display_offset as f32;
++            let grown = frame.history as f32 - last.history as f32;
++            let lines = if scrolled != 0.0 {
++                -scrolled
++            } else if frame.display_offset == 0 && (1.0..=4.0).contains(&grown) {
++                grown
++            } else {
++                0.0
++            };
++            if config.flow && lines != 0.0 {
++                let most = 4.0 * frame.cell.height;
++                self.lag = (self.lag + lines * frame.cell.height).clamp(-most, most);
++            }
++            if let (Some(from), Some(to)) = (last.cursor, frame.cursor) {
++                let typing = self.typed.is_some_and(|typed| now - typed < Duration::from_millis(120));
++                if config.sparks && typing && from.1 == to.1 && to.0 == from.0 + 1 {
++                    self.burst(place(to), frame.cell, now);
++                }
++                let rows = (to.1 - from.1) as f32 + grown.max(0.0);
++                if config.flow && rows >= 2.0 {
++                    let bottom = to.1 as f32 * frame.cell.height;
++                    let height = (rows * frame.cell.height).min(bottom);
++                    self.glimmer = Some((bottom - height, height, now));
++                }
++            }
++        }
++
++        self.lag *= (-18.0 * dt).exp();
++        if self.lag.abs() < 0.4 || !config.flow {
++            self.lag = 0.0;
++        }
++        if let Some(head) = head {
++            let gap = head - self.tail;
++            if !config.glide || last.is_none() || gap.x.hypot(gap.y) < 0.5 {
++                self.tail = head;
++            } else {
++                self.tail = self.tail + gap * (1.0 - (-20.0 * dt).exp());
++            }
++        }
++        self.sparks
++            .retain(|spark| (now - spark.born).as_secs_f32() < SPARK_LIFE);
++        self.glimmer
++            .take_if(|(_, _, born)| (now - *born).as_secs_f32() >= GLIMMER_LIFE);
++
++        let moving = self.lag != 0.0
++            || head.is_some_and(|head| head != self.tail)
++            || !self.sparks.is_empty()
++            || self.glimmer.is_some();
++        if moving {
++            Some(now)
++        } else {
++            (config.aurora > 0 && frame.focused).then(|| now + AURORA_FRAME)
++        }
++    }
++
++    fn burst(&mut self, at: Vector, cell: Size, now: Instant) {
++        if self.sparks.len() > 60 {
++            return;
++        }
++        for _ in 0..4 {
++            let speed = Vector::new((self.random() - 0.35) * 90.0, -30.0 - self.random() * 80.0);
++            let size = 1.5 + self.random() * 2.0;
++            self.sparks.push(Spark {
++                at: at + Vector::new(-cell.width * 0.5, cell.height * 0.55),
++                speed,
++                born: now,
++                size,
++            });
++        }
++    }
++
++    /// How far down the text is to be drawn from its place.
++    pub fn lag(&self) -> f32 {
++        self.lag.round()
++    }
++
++    pub fn draw_aurora(
++        &self,
++        renderer: &mut Renderer,
++        theme: &CosmicTheme,
++        bounds: Rectangle,
++        radius: Radius,
++    ) {
++        let strength = f32::from(self.config.aurora.min(100)) / 100.0;
++        if strength == 0.0 {
++            return;
++        }
++        let time = (self.stepped - self.started).as_secs_f32();
++        let lights = [
++            (Color::from(theme.accent_color()), 0.071, 0.0),
++            (Color::from(theme.palette.accent_purple), -0.053, 2.1),
++            (Color::from(theme.palette.accent_blue), 0.037, 4.2),
++        ];
++        for (color, pace, phase) in lights {
++            let turn = phase + time * pace * std::f32::consts::TAU;
++            // a band of light wandering across, wide and faint
++            let middle = 0.5 + 0.32 * (time * pace * 3.0 + phase * 1.7).sin();
++            let wide = 0.30 + 0.08 * (time * pace * 5.0 + phase).cos();
++            let alpha = strength * (0.16 + 0.05 * (time * 0.31 + phase).sin());
++            let band = Linear::new(Radians(turn))
++                .add_stop((middle - wide).clamp(0.0, 1.0), Color { a: 0.0, ..color })
++                .add_stop(middle, Color { a: alpha, ..color })
++                .add_stop((middle + wide).clamp(0.0, 1.0), Color { a: 0.0, ..color });
++            renderer.fill_quad(
++                Quad {
++                    bounds,
++                    border: Border {
++                        radius,
++                        ..Default::default()
++                    },
++                    snap: true,
++                    ..Default::default()
++                },
++                Background::from(band),
++            );
++        }
++    }
++
++    /// Everything that glows behind the letters.
++    pub fn draw_cursor(&self, renderer: &mut Renderer, origin: Point, width: f32, color: Color) {
++        if let Some((top, height, born)) = self.glimmer {
++            let t = (self.stepped - born).as_secs_f32() / GLIMMER_LIFE;
++            let front = t.clamp(0.0, 1.0);
++            let light = Color {
++                a: 0.16 * (1.0 - front),
++                ..color
++            };
++            let none = Color { a: 0.0, ..color };
++            renderer.fill_quad(
++                Quad {
++                    bounds: Rectangle::new(origin + Vector::new(0.0, top), Size::new(width, height)),
++                    ..Default::default()
++                },
++                Background::from(
++                    Linear::new(Radians(std::f32::consts::FRAC_PI_2))
++                        .add_stop((front - 0.35).max(0.0), none)
++                        .add_stop(front, light)
++                        .add_stop((front + 0.12).min(1.0), none),
++                ),
++            );
++        }
++
++        let Some(frame) = self.last else { return };
++        if let Some((col, line)) = frame.cursor {
++            let cell = frame.cell;
++            let head = Vector::new(col as f32 * cell.width, line as f32 * cell.height);
++            let gap = self.tail - head;
++            let far = gap.x.hypot(gap.y);
++            if far > 0.5 {
++                let steps = ((far / (cell.width * 0.6)).ceil() as usize).clamp(3, 24);
++                for i in 1..=steps {
++                    let t = i as f32 / steps as f32;
++                    let thin = 1.0 - 0.55 * t;
++                    let size = Size::new(cell.width, cell.height * thin);
++                    let at = origin
++                        + head
++                        + gap * t
++                        + Vector::new(0.0, (cell.height - size.height) * 0.5);
++                    renderer.fill_quad(
++                        Quad {
++                            bounds: Rectangle::new(at, size),
++                            border: Border {
++                                radius: (cell.width * 0.35).into(),
++                                ..Default::default()
++                            },
++                            ..Default::default()
++                        },
++                        Color {
++                            a: 0.34 * (1.0 - t) + 0.03,
++                            ..color
++                        },
++                    );
++                }
++            }
++            let glow = f32::from(self.config.glow.min(100)) / 100.0;
++            if glow > 0.0 && frame.focused {
++                let breath = 0.85 + 0.15 * ((self.stepped - self.started).as_secs_f32() * 2.4).sin();
++                renderer.fill_quad(
++                    Quad {
++                        bounds: Rectangle::new(origin + head, cell),
++                        border: Border {
++                            radius: 3.0.into(),
++                            ..Default::default()
++                        },
++                        shadow: Shadow {
++                            color: Color {
++                                a: 0.55 * glow * breath,
++                                ..color
++                            },
++                            offset: Vector::ZERO,
++                            blur_radius: 18.0,
++                        },
++                        ..Default::default()
++                    },
++                    Color {
++                        a: 0.12 * glow,
++                        ..color
++                    },
++                );
++            }
++        }
++        for spark in &self.sparks {
++            let age = (self.stepped - spark.born).as_secs_f32();
++            let t = age / SPARK_LIFE;
++            let fall = Vector::new(0.0, 190.0 * age * age);
++            let size = spark.size * (1.0 - 0.6 * t);
++            renderer.fill_quad(
++                Quad {
++                    bounds: Rectangle::new(
++                        origin + spark.at + spark.speed * age + fall,
++                        Size::new(size, size),
++                    ),
++                    border: Border {
++                        radius: (size * 0.5).into(),
++                        ..Default::default()
++                    },
++                    ..Default::default()
++                },
++                Color {
++                    a: 0.9 * (1.0 - t),
++                    ..color
++                },
++            );
++        }
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    fn frame(cursor: (usize, i32), history: usize) -> Frame {
++        Frame {
++            cursor: Some(cursor),
++            cell: Size::new(8.0, 16.0),
++            display_offset: 0,
++            history,
++            focused: true,
++        }
++    }
++
++    #[test]
++    fn everything_comes_to_rest() {
++        let config = Effects {
++            aurora: 0,
++            ..Default::default()
++        };
++        let mut motion = Motion::default();
++        let mut now = Instant::now();
++        assert_eq!(motion.step(config, frame((0, 0), 0), now), None);
++        motion.typed();
++        now += Duration::from_millis(16);
++        assert!(motion.step(config, frame((1, 0), 0), now).is_some());
++        assert!(!motion.sparks.is_empty());
++        now += Duration::from_millis(16);
++        assert!(motion.step(config, frame((0, 20), 3), now).is_some());
++        assert!(motion.lag() > 0.0 && motion.glimmer.is_some());
++        for _ in 0..120 {
++            now += Duration::from_millis(16);
++            motion.step(config, frame((0, 20), 3), now);
++        }
++        assert_eq!(motion.step(config, frame((0, 20), 3), now), None);
++        assert_eq!(motion.lag(), 0.0);
++    }
++}
+diff --git a/src/main.rs b/src/main.rs
+index d84d300..ae1c883 100644
+--- a/src/main.rs
++++ b/src/main.rs
+@@ -51,6 +51,7 @@ use config::{
+     ProfileId,
+ };
+ mod config;
++mod effects;
+ mod mouse_reporter;
+ 
+ use icon_cache::IconCache;
+@@ -405,6 +406,7 @@ pub enum Message {
+     ShortcutSearch(String),
+     MouseEnter(pane_grid::Pane),
+     Opacity(u8),
++    Effects(effects::Effects),
+     PaneClicked(pane_grid::Pane),
+     PaneDragged(pane_grid::DragEvent),
+     PaneFocusAdjacent(pane_grid::Direction),
+@@ -1417,6 +1419,42 @@ impl App {
+                     }))
+             }));
+ 
++        let effects = self.config.effects;
++        let effects_section = widget::settings::section()
++            .title(fl!("effects"))
++            .add(
++                widget::settings::item::builder(fl!("effects-aurora"))
++                    .description(format!("{}%", effects.aurora))
++                    .control(widget::slider(0..=100, effects.aurora, move |aurora| {
++                        Message::Effects(effects::Effects { aurora, ..effects })
++                    })),
++            )
++            .add(
++                widget::settings::item::builder(fl!("effects-glow"))
++                    .description(format!("{}%", effects.glow))
++                    .control(widget::slider(0..=100, effects.glow, move |glow| {
++                        Message::Effects(effects::Effects { glow, ..effects })
++                    })),
++            )
++            .add(
++                widget::settings::item::builder(fl!("effects-glide"))
++                    .toggler(effects.glide, move |glide| {
++                        Message::Effects(effects::Effects { glide, ..effects })
++                    }),
++            )
++            .add(
++                widget::settings::item::builder(fl!("effects-sparks"))
++                    .toggler(effects.sparks, move |sparks| {
++                        Message::Effects(effects::Effects { sparks, ..effects })
++                    }),
++            )
++            .add(
++                widget::settings::item::builder(fl!("effects-flow"))
++                    .toggler(effects.flow, move |flow| {
++                        Message::Effects(effects::Effects { flow, ..effects })
++                    }),
++            );
++
+         let mut font_section = widget::settings::section()
+             .title(fl!("font"))
+             .add(
+@@ -1530,6 +1568,7 @@ impl App {
+ 
+         widget::settings::view_column(vec![
+             appearance_section.into(),
++            effects_section.into(),
+             font_section.into(),
+             splits_section.into(),
+             advanced_section.into(),
+@@ -2572,6 +2611,9 @@ impl Application for App {
+                 self.shortcut_search_value = search;
+                 return self.update_focus();
+             }
++            Message::Effects(effects) => {
++                config_set!(effects, effects);
++            }
+             Message::Opacity(opacity) => {
+                 config_set!(opacity, cmp::min(100, opacity));
+             }
+@@ -3417,6 +3459,7 @@ impl Application for App {
+                     })
+                     .padding(space_xxs)
+                     .sharp_corners(self.core.window.sharp_corners)
++                    .effects(self.config.effects)
+                     .show_headerbar(self.config.show_headerbar)
+                     .pane_border_radius(show_pane_borders.then_some(pane_corner_radius))
+                     .border(pane_border(cosmic, t.transparent, show_pane_borders));
+diff --git a/src/terminal_box.rs b/src/terminal_box.rs
+index d3b743a..1844faf 100644
+--- a/src/terminal_box.rs
++++ b/src/terminal_box.rs
+@@ -39,14 +39,19 @@ use cosmic_text::LayoutGlyph;
+ use indexmap::IndexSet;
+ use std::{
+     array,
+-    cell::Cell,
++    cell::{Cell, RefCell},
+     cmp,
+     collections::HashMap,
+     sync::Mutex,
+     time::{Duration, Instant},
+ };
+ 
+-use crate::{Action, Terminal, TerminalScroll, menu::MenuState, terminal::Metadata};
++use crate::{
++    Action, Terminal, TerminalScroll,
++    effects::{Effects, Frame, Motion},
++    menu::MenuState,
++    terminal::Metadata,
++};
+ 
+ const AUTOSCROLL_INTERVAL: Duration = Duration::from_millis(100);
+ 
+@@ -124,6 +129,7 @@ pub struct TerminalBox<'a, Message> {
+     key_binds: &'a HashMap<KeyBind, Action>,
+     sharp_corners: bool,
+     disabled: bool,
++    effects: Effects,
+ }
+ 
+ impl<'a, Message> TerminalBox<'a, Message>
+@@ -151,6 +157,7 @@ where
+             on_window_unfocused: None,
+             sharp_corners: false,
+             disabled: false,
++            effects: Effects::default(),
+         }
+     }
+ 
+@@ -212,6 +219,11 @@ where
+         self
+     }
+ 
++    pub fn effects(mut self, effects: Effects) -> Self {
++        self.effects = effects;
++        self
++    }
++
+     pub fn sharp_corners(mut self, sharp_corners: bool) -> Self {
+         self.sharp_corners = sharp_corners;
+         self
+@@ -507,6 +519,20 @@ where
+             );
+         }
+ 
++        let motion = state.motion.borrow();
++        motion.draw_aurora(renderer, cosmic_theme, layout.bounds(), border_radius);
++        let text_bounds = Rectangle::new(view_position, Size::new(view_w as f32, view_h as f32));
++        let cursor_color = terminal.term.lock().colors()[NamedColor::Cursor]
++            .or(terminal.colors()[NamedColor::Cursor])
++            .map(|rgb| Color::from_rgb8(rgb.r, rgb.g, rgb.b))
++            .unwrap_or(Color::WHITE); // TODO default color from theme?
++        renderer.with_layer(layout.bounds(), |renderer| {
++            motion.draw_cursor(renderer, view_position, view_w as f32, cursor_color);
++        });
++        let still_position = view_position;
++        let view_position = view_position + Vector::new(0.0, motion.lag());
++        drop(motion);
++
+         // Render cell backgrounds that do not match default
+         terminal.with_buffer(|buffer| {
+             for run in buffer.layout_runs() {
+@@ -727,8 +753,9 @@ where
+             buffer: terminal.buffer_weak(),
+             position: view_position,
+             color: Color::from_rgba(1.0, 1.0, 1.0, 1.0), // TODO
+-            clip_bounds: Rectangle::new(view_position, Size::new(view_w as f32, view_h as f32)),
++            clip_bounds: text_bounds,
+         });
++        let view_position = still_position;
+ 
+         // Draw scrollbar
+         if let Some((start, end)) = terminal.scrollbar() {
+@@ -817,10 +844,7 @@ where
+             } else {
+                 let col = cursor.point.column.0;
+                 let line = cursor.point.line.0;
+-                let color = terminal.term.lock().colors()[NamedColor::Cursor]
+-                    .or(terminal.colors()[NamedColor::Cursor])
+-                    .map(|rgb| Color::from_rgb8(rgb.r, rgb.g, rgb.b))
+-                    .unwrap_or(Color::WHITE); // TODO default color from theme?
++                let color = cursor_color;
+                 let width = terminal.size().cell_width;
+                 let height = terminal.size().cell_height;
+                 let top_left = view_position
+@@ -908,7 +932,27 @@ where
+                         shell.publish(on_window_focused());
+                     }
+                 }
+-                cosmic::iced::window::Event::RedrawRequested(_) => {
++                cosmic::iced::window::Event::RedrawRequested(now) => {
++                    let frame = {
++                        let term = terminal.term.lock();
++                        let display_offset = term.grid().display_offset();
++                        let cursor = term.renderable_content().cursor;
++                        let size = terminal.size();
++                        Frame {
++                            cursor: (display_offset == 0 && cursor.shape != CursorShape::Hidden)
++                                .then_some((cursor.point.column.0, cursor.point.line.0)),
++                            cell: Size::new(size.cell_width, size.cell_height),
++                            display_offset,
++                            history: term.history_size(),
++                            focused: state.is_focused,
++                        }
++                    };
++                    let next = state.motion.get_mut().step(self.effects, frame, *now);
++                    match next {
++                        Some(next) if next <= *now => shell.request_redraw(),
++                        Some(next) => shell.request_redraw_at(next),
++                        None => {}
++                    }
+                     if is_mouse_mode {
+                         state.autoscroll.stop();
+                     } else {
+@@ -940,6 +984,8 @@ where
+                 }
+                 _ => {}
+             },
++            Event::Keyboard(KeyEvent::KeyPressed { text: Some(_), .. })
++                if state.is_focused && { state.motion.get_mut().typed(); false } => {}
+             Event::Keyboard(KeyEvent::KeyPressed {
+                 key: Key::Named(named),
+                 physical_key,
+@@ -1948,6 +1994,7 @@ pub struct State {
+     scrollbar_rect: Cell<Rectangle<f32>>,
+     autoscroll: DragAutoscroll,
+     preedit: Option<input_method::Preedit>,
++    motion: RefCell<Motion>,
+ }
+ 
+ impl State {
+@@ -1963,6 +2010,7 @@ impl State {
+             scrollbar_rect: Cell::new(Rectangle::default()),
+             autoscroll: DragAutoscroll::new(AUTOSCROLL_INTERVAL),
+             preedit: None,
++            motion: RefCell::default(),
+         }
+     }
+ }

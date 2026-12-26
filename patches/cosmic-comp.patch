@@ -1,0 +1,1995 @@
+diff --git a/cosmic-comp-config/src/lib.rs b/cosmic-comp-config/src/lib.rs
+index e020edc..1012cb4 100644
+--- a/cosmic-comp-config/src/lib.rs
++++ b/cosmic-comp-config/src/lib.rs
+@@ -10,6 +10,7 @@ use crate::input::TouchpadOverride;
+ pub mod input;
+ #[cfg(feature = "output")]
+ pub mod output;
++pub mod ween;
+ pub mod workspace;
+ 
+ #[derive(Debug, Deserialize, Serialize, Copy, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+@@ -113,8 +114,11 @@ pub struct CosmicCompConfig {
+     pub cursor_shake_to_find: bool,
+     /// Cursor size in logical pixels. `None` falls back to `$XCURSOR_SIZE`
+     pub cursor_size: Option<u32>,
++    /// Name of the cursor theme, `$XCURSOR_THEME` when unset
++    pub cursor_theme: Option<String>,
+     pub activation_policy: ActivationPolicy,
+     pub decoration_preference: DecorationPreference,
++    pub ween: ween::WeenConfig,
+ }
+ 
+ impl Default for CosmicCompConfig {
+@@ -154,8 +158,10 @@ impl Default for CosmicCompConfig {
+             cursor_hide: CursorHideConfig::default(),
+             cursor_shake_to_find: true,
+             cursor_size: None,
++            cursor_theme: None,
+             activation_policy: ActivationPolicy::default(),
+             decoration_preference: DecorationPreference::default(),
++            ween: ween::WeenConfig::default(),
+         }
+     }
+ }
+diff --git a/cosmic-comp-config/src/ween.rs b/cosmic-comp-config/src/ween.rs
+new file mode 100644
+index 0000000..466b4cb
+--- /dev/null
++++ b/cosmic-comp-config/src/ween.rs
+@@ -0,0 +1,102 @@
++// SPDX-License-Identifier: GPL-3.0-only
++//! Ween OS: the look of the glass and the way windows come and go.
++
++use serde::{Deserialize, Serialize};
++use std::time::Duration;
++
++/// How a window appears or disappears. The order is the number the shader sees.
++#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
++pub enum WindowEffect {
++    Fade,
++    #[default]
++    Pop,
++    Drop,
++    Glide,
++    Tilt,
++    Embers,
++    None,
++}
++
++#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
++pub enum MinimizeEffect {
++    #[default]
++    Genie,
++    Zoom,
++}
++
++#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
++#[serde(default)]
++pub struct WeenConfig {
++    /// How far the rim bends what is behind it, in pixels
++    pub refraction: f32,
++    /// Width of the bent rim, in pixels
++    pub rim: f32,
++    /// Colour fringes in the rim, 0 to 1
++    pub dispersion: f32,
++    /// Brightness of the light along the edge, 0 to 1
++    pub highlight: f32,
++    /// Colourfulness of the backdrop, 1 is neutral
++    pub saturation: f32,
++    pub grain: f32,
++    pub open: WindowEffect,
++    pub close: WindowEffect,
++    pub minimize: MinimizeEffect,
++    /// Menus, launcher and notifications spring open
++    pub popups: bool,
++    /// 1 is the designed speed, 2 is twice as fast
++    pub speed: f32,
++}
++
++impl Default for WeenConfig {
++    fn default() -> Self {
++        Self {
++            refraction: 34.0,
++            rim: 22.0,
++            dispersion: 0.35,
++            highlight: 0.85,
++            saturation: 1.45,
++            grain: 0.012,
++            open: WindowEffect::Pop,
++            close: WindowEffect::Pop,
++            minimize: MinimizeEffect::Genie,
++            popups: true,
++            speed: 1.0,
++        }
++    }
++}
++
++impl WeenConfig {
++    /// Values come from a file anybody can edit, so keep them drawable.
++    pub fn sane(mut self) -> Self {
++        let fix = |v: f32, lo: f32, hi: f32| if v.is_finite() { v.clamp(lo, hi) } else { lo };
++        self.refraction = fix(self.refraction, 0.0, 120.0);
++        self.rim = fix(self.rim, 1.0, 120.0);
++        self.dispersion = fix(self.dispersion, 0.0, 1.0);
++        self.highlight = fix(self.highlight, 0.0, 1.5);
++        self.saturation = fix(self.saturation, 0.0, 3.0);
++        self.grain = fix(self.grain, 0.0, 0.2);
++        self.speed = fix(self.speed, 0.25, 4.0);
++        self
++    }
++
++    pub fn time(&self, designed: Duration) -> Duration {
++        designed.div_f32(self.speed)
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    #[test]
++    fn broken_files_stay_drawable() {
++        let c = WeenConfig {
++            speed: 0.0,
++            refraction: f32::NAN,
++            ..Default::default()
++        }
++        .sane();
++        assert_eq!((c.speed, c.refraction), (0.25, 0.0));
++        assert_eq!(c.time(Duration::from_millis(100)), Duration::from_millis(400));
++    }
++}
+diff --git a/src/backend/render/cursor.rs b/src/backend/render/cursor.rs
+index 54b8c90..b282eba 100644
+--- a/src/backend/render/cursor.rs
++++ b/src/backend/render/cursor.rs
+@@ -724,8 +724,8 @@ pub fn reload_cursors(state: &mut crate::state::State) {
+ 
+ /// The cursor theme name and size: `size` if configured, else `$XCURSOR_*`, else defaults.
+ pub fn load_cursor_env(size: Option<u32>) -> (String, u32) {
+-    let name = std::env::var("XCURSOR_THEME")
+-        .ok()
++    let name = crate::ween::cursor_theme()
++        .or_else(|| std::env::var("XCURSOR_THEME").ok())
+         .unwrap_or_else(|| "default".into());
+     let size = size
+         .filter(|s| *s > 0)
+diff --git a/src/backend/render/mod.rs b/src/backend/render/mod.rs
+index 9ad6158..6f1b074 100644
+--- a/src/backend/render/mod.rs
++++ b/src/backend/render/mod.rs
+@@ -11,6 +11,8 @@ use std::{
+ 
+ #[cfg(feature = "debug")]
+ use crate::debug::fps_ui;
++use smithay::wayland::shell::wlr_layer::{ExclusiveZone, Layer as WlrLayer};
++
+ use crate::{
+     backend::{
+         kms::render::gles::GbmGlowBackend,
+@@ -446,6 +448,7 @@ pub fn init_shaders(renderer: &mut GlesRenderer) -> Result<(), GlesError> {
+         ],
+     )?;
+     let blur_shaders = BlurShaders::compile(renderer)?;
++    let ween_shaders = crate::ween::WeenShaders::compile(renderer)?;
+ 
+     let egl_context = renderer.egl_context();
+     egl_context
+@@ -464,6 +467,7 @@ pub fn init_shaders(renderer: &mut GlesRenderer) -> Result<(), GlesError> {
+         .user_data()
+         .insert_if_missing(|| ShadowShader(shadow_shader));
+     egl_context.user_data().insert_if_missing(|| blur_shaders);
++    egl_context.user_data().insert_if_missing(|| ween_shaders);
+ 
+     Ok(())
+ }
+@@ -818,20 +822,25 @@ where
+         })
+         .unwrap_or_else(|| ((0., 0.).into(), 1.));
+ 
+-    let crop_to_output = |element: WorkspaceRenderElement<R>| {
++    // `grow` scales an opening menu around `from`, unless the magnifier is at work
++    let crop_growing = |element: WorkspaceRenderElement<R>, from: Point<f64, Logical>, grow: f64| {
++        let (from, grow) = if zoom_scale == 1. {
++            (from, grow)
++        } else {
++            (focal_point.as_logical(), zoom_scale)
++        };
+         CropRenderElement::from_element(
+             RescaleRenderElement::from_element(
+                 element,
+-                focal_point
+-                    .as_logical()
+-                    .to_physical(output.current_scale().fractional_scale())
+-                    .to_i32_round(),
+-                zoom_scale,
++                from.to_physical(scale).to_i32_round(),
++                grow,
+             ),
+             scale,
+             Rectangle::from_size(output_size),
+         )
+     };
++    let crop_to_output =
++        |element: WorkspaceRenderElement<R>| crop_growing(element, focal_point.as_logical(), 1.);
+ 
+     render_input_order::<()>(&shell, output, previous, current, element_filter, |stage| {
+         match stage {
+@@ -865,6 +874,19 @@ where
+                     .map(|id| id.namespace_for_workspace(workspace_idx))
+                     .unwrap_or(workspace_idx);
+ 
++                let opened = crate::ween::entrance(popup.wl_surface());
++                let area = geometry.to_local(output).as_logical().to_f64();
++                // menus unfold from the side of their panel
++                let from = Point::from((
++                    area.loc.x + area.size.w / 2.,
++                    if area.loc.y + area.size.h / 2. < output.geometry().size.h as f64 / 2. {
++                        area.loc.y
++                    } else {
++                        area.loc.y + area.size.h
++                    },
++                ));
++                let grow = 0.82 + 0.18 * opened as f64;
++
+                 push_render_elements_from_surface_tree(
+                     renderer,
+                     popup.wl_surface(),
+@@ -874,7 +896,7 @@ where
+                         .to_physical_precise_round(scale),
+                     geometry.to_local(output).as_logical().to_f64(),
+                     Scale::from(scale),
+-                    1.0,
++                    opened.clamp(0., 1.),
+                     false,
+                     radii,
+                     None,
+@@ -882,7 +904,11 @@ where
+                     FRAME_TIME_FILTER,
+                     &mut |elem| {
+                         elements.extend(
+-                            crop_to_output(NamespacedElement::new(elem, namespace).into())
++                            crop_growing(
++                                NamespacedElement::new(elem, namespace).into(),
++                                from,
++                                grow,
++                            )
+                                 .map(Into::into),
+                         )
+                     },
+@@ -913,6 +939,22 @@ where
+                     .map(|id| id.namespace_for_workspace(workspace_idx))
+                     .unwrap_or(workspace_idx);
+ 
++                // bars and wallpapers are part of the furniture, everything else springs open
++                let opened = if matches!(layer.layer(), WlrLayer::Top | WlrLayer::Overlay)
++                    && !matches!(
++                        layer.cached_state().exclusive_zone,
++                        ExclusiveZone::Exclusive(_)
++                    )
++                    && !matches!(layer.namespace(), "Panel" | "Dock")
++                {
++                    crate::ween::entrance(layer.wl_surface())
++                } else {
++                    1.
++                };
++                let area = padded.to_f64();
++                let from = area.loc + area.size.downscale(2.).to_point();
++                let grow = 0.9 + 0.1 * opened as f64;
++
+                 push_render_elements_from_surface_tree(
+                     renderer,
+                     layer.wl_surface(),
+@@ -922,7 +964,7 @@ where
+                         .to_physical_precise_round(scale),
+                     geometry.to_f64(),
+                     Scale::from(scale),
+-                    1.0,
++                    opened.clamp(0., 1.),
+                     false,
+                     radii,
+                     padded.to_f64(),
+@@ -930,7 +972,11 @@ where
+                     FRAME_TIME_FILTER,
+                     &mut |elem| {
+                         elements.extend(
+-                            crop_to_output(NamespacedElement::new(elem, namespace).into())
++                            crop_growing(
++                                NamespacedElement::new(elem, namespace).into(),
++                                from,
++                                grow,
++                            )
+                                 .map(Into::into),
+                         )
+                     },
+diff --git a/src/backend/render/shaders/glass.frag b/src/backend/render/shaders/glass.frag
+new file mode 100644
+index 0000000..6ee70b1
+--- /dev/null
++++ b/src/backend/render/shaders/glass.frag
+@@ -0,0 +1,95 @@
++// Ween OS liquid glass. Lens-shaped rim over the blurred backdrop.
++// SPDX-License-Identifier: GPL-3.0-only
++
++#version 100
++
++//_DEFINES_
++
++#if defined(EXTERNAL)
++#extension GL_OES_EGL_image_external : require
++#endif
++
++precision highp float;
++#if defined(EXTERNAL)
++uniform samplerExternalOES tex;
++#else
++uniform sampler2D tex;
++#endif
++
++uniform float alpha;
++varying vec2 v_coords;
++
++#if defined(DEBUG_FLAGS)
++uniform float tint;
++#endif
++
++uniform vec2 geo_size;
++uniform vec4 corner_radius;
++uniform mat3 input_to_geo;
++uniform float noise;
++// x: how far the rim bends the backdrop (px), y: rim width (px), z: colour split, w: saturation
++uniform vec4 lens;
++
++float corner(vec2 p) {
++    return p.x < 0.0 ? (p.y < 0.0 ? corner_radius.x : corner_radius.w)
++                     : (p.y < 0.0 ? corner_radius.y : corner_radius.z);
++}
++
++float outline(vec2 p) {
++    float r = min(corner(p), min(geo_size.x, geo_size.y) * 0.5);
++    vec2 q = abs(p) - geo_size * 0.5 + r;
++    return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
++}
++
++float hash(vec2 p) {
++    vec3 p3 = fract(vec3(p.xyx) * 727.727);
++    p3 += dot(p3, p3.xyz + 33.33);
++    return fract((p3.x + p3.y) * p3.z);
++}
++
++void main() {
++    vec2 geo = (input_to_geo * vec3(v_coords, 1.0)).xy;
++    vec2 p = (geo - 0.5) * geo_size;
++    float d = outline(p);
++    float cover = 1.0 - smoothstep(-0.5, 0.5, d);
++    if (alpha <= 0.0 || cover <= 0.0) {
++        discard;
++    }
++
++    // a small surface must not bend further than its own middle
++    float width = min(lens.y, min(geo_size.x, geo_size.y) * 0.5);
++    float t = clamp(1.0 + d / max(width, 1.0), 0.0, 1.0);
++    vec2 uv = v_coords;
++    vec4 color;
++    if (t > 0.0 && lens.x > 0.0) {
++        vec2 e = vec2(1.0, 0.0);
++        vec2 n = vec2(outline(p + e.xy) - outline(p - e.xy), outline(p + e.yx) - outline(p - e.yx));
++        n /= max(length(n), 0.001);
++        // circular bezel profile: flat inside, steep at the very edge
++        float bend = (1.0 - sqrt(max(1.0 - t * t, 0.0))) * min(lens.x, width * 1.6);
++        vec2 px = 1.0 / (geo_size * vec2(input_to_geo[0][0], input_to_geo[1][1]));
++        vec2 shift = n * bend * px;
++        color = texture2D(tex, v_coords - shift);
++        color.r = texture2D(tex, v_coords - shift * (1.0 - lens.z * 0.35)).r;
++        color.b = texture2D(tex, v_coords - shift * (1.0 + lens.z * 0.35)).b;
++    } else {
++        color = texture2D(tex, v_coords);
++    }
++    if (color.a <= 0.0) {
++        discard;
++    }
++
++    float grey = dot(color.rgb, vec3(0.2126, 0.7152, 0.0722));
++    color.rgb = max(mix(vec3(grey), color.rgb, lens.w), 0.0);
++    // light gathers in the bezel, and a faint sheen falls from above
++    color.rgb += (t * t * 0.07 + (1.0 - smoothstep(0.0, 0.5, geo.y)) * 0.025) * color.a;
++    color.rgb += (hash(v_coords) - 0.5) * noise;
++    color = clamp(color, 0.0, 1.0) * cover * alpha;
++
++    #if defined(DEBUG_FLAGS)
++    if (tint == 1.0)
++        color = vec4(0.0, 0.2, 0.0, 0.2) + color * 0.8;
++    #endif
++
++    gl_FragColor = color;
++}
+diff --git a/src/backend/render/shaders/glass_rim.frag b/src/backend/render/shaders/glass_rim.frag
+new file mode 100644
+index 0000000..8ebb48e
+--- /dev/null
++++ b/src/backend/render/shaders/glass_rim.frag
+@@ -0,0 +1,41 @@
++// Ween OS liquid glass. The bright line where light catches the edge, drawn over the surface.
++// SPDX-License-Identifier: GPL-3.0-only
++
++precision highp float;
++
++uniform float alpha;
++uniform vec2 size;
++varying vec2 v_coords;
++
++uniform vec4 corner_radius;
++uniform float strength;
++
++float corner(vec2 p) {
++    return p.x < 0.0 ? (p.y < 0.0 ? corner_radius.x : corner_radius.w)
++                     : (p.y < 0.0 ? corner_radius.y : corner_radius.z);
++}
++
++float outline(vec2 p) {
++    float r = min(corner(p), min(size.x, size.y) * 0.5);
++    vec2 q = abs(p) - size * 0.5 + r;
++    return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
++}
++
++void main() {
++    vec2 p = (v_coords - 0.5) * size;
++    float d = outline(p);
++    if (d > 0.5 || d < -14.0) {
++        discard;
++    }
++    vec2 e = vec2(1.0, 0.0);
++    vec2 n = vec2(outline(p + e.xy) - outline(p - e.xy), outline(p + e.yx) - outline(p - e.yx));
++    n /= max(length(n), 0.001);
++
++    // key light from the top left, its reflection leaves at the bottom right
++    float facing = dot(n, normalize(vec2(-0.55, -0.83)));
++    float light = pow(max(facing, 0.0), 1.6) + 0.55 * pow(max(-facing, 0.0), 2.4) + 0.16;
++    float line = smoothstep(-1.7, -0.6, d) * (1.0 - smoothstep(-0.5, 0.5, d));
++    float halo = exp(d * 0.32) * 0.20 * step(d, 0.0);
++    float a = clamp((line * 0.85 + halo) * light * strength, 0.0, 1.0) * alpha;
++    gl_FragColor = vec4(a);
++}
+diff --git a/src/backend/render/shaders/warp.frag b/src/backend/render/shaders/warp.frag
+new file mode 100644
+index 0000000..0c7fba2
+--- /dev/null
++++ b/src/backend/render/shaders/warp.frag
+@@ -0,0 +1,170 @@
++// Ween OS window transitions. Draws a picture of the window, bent by `progress` (0 = untouched, 1 = gone).
++// SPDX-License-Identifier: GPL-3.0-only
++
++#version 100
++
++//_DEFINES_
++
++#if defined(EXTERNAL)
++#extension GL_OES_EGL_image_external : require
++#endif
++
++precision highp float;
++#if defined(EXTERNAL)
++uniform samplerExternalOES tex;
++#else
++uniform sampler2D tex;
++#endif
++
++uniform float alpha;
++varying vec2 v_coords;
++
++#if defined(DEBUG_FLAGS)
++uniform float tint;
++#endif
++
++uniform vec2 area;      // size of the drawn quad, px
++uniform vec4 win;       // window picture inside the quad: x, y, w, h
++uniform vec4 target;    // where it goes: x, y, w, h
++uniform float progress;
++uniform float style;
++uniform vec3 accent;
++uniform float inset;     // shadow around the window inside its picture, px
++
++float hash(vec2 p) {
++    return fract(sin(dot(p, vec2(41.31, 289.17))) * 43758.5453);
++}
++
++float cloud(vec2 p) {
++    vec2 i = floor(p);
++    vec2 f = fract(p);
++    f = f * f * (3.0 - 2.0 * f);
++    return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x),
++               mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
++}
++
++vec4 pick(vec2 uv) {
++    if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) {
++        return vec4(0.0);
++    }
++    return texture2D(tex, uv);
++}
++
++vec4 zoom(vec2 p, float amount) {
++    vec2 mid = win.xy + win.zw * 0.5;
++    vec2 uv = ((p - mid) / (1.0 - amount * progress) + win.zw * 0.5) / win.zw;
++    return pick(uv) * (1.0 - smoothstep(0.0, 1.0, progress));
++}
++
++// Rows slide along a funnel towards the dock. Works on both axes.
++vec4 genie(vec2 p) {
++    vec4 w = win;
++    vec4 g = target;
++    vec2 way = (target.xy + target.zw * 0.5) - (win.xy + win.zw * 0.5);
++    bool side = abs(way.x) / area.x > abs(way.y) / area.y;
++    if (side) {
++        p = p.yx;
++        w = w.yxwz;
++        g = g.yxwz;
++        way = way.yx;
++    }
++    bool back = way.y < 0.0;
++    if (back) {
++        float span = side ? area.x : area.y;
++        p.y = span - p.y;
++        w.y = span - w.y - w.w;
++        g.y = span - g.y - g.w;
++    }
++
++    float pinch = smoothstep(0.0, 0.45, progress);
++    float head = smoothstep(0.0, 0.62, progress);
++    float tail = smoothstep(0.22, 1.0, progress);
++    float top = mix(w.y, g.y, tail);
++    float bottom = mix(w.y + w.w, g.y + g.w, head);
++    float along = clamp((p.y - w.y) / max(g.y - w.y, 1.0), 0.0, 1.0);
++    float curve = smoothstep(0.0, 1.0, along) * pinch;
++    float left = mix(w.x, g.x, curve);
++    float right = mix(w.x + w.z, g.x + g.z, curve);
++
++    vec2 uv = vec2((p.x - left) / max(right - left, 0.5), (p.y - top) / max(bottom - top, 0.5));
++    if (back) {
++        uv.y = 1.0 - uv.y;
++    }
++    if (side) {
++        uv = uv.yx;
++    }
++    return pick(uv) * (1.0 - smoothstep(0.88, 1.0, progress));
++}
++
++// The window gathers into a drop: ripples, colour fringes, rounding outline.
++vec4 drop(vec2 p) {
++    vec2 mid = win.xy + win.zw * 0.5;
++    vec2 q = p - mid;
++    float k = clamp(progress, 0.0, 1.0);
++    float grow = 1.0 - 0.45 * progress;
++    vec2 half_size = (win.zw * 0.5 - inset) * grow;
++    float r = mix(18.0, min(half_size.x, half_size.y), smoothstep(0.0, 0.7, k));
++    vec2 b = abs(q) - half_size + r;
++    float d = length(max(b, 0.0)) + min(max(b.x, b.y), 0.0) - r;
++
++    float far = length(q);
++    vec2 dir = q / max(far, 0.001);
++    float wave = sin(far * 0.035 - progress * 16.0) * 16.0 * sin(k * 3.14159);
++    float rim = smoothstep(-46.0, 0.0, d) * 26.0 * k;
++    vec2 shift = dir * (wave - rim);
++    vec4 color = pick(((q + shift) / grow + win.zw * 0.5) / win.zw);
++    color.r = pick(((q + shift * 1.25) / grow + win.zw * 0.5) / win.zw).r;
++    color.b = pick(((q + shift * 0.75) / grow + win.zw * 0.5) / win.zw).b;
++    float edge = exp(-abs(d) * 0.22) * k;
++    color += vec4(mix(accent, vec3(1.0), 0.6) * edge, edge * 0.7) * 0.7 * color.a;
++    float shape = mix(1.0, 1.0 - smoothstep(-1.0, 1.0, d), smoothstep(0.0, 0.15, k));
++    return clamp(color, 0.0, 1.0) * shape * (1.0 - smoothstep(0.45, 1.0, k));
++}
++
++vec4 glide(vec2 p) {
++    p.y -= progress * 90.0;
++    return zoom(p, 0.05);
++}
++
++// Tips backwards around its lower edge.
++vec4 tilt(vec2 p) {
++    vec2 base = win.xy + vec2(win.z * 0.5, win.w);
++    vec2 q = p - base;
++    float turn = progress * 1.15;
++    float deep = 1400.0;
++    float y = q.y / max(cos(turn) + q.y * sin(turn) / deep, 0.05);
++    float x = q.x * (1.0 - y * sin(turn) / deep);
++    return pick((vec2(x, y) + vec2(win.z * 0.5, win.w)) / win.zw) * (1.0 - smoothstep(0.25, 1.0, progress));
++}
++
++// Burns away in clouds with a glowing seam.
++vec4 embers(vec2 p) {
++    vec2 uv = (p - win.xy) / win.zw;
++    vec4 color = pick(uv);
++    float n = cloud(p * 0.012) * 0.6 + cloud(p * 0.045) * 0.28 + cloud(p * 0.16) * 0.12;
++    float cut = progress * 1.25 - 0.12 + (uv.y - 0.5) * 0.12;
++    float left = n - cut;
++    float seam = 1.0 - smoothstep(0.0, 0.09, abs(left));
++    color.rgb += mix(accent, vec3(1.0), seam * 0.5) * seam * color.a * smoothstep(0.0, 0.1, progress);
++    return clamp(color, 0.0, 1.0) * smoothstep(-0.02, 0.0, left);
++}
++
++void main() {
++    vec2 p = v_coords * area;
++    vec4 color;
++    if (style < 0.5) color = zoom(p, 0.0);
++    else if (style < 1.5) color = zoom(p, 0.16);
++    else if (style < 2.5) color = drop(p);
++    else if (style < 3.5) color = glide(p);
++    else if (style < 4.5) color = tilt(p);
++    else if (style < 5.5) color = embers(p);
++    else color = genie(p);
++    color *= alpha;
++
++    #if defined(DEBUG_FLAGS)
++    if (tint == 1.0)
++        color = vec4(0.0, 0.2, 0.0, 0.2) + color * 0.8;
++    #endif
++
++    gl_FragColor = color;
++}
+diff --git a/src/backend/render/wayland/blur_effect.rs b/src/backend/render/wayland/blur_effect.rs
+index b8a7935..e3f0322 100644
+--- a/src/backend/render/wayland/blur_effect.rs
++++ b/src/backend/render/wayland/blur_effect.rs
+@@ -27,14 +27,14 @@ use smithay::{
+ use tracing::trace;
+ 
+ use crate::{
+-    backend::render::{element::AsGlowRenderer, wayland::clipped_surface::ClippingShader},
++    backend::render::element::AsGlowRenderer,
+     wayland::handlers::background_effect::ComputedBlurRegionCachedState,
++    ween::WeenShaders,
+ };
+ 
+ pub static BLUR_DOWNSAMPLE_SHADER: &str = include_str!("../shaders/blur_downsample.frag");
+ pub static BLUR_UPSAMPLE_SHADER: &str = include_str!("../shaders/blur_upsample.frag");
+ 
+-const NOISE: f32 = 0.03;
+ const MAX_STEPS: usize = 15;
+ 
+ #[derive(Debug, Clone, Copy, PartialEq)]
+@@ -126,6 +126,7 @@ pub struct BlurState {
+     pub passes: usize,
+     pub region: Vec<Rectangle<i32, Logical>>,
+     pub commit: CommitCounter,
++    pub alpha: f32,
+ }
+ 
+ unsafe impl Send for BlurState {}
+@@ -141,6 +142,7 @@ impl Default for BlurState {
+             passes: 0,
+             region: Vec::new(),
+             commit: CommitCounter::default(),
++            alpha: 1.,
+         }
+     }
+ }
+@@ -157,6 +159,7 @@ pub struct BlurElement {
+     offset: f64,
+     passes: usize,
+     uniforms: Vec<Uniform<'static>>,
++    alpha: f32,
+ }
+ 
+ impl BlurElement {
+@@ -167,6 +170,7 @@ impl BlurElement {
+         output_scale: f64,
+         radii: [u8; 4],
+         strength: usize,
++        alpha: f32,
+     ) -> Result<Option<Self>, R::Error> {
+         let region = vec![Rectangle::from_size(geometry.size.to_i32_round())];
+ 
+@@ -178,6 +182,7 @@ impl BlurElement {
+             output_scale,
+             radii,
+             strength,
++            alpha,
+         )
+     }
+ 
+@@ -188,6 +193,7 @@ impl BlurElement {
+         output_scale: f64,
+         radii: [u8; 4],
+         strength: usize,
++        alpha: f32,
+     ) -> Result<Option<Self>, R::Error> {
+         let mut blur_region_state = states.cached_state.get::<ComputedBlurRegionCachedState>();
+         let Some(region) = blur_region_state.current().blur_region.as_ref() else {
+@@ -206,6 +212,7 @@ impl BlurElement {
+             output_scale,
+             radii,
+             strength,
++            alpha,
+         )
+     }
+ 
+@@ -217,6 +224,7 @@ impl BlurElement {
+         output_scale: f64,
+         radii: [u8; 4],
+         strength: usize,
++        alpha: f32,
+     ) -> Result<Option<Self>, R::Error> {
+         if strength == 0 || geometry.size.w == 0. || geometry.size.h == 0. {
+             return Ok(None);
+@@ -242,6 +250,7 @@ impl BlurElement {
+         };
+         let input_to_geo = Mat3::from(geo_scale * geo_translation);
+ 
++        let ween = crate::ween::config();
+         let uniforms = vec![
+             Uniform::new("geo_size", (geometry.size.w as f32, geometry.size.h as f32)),
+             Uniform::new(
+@@ -260,7 +269,11 @@ impl BlurElement {
+                     transpose: false,
+                 },
+             ),
+-            Uniform::new("noise", UniformValue::_1f(NOISE)),
++            Uniform::new("noise", ween.grain),
++            Uniform::new(
++                "lens",
++                [ween.refraction, ween.rim, ween.dispersion, ween.saturation],
++            ),
+         ];
+ 
+         let geometry = extended_geo.to_logical(output_scale);
+@@ -277,13 +290,15 @@ impl BlurElement {
+             && state.offset == params.offset
+             && state.passes == params.passes
+             && &state.region == region
+-            && state.src == src);
++            && state.src == src
++            && state.alpha == alpha);
+ 
+         state.renderer_id = Some(renderer_id);
+         state.offset = params.offset;
+         state.passes = params.passes;
+         state.region = region.clone();
+         state.src = src;
++        state.alpha = alpha;
+         if dirty {
+             state.commit.increment();
+         }
+@@ -295,7 +310,7 @@ impl BlurElement {
+             geometry,
+             extended_offset,
+             scaling_shaders: BlurShaders::get(renderer),
+-            render_shader: ClippingShader::get(renderer),
++            render_shader: WeenShaders::get(renderer).glass.clone(),
+             offset: state.offset,
+             passes: state.passes,
+             region: region
+@@ -307,6 +322,7 @@ impl BlurElement {
+                 })
+                 .collect(),
+             uniforms,
++            alpha,
+         }))
+     }
+ }
+@@ -353,7 +369,7 @@ impl Element for BlurElement {
+     }
+ 
+     fn alpha(&self) -> f32 {
+-        1.0
++        self.alpha
+     }
+ 
+     fn kind(&self) -> Kind {
+@@ -471,7 +487,7 @@ where
+                 &damage,
+                 opaque_regions,
+                 Transform::Normal,
+-                1.0,
++                self.alpha,
+             )?;
+             BorrowMut::<GlesFrame>::borrow_mut(<R as AsGlowRenderer>::glow_frame_mut(frame))
+                 .clear_tex_program_override();
+diff --git a/src/backend/render/wayland/mod.rs b/src/backend/render/wayland/mod.rs
+index c2b7d4e..24c972c 100644
+--- a/src/backend/render/wayland/mod.rs
++++ b/src/backend/render/wayland/mod.rs
+@@ -11,9 +11,12 @@ use smithay::{
+ };
+ use tracing::warn;
+ 
+-use crate::backend::render::{
+-    element::AsGlowRenderer,
+-    wayland::{blur_effect::BlurElement, clipped_surface::ClippedSurfaceRenderElement},
++use crate::{
++    backend::render::{
++        element::AsGlowRenderer,
++        wayland::{blur_effect::BlurElement, clipped_surface::ClippedSurfaceRenderElement},
++    },
++    ween::GlassRim,
+ };
+ 
+ pub mod blur_effect;
+@@ -22,6 +25,8 @@ pub mod clipped_surface;
+ render_elements! {
+     pub SurfaceRenderElement<R> where R: AsGlowRenderer + ImportAll, R::TextureId: Send;
+     Blur=BlurElement,
++    Rim=crate::ween::GlassRim,
++    Warp=crate::ween::WarpElement,
+     Clipped=ClippedSurfaceRenderElement<R>,
+     Wayland=WaylandSurfaceRenderElement<R>,
+ }
+@@ -97,7 +102,20 @@ pub fn push_render_elements_from_surface_tree<R>(
+                                 scale.x,
+                                 radii,
+                                 blur_strength,
++                                alpha,
+                             );
++                            if let Ok(Some(_)) = blur
++                                && let Some(rim) =
++                                    GlassRim::new(renderer, states, blur_geo, radii, alpha)
++                            {
++                                if let Some(push_below) = push_below.as_mut()
++                                    && passed_main
++                                {
++                                    push_below(rim.into());
++                                } else {
++                                    push_above(rim.into());
++                                }
++                            }
+                             let elem: SurfaceRenderElement<R> = if radii.iter().any(|r| *r != 0)
+                                 && should_clip
+                                 && ClippedSurfaceRenderElement::will_clip(
+diff --git a/src/config/mod.rs b/src/config/mod.rs
+index 4d47576..243354f 100644
+--- a/src/config/mod.rs
++++ b/src/config/mod.rs
+@@ -192,6 +192,9 @@ impl Config {
+                 c
+             });
+ 
++        crate::ween::set_config(cosmic_comp_config.ween);
++        crate::ween::set_cursor_theme(cosmic_comp_config.cursor_theme.clone());
++
+         // `cursor_hide_timeout` was replaced by the grouped `cursor_hide` key.
+         // Seed the new key once so configs hand-edited before the rename keep
+         // working; the old file is left in place so a downgrade still reads it.
+@@ -995,6 +998,14 @@ fn config_changed(config: cosmic_config::Config, keys: Vec<String>, state: &mut
+                     }
+                 }
+             }
++            "ween" => {
++                let new = get_config::<cosmic_comp_config::ween::WeenConfig>(&config, "ween");
++                state.common.config.cosmic_conf.ween = new;
++                crate::ween::set_config(new);
++                for output in state.common.shell.read().outputs() {
++                    state.backend.schedule_render(output);
++                }
++            }
+             "cursor_shake_to_find" => {
+                 let new = get_config::<bool>(&config, "cursor_shake_to_find");
+                 state.common.config.cosmic_conf.cursor_shake_to_find = new;
+@@ -1006,6 +1017,12 @@ fn config_changed(config: cosmic_config::Config, keys: Vec<String>, state: &mut
+                     crate::backend::render::cursor::reload_cursors(state);
+                 }
+             }
++            "cursor_theme" => {
++                let new = get_config::<Option<String>>(&config, "cursor_theme");
++                state.common.config.cosmic_conf.cursor_theme = new.clone();
++                crate::ween::set_cursor_theme(new);
++                crate::backend::render::cursor::reload_cursors(state);
++            }
+             "cursor_hide" => {
+                 let new = get_config::<CursorHideConfig>(&config, "cursor_hide");
+                 if new != state.common.config.cosmic_conf.cursor_hide {
+diff --git a/src/lib.rs b/src/lib.rs
+index f88cf75..b2a8078 100644
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -53,6 +53,7 @@ pub mod systemd;
+ pub mod theme;
+ pub mod utils;
+ pub mod wayland;
++pub mod ween;
+ pub mod xwayland;
+ 
+ #[cfg(feature = "profile-with-tracy")]
+diff --git a/src/shell/element/surface.rs b/src/shell/element/surface.rs
+index 8dfefcc..d7f16f4 100644
+--- a/src/shell/element/surface.rs
++++ b/src/shell/element/surface.rs
+@@ -897,6 +897,8 @@ impl CosmicSurface {
+             WindowSurface::Wayland(toplevel) => {
+                 let surface = toplevel.wl_surface();
+                 for (popup, popup_offset) in PopupManager::popups_for_surface(surface) {
++                    let alpha =
++                        alpha * crate::ween::entrance(popup.wl_surface()).clamp(0., 1.);
+                     let offset = (self.0.geometry().loc + popup_offset - popup.geometry().loc)
+                         .to_physical_precise_round(scale);
+                     let mut geometry = popup.geometry().to_f64();
+diff --git a/src/shell/layout/floating/mod.rs b/src/shell/layout/floating/mod.rs
+index da54445..61b3709 100644
+--- a/src/shell/layout/floating/mod.rs
++++ b/src/shell/layout/floating/mod.rs
+@@ -2,7 +2,10 @@
+ 
+ use std::{
+     collections::{HashMap, VecDeque},
+-    sync::atomic::{AtomicBool, Ordering},
++    sync::{
++        Mutex,
++        atomic::{AtomicBool, Ordering},
++    },
+     time::{Duration, Instant},
+ };
+ 
+@@ -10,7 +13,7 @@ use cosmic_comp_config::AppearanceConfig;
+ use cosmic_settings_config::shortcuts::action::ResizeDirection;
+ use keyframe::{
+     ease,
+-    functions::{EaseInOutCubic, EaseOutCubic},
++    functions::{EaseInOutCubic, EaseOutCubic, EaseOutQuint},
+ };
+ use smallvec::SmallVec;
+ use smithay::{
+@@ -29,7 +32,9 @@ use smithay::{
+ };
+ 
+ use crate::{
+-    backend::render::{IndicatorShader, Key, Usage, element::AsGlowRenderer},
++    backend::render::{
++        IndicatorShader, Key, Usage, element::AsGlowRenderer, wayland::blur_effect::BlurState,
++    },
+     shell::{
+         CosmicSurface, Direction, ManagedLayer, MoveResult, ResizeMode,
+         element::{
+@@ -47,13 +52,13 @@ use crate::{
+     state::State,
+     utils::{prelude::*, tween::EaseRectangle},
+     wayland::handlers::xdg_shell::popup::get_popup_toplevel,
++    ween::{self, Picture, Warp},
+ };
+ 
+ mod grabs;
+ pub use self::grabs::*;
+ 
+-pub const ANIMATION_DURATION: Duration = Duration::from_millis(200);
+-pub const MINIMIZE_ANIMATION_DURATION: Duration = Duration::from_millis(320);
++const ANIMATION_DURATION: Duration = Duration::from_millis(360);
+ const SHAKE_ANIMATION_DURATION: Duration = Duration::from_millis(320);
+ const SHAKE_AMPLITUDE: f32 = 10.0;
+ 
+@@ -63,14 +68,29 @@ pub struct FloatingLayout {
+     last_output_size: Size<i32, Local>,
+     spawn_order: Vec<CosmicMapped>,
+     animations: HashMap<CosmicMapped, Animation>,
++    closing: Vec<Closing>,
+     hovered_stack: Option<(CosmicMapped, Rectangle<i32, Local>)>,
+     dirty: AtomicBool,
+     pub theme: cosmic::Theme,
+     pub appearance: AppearanceConfig,
+ }
+ 
++/// What is left of a window after its app has gone.
++#[derive(Debug)]
++struct Closing {
++    start: Instant,
++    picture: Picture,
++    geometry: Rectangle<i32, Local>,
++    blur: Mutex<BlurState>,
++}
++
+ #[derive(Debug)]
+ enum Animation {
++    Open {
++        start: Instant,
++        geometry: Rectangle<i32, Local>,
++        blur: Mutex<BlurState>,
++    },
+     Tiled {
+         start: Instant,
+         previous_geometry: Rectangle<i32, Local>,
+@@ -79,11 +99,13 @@ enum Animation {
+         start: Instant,
+         previous_geometry: Rectangle<i32, Local>,
+         target_geometry: Rectangle<i32, Local>,
++        blur: Mutex<BlurState>,
+     },
+     Unminimize {
+         start: Instant,
+         previous_geometry: Rectangle<i32, Local>,
+         target_geometry: Rectangle<i32, Local>,
++        blur: Mutex<BlurState>,
+     },
+     Shake {
+         start: Instant,
+@@ -94,6 +116,7 @@ enum Animation {
+ impl Animation {
+     fn start(&self) -> &Instant {
+         match self {
++            Animation::Open { start, .. } => start,
+             Animation::Tiled { start, .. } => start,
+             Animation::Minimize { start, .. } => start,
+             Animation::Unminimize { start, .. } => start,
+@@ -103,21 +126,21 @@ impl Animation {
+ 
+     fn alpha(&self) -> f32 {
+         match self {
+-            Animation::Tiled { .. } | Animation::Shake { .. } => 1.0,
++            Animation::Open { .. } | Animation::Tiled { .. } | Animation::Shake { .. } => 1.0,
+             Animation::Minimize { start, .. } => {
+                 let percentage = Instant::now()
+                     .duration_since(*start)
+-                    .min(MINIMIZE_ANIMATION_DURATION)
++                    .min(ween::minimize_time())
+                     .as_secs_f32()
+-                    / MINIMIZE_ANIMATION_DURATION.as_secs_f32();
++                    / ween::minimize_time().as_secs_f32();
+                 1.0 - ((percentage - 0.5).max(0.0) * 2.0)
+             }
+             Animation::Unminimize { start, .. } => {
+                 let percentage = Instant::now()
+                     .duration_since(*start)
+-                    .min(MINIMIZE_ANIMATION_DURATION)
++                    .min(ween::minimize_time())
+                     .as_secs_f32()
+-                    / MINIMIZE_ANIMATION_DURATION.as_secs_f32();
++                    / ween::minimize_time().as_secs_f32();
+                 (percentage * 2.0).min(1.0)
+             }
+         }
+@@ -134,7 +157,7 @@ impl Animation {
+             Animation::Unminimize {
+                 previous_geometry, ..
+             } => previous_geometry,
+-            Animation::Shake { geometry, .. } => geometry,
++            Animation::Shake { geometry, .. } | Animation::Open { geometry, .. } => geometry,
+         }
+     }
+ 
+@@ -146,6 +169,7 @@ impl Animation {
+         gaps: (i32, i32),
+     ) -> Rectangle<i32, Local> {
+         let (duration, target_rect) = match self {
++            Animation::Open { .. } => return current_geometry,
+             Animation::Shake { start, geometry } => {
+                 let progress = Instant::now()
+                     .duration_since(*start)
+@@ -166,7 +190,7 @@ impl Animation {
+             }
+             | Animation::Unminimize {
+                 target_geometry, ..
+-            } => (MINIMIZE_ANIMATION_DURATION, *target_geometry),
++            } => (ween::minimize_time(), *target_geometry),
+             Animation::Tiled { .. } => {
+                 let target_geometry = if let Some(target_rect) =
+                     tiled_state.map(|state| state.relative_geometry(output_geometry, gaps))
+@@ -175,7 +199,7 @@ impl Animation {
+                 } else {
+                     current_geometry
+                 };
+-                (ANIMATION_DURATION, target_geometry)
++                (moving_time(), target_geometry)
+             }
+         };
+         let previous_rect = *self.previous_geometry();
+@@ -184,14 +208,63 @@ impl Animation {
+         let progress =
+             now.duration_since(start).min(duration).as_secs_f64() / duration.as_secs_f64();
+ 
+-        ease(
+-            EaseInOutCubic,
+-            EaseRectangle(previous_rect),
+-            EaseRectangle(target_rect),
+-            progress,
+-        )
+-        .unwrap()
++        let (from, to) = (EaseRectangle(previous_rect), EaseRectangle(target_rect));
++        if matches!(self, Animation::Tiled { .. }) {
++            ease(EaseOutQuint, from, to, progress).unwrap()
++        } else {
++            ease(EaseInOutCubic, from, to, progress).unwrap()
++        }
+     }
++
++    /// The moment of a transition that is drawn from a picture of the window:
++    /// where the window rests, and where it goes to or comes from.
++    fn warp(
++        &self,
++        current: Option<Rectangle<i32, Local>>,
++    ) -> Option<(
++        Warp,
++        Rectangle<i32, Local>,
++        Rectangle<i32, Local>,
++        &Mutex<BlurState>,
++    )> {
++        match self {
++            Animation::Open {
++                start,
++                geometry,
++                blur,
++            } => {
++                let geometry = current.unwrap_or(*geometry);
++                Some((Warp::opening(*start)?, geometry, geometry, blur))
++            }
++            Animation::Minimize {
++                start,
++                previous_geometry,
++                target_geometry,
++                blur,
++            } => Some((
++                Warp::genie(*start, true)?,
++                *previous_geometry,
++                *target_geometry,
++                blur,
++            )),
++            Animation::Unminimize {
++                start,
++                previous_geometry,
++                target_geometry,
++                blur,
++            } => Some((
++                Warp::genie(*start, false)?,
++                *target_geometry,
++                *previous_geometry,
++                blur,
++            )),
++            _ => None,
++        }
++    }
++}
++
++fn moving_time() -> Duration {
++    ween::config().time(ANIMATION_DURATION)
+ }
+ 
+ #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+@@ -410,6 +483,7 @@ impl FloatingLayout {
+                         *target_geometry = geometry;
+                     }
+                     Animation::Minimize { .. }
++                    | Animation::Open { .. }
+                     | Animation::Tiled { .. }
+                     | Animation::Shake { .. } => {}
+                 }
+@@ -704,6 +778,7 @@ impl FloatingLayout {
+                 start: Instant::now(),
+                 previous_geometry: from,
+                 target_geometry,
++                blur: Default::default(),
+             },
+         );
+     }
+@@ -729,6 +804,7 @@ impl FloatingLayout {
+                         mapped_geometry
+                     },
+                     target_geometry: to,
++                    blur: Default::default(),
+                 },
+             );
+         }
+@@ -1455,24 +1531,54 @@ impl FloatingLayout {
+     }
+ 
+     pub fn animations_going(&self) -> bool {
+-        self.dirty.swap(false, Ordering::SeqCst) || !self.animations.is_empty()
++        self.dirty.swap(false, Ordering::SeqCst)
++            || !self.animations.is_empty()
++            || !self.closing.is_empty()
+     }
+ 
+     pub fn update_animation_state(&mut self) {
+-        let was_empty = self.animations.is_empty();
++        let was_empty = self.animations.is_empty() && self.closing.is_empty();
++        self.closing
++            .retain(|closing| closing.start.elapsed() < ween::close_time());
+         self.animations.retain(|_, anim| {
+             let duration = match anim {
+-                Animation::Tiled { .. } => ANIMATION_DURATION,
++                Animation::Open { .. } => ween::open_time(),
++                Animation::Tiled { .. } => moving_time(),
+                 Animation::Shake { .. } => SHAKE_ANIMATION_DURATION,
+-                _ => MINIMIZE_ANIMATION_DURATION,
++                _ => ween::minimize_time(),
+             };
+             Instant::now().duration_since(*anim.start()) < duration
+         });
+-        if self.animations.is_empty() != was_empty {
++        if (self.animations.is_empty() && self.closing.is_empty()) != was_empty {
+             self.dirty.store(true, Ordering::SeqCst);
+         }
+     }
+ 
++    /// A window that has just been mapped for the first time.
++    pub fn welcome(&mut self, mapped: &CosmicMapped) {
++        if let Some(geometry) = self.element_geometry(mapped) {
++            self.animations.insert(
++                mapped.clone(),
++                Animation::Open {
++                    start: Instant::now(),
++                    geometry,
++                    blur: Default::default(),
++                },
++            );
++            self.dirty.store(true, Ordering::SeqCst);
++        }
++    }
++
++    pub fn wave_off(&mut self, picture: Picture, geometry: Rectangle<i32, Local>) {
++        self.closing.push(Closing {
++            start: Instant::now(),
++            picture,
++            geometry,
++            blur: Default::default(),
++        });
++        self.dirty.store(true, Ordering::SeqCst);
++    }
++
+     pub fn shake(&mut self, mapped: &CosmicMapped) {
+         if mapped.is_maximized(true) || mapped.is_fullscreen(true) {
+             return;
+@@ -1574,6 +1680,23 @@ impl FloatingLayout {
+         let output_scale = output.current_scale().fractional_scale();
+         let mut lower_elements = SmallVec::<[_; 4]>::new_const();
+ 
++        for closing in self.closing.iter().rev() {
++            if let Some(warp) = Warp::closing(closing.start) {
++                let geometry = closing.geometry.as_logical();
++                closing.picture.push(
++                    renderer,
++                    warp,
++                    geometry,
++                    geometry,
++                    output_scale,
++                    alpha,
++                    theme,
++                    &closing.blur,
++                    push,
++                );
++            }
++        }
++
+         for elem in self
+             .animations
+             .iter()
+@@ -1581,6 +1704,25 @@ impl FloatingLayout {
+             .map(|(elem, _)| elem)
+             .chain(self.space.elements().rev())
+         {
++            let current = self.space.element_geometry(elem).map(RectExt::as_local);
++            if let Some((warp, window, target, blur)) =
++                self.animations.get(elem).and_then(|anim| anim.warp(current))
++                && let Some(picture) = Picture::take(renderer, elem, output_scale)
++            {
++                picture.push(
++                    renderer,
++                    warp,
++                    window.as_logical(),
++                    target.as_logical(),
++                    output_scale,
++                    alpha,
++                    theme,
++                    blur,
++                    push,
++                );
++                continue;
++            }
++
+             let (mut geometry, alpha) = self
+                 .animations
+                 .get(elem)
+diff --git a/src/shell/mod.rs b/src/shell/mod.rs
+index be53df4..d19eb96 100644
+--- a/src/shell/mod.rs
++++ b/src/shell/mod.rs
+@@ -2422,7 +2422,7 @@ impl Shell {
+     }
+ 
+     pub fn animations_going(&self) -> bool {
+-        self.workspaces.sets.values().any(|set| {
++        crate::ween::busy() || self.workspaces.sets.values().any(|set| {
+             set.previously_active
+                 .as_ref()
+                 .is_some_and(|(_, delta)| delta.is_animating())
+@@ -3144,6 +3144,7 @@ impl Shell {
+             } else {
+                 workspace.floating_layer.map(mapped.clone(), None);
+             }
++            workspace.floating_layer.welcome(&mapped);
+         } else {
+             for mapped in workspace
+                 .mapped()
+diff --git a/src/utils/iced/mod.rs b/src/utils/iced/mod.rs
+index f672abd..547ed62 100644
+--- a/src/utils/iced/mod.rs
++++ b/src/utils/iced/mod.rs
+@@ -1241,6 +1241,7 @@ impl<P: Program + Send + 'static> IcedElement<P> {
+                     scale.x,
+                     radii,
+                     (internal_ref.theme.cosmic().frosted as u8 + 1) as usize,
++                    alpha,
+                 ) {
+                     Ok(Some(elem)) => {
+                         if let Some(push_below) = push_below {
+diff --git a/src/wayland/handlers/compositor.rs b/src/wayland/handlers/compositor.rs
+index 995ca0f..c220197 100644
+--- a/src/wayland/handlers/compositor.rs
++++ b/src/wayland/handlers/compositor.rs
+@@ -261,6 +261,16 @@ impl CompositorHandler for State {
+     }
+ 
+     fn commit(&mut self, surface: &WlSurface) {
++        let hides = with_states(surface, |states| {
++            matches!(
++                states.cached_state.get::<SurfaceAttributes>().current().buffer,
++                Some(BufferAssignment::Removed)
++            )
++        });
++        if hides {
++            self.farewell(surface);
++        }
++
+         // first load the buffer for various smithay helper functions (which also initializes the RendererSurfaceState)
+         on_commit_buffer_handler::<Self>(surface);
+ 
+diff --git a/src/wayland/handlers/xdg_shell/mod.rs b/src/wayland/handlers/xdg_shell/mod.rs
+index 186306d..e90e8a0 100644
+--- a/src/wayland/handlers/xdg_shell/mod.rs
++++ b/src/wayland/handlers/xdg_shell/mod.rs
+@@ -351,6 +351,7 @@ impl XdgShellHandler for State {
+     }
+ 
+     fn toplevel_destroyed(&mut self, surface: ToplevelSurface) {
++        self.farewell(surface.wl_surface());
+         for (popup, _) in smithay::desktop::PopupManager::popups_for_surface(surface.wl_surface()) {
+             if let smithay::desktop::PopupKind::Xdg(ref xdg_popup) = popup {
+                 xdg_popup.send_popup_done();
+diff --git a/src/ween.rs b/src/ween.rs
+new file mode 100644
+index 0000000..58f98f5
+--- /dev/null
++++ b/src/ween.rs
+@@ -0,0 +1,633 @@
++// SPDX-License-Identifier: GPL-3.0-only
++//! Ween OS: liquid glass and the way windows come and go.
++
++use std::{
++    borrow::{Borrow, BorrowMut},
++    sync::{LazyLock, Mutex, RwLock},
++    time::{Duration, Instant},
++};
++
++use cosmic_comp_config::ween::{MinimizeEffect, WeenConfig, WindowEffect};
++use smithay::{
++    backend::{
++        allocator::Fourcc,
++        renderer::{
++            Bind, Color32F, ContextId, Offscreen, Renderer,
++            damage::OutputDamageTracker,
++            element::{Element, Id, Kind, RenderElement, texture::TextureRenderElement},
++            gles::{
++                GlesError, GlesPixelProgram, GlesRenderer, GlesTexProgram, GlesTexture, Uniform,
++                UniformName, UniformType,
++                element::{PixelShaderElement, TextureShaderElement},
++            },
++            glow::GlowRenderer,
++            utils::{CommitCounter, DamageSet, OpaqueRegions, RendererSurfaceStateUserData},
++        },
++    },
++    desktop::space::SpaceElement,
++    reexports::wayland_server::protocol::wl_surface::WlSurface,
++    utils::{
++        Buffer as BufferCoords, Logical, Physical, Point, Rectangle, Scale, Size, Transform,
++        user_data::UserDataMap,
++    },
++    wayland::compositor::{SurfaceData, with_states},
++};
++use tracing::warn;
++
++use crate::{
++    backend::render::{
++        RendererRef,
++        element::AsGlowRenderer,
++        wayland::{
++            SurfaceRenderElement,
++            blur_effect::{BlurElement, BlurState},
++        },
++    },
++    shell::element::{CosmicMapped, CosmicMappedRenderElement, window::CosmicWindowRenderElement},
++    state::State,
++};
++
++static CONFIG: LazyLock<RwLock<WeenConfig>> = LazyLock::new(Default::default);
++static CURSOR_THEME: RwLock<Option<String>> = RwLock::new(None);
++static BUSY_UNTIL: Mutex<Option<Instant>> = Mutex::new(None);
++
++/// Room for the shadow around a pictured window, logical px.
++const MARGIN: i32 = 56;
++const ENTRANCE: Duration = Duration::from_millis(280);
++
++pub fn config() -> WeenConfig {
++    *CONFIG.read().unwrap()
++}
++
++pub fn set_config(config: WeenConfig) {
++    *CONFIG.write().unwrap() = config.sane();
++}
++
++pub fn cursor_theme() -> Option<String> {
++    CURSOR_THEME.read().unwrap().clone()
++}
++
++pub fn set_cursor_theme(name: Option<String>) {
++    *CURSOR_THEME.write().unwrap() = name;
++}
++
++/// A menu or panel is still springing open.
++pub fn busy() -> bool {
++    let mut until = BUSY_UNTIL.lock().unwrap();
++    if until.is_some_and(|until| Instant::now() > until) {
++        *until = None;
++    }
++    until.is_some()
++}
++
++pub struct WeenShaders {
++    pub glass: GlesTexProgram,
++    rim: GlesPixelProgram,
++    warp: GlesTexProgram,
++}
++
++impl WeenShaders {
++    pub fn compile(renderer: &mut GlesRenderer) -> Result<Self, GlesError> {
++        use UniformType::*;
++        let names = |list: &[(&'static str, UniformType)]| {
++            list.iter()
++                .map(|(name, kind)| UniformName::new(*name, *kind))
++                .collect::<Vec<_>>()
++        };
++        Ok(Self {
++            glass: renderer.compile_custom_texture_shader(
++                include_str!("backend/render/shaders/glass.frag"),
++                &names(&[
++                    ("geo_size", _2f),
++                    ("corner_radius", _4f),
++                    ("input_to_geo", Matrix3x3),
++                    ("noise", _1f),
++                    ("lens", _4f),
++                ]),
++            )?,
++            rim: renderer.compile_custom_pixel_shader(
++                include_str!("backend/render/shaders/glass_rim.frag"),
++                &names(&[("corner_radius", _4f), ("strength", _1f)]),
++            )?,
++            warp: renderer.compile_custom_texture_shader(
++                include_str!("backend/render/shaders/warp.frag"),
++                &names(&[
++                    ("area", _2f),
++                    ("win", _4f),
++                    ("target", _4f),
++                    ("progress", _1f),
++                    ("style", _1f),
++                    ("accent", _3f),
++                    ("inset", _1f),
++                ]),
++            )?,
++        })
++    }
++
++    pub fn get<R: AsGlowRenderer>(renderer: &R) -> &Self {
++        Borrow::<GlesRenderer>::borrow(renderer.glow_renderer())
++            .egl_context()
++            .user_data()
++            .get::<Self>()
++            .expect("Custom Shaders not initialized")
++    }
++}
++
++/// Lets an element made for the GL renderer be drawn by whichever renderer drives the output.
++macro_rules! gl_element {
++    ($name:ident, $inner:ty) => {
++        pub struct $name($inner);
++
++        impl Element for $name {
++            fn id(&self) -> &Id {
++                self.0.id()
++            }
++            fn current_commit(&self) -> CommitCounter {
++                self.0.current_commit()
++            }
++            fn src(&self) -> Rectangle<f64, BufferCoords> {
++                self.0.src()
++            }
++            fn geometry(&self, scale: Scale<f64>) -> Rectangle<i32, Physical> {
++                self.0.geometry(scale)
++            }
++            fn location(&self, scale: Scale<f64>) -> Point<i32, Physical> {
++                self.0.location(scale)
++            }
++            fn transform(&self) -> Transform {
++                self.0.transform()
++            }
++            fn damage_since(
++                &self,
++                scale: Scale<f64>,
++                commit: Option<CommitCounter>,
++            ) -> DamageSet<i32, Physical> {
++                self.0.damage_since(scale, commit)
++            }
++            fn opaque_regions(&self, scale: Scale<f64>) -> OpaqueRegions<i32, Physical> {
++                self.0.opaque_regions(scale)
++            }
++            fn alpha(&self) -> f32 {
++                self.0.alpha()
++            }
++            fn kind(&self) -> Kind {
++                self.0.kind()
++            }
++        }
++
++        impl<R: Renderer + AsGlowRenderer> RenderElement<R> for $name {
++            fn draw(
++                &self,
++                frame: &mut R::Frame<'_, '_>,
++                src: Rectangle<f64, BufferCoords>,
++                dst: Rectangle<i32, Physical>,
++                damage: &[Rectangle<i32, Physical>],
++                opaque_regions: &[Rectangle<i32, Physical>],
++                cache: Option<&UserDataMap>,
++            ) -> Result<(), R::Error> {
++                RenderElement::<GlowRenderer>::draw(
++                    &self.0,
++                    BorrowMut::borrow_mut(R::glow_frame_mut(frame)),
++                    src,
++                    dst,
++                    damage,
++                    opaque_regions,
++                    cache,
++                )
++                .map_err(R::from_gles_error)
++            }
++        }
++    };
++}
++
++gl_element!(GlassRim, PixelShaderElement);
++gl_element!(WarpElement, TextureShaderElement);
++
++#[derive(PartialEq)]
++struct RimLook {
++    radii: [u8; 4],
++    strength: f32,
++    alpha: f32,
++}
++
++impl GlassRim {
++    pub fn new<R: AsGlowRenderer>(
++        renderer: &R,
++        states: &SurfaceData,
++        geometry: Rectangle<f64, Logical>,
++        radii: [u8; 4],
++        alpha: f32,
++    ) -> Option<Self> {
++        let look = RimLook {
++            radii,
++            strength: config().highlight,
++            alpha,
++        };
++        if look.strength <= 0.0 {
++            return None;
++        }
++        let area = geometry.to_i32_round();
++        // kept between frames, a new element would redraw its area every time
++        let kept = states
++            .data_map
++            .get_or_insert_threadsafe::<Mutex<Option<(RimLook, PixelShaderElement)>>, _>(
++                Default::default,
++            );
++        let mut kept = kept.lock().unwrap();
++        if !matches!(&*kept, Some((old, _)) if *old == look) {
++            let element = PixelShaderElement::new(
++                WeenShaders::get(renderer).rim.clone(),
++                area,
++                None,
++                alpha,
++                vec![
++                    Uniform::new("corner_radius", radii.map(f32::from)),
++                    Uniform::new("strength", look.strength),
++                ],
++                Kind::Unspecified,
++            );
++            *kept = Some((look, element));
++        }
++        let element = &mut kept.as_mut()?.1;
++        element.resize(area, None);
++        Some(Self(element.clone()))
++    }
++}
++
++struct Born(Instant);
++
++/// How far a menu or panel has opened: 0 is just born, 1 is settled.
++pub fn entrance(surface: &WlSurface) -> f32 {
++    let config = config();
++    if !config.popups {
++        return 1.0;
++    }
++    let born = with_states(surface, |states| {
++        states
++            .data_map
++            .get::<RendererSurfaceStateUserData>()?
++            .lock()
++            .unwrap()
++            .buffer()?;
++        states
++            .data_map
++            .insert_if_missing_threadsafe(|| Born(Instant::now()));
++        states.data_map.get::<Born>().map(|born| born.0)
++    });
++    let Some(born) = born else { return 1.0 };
++    let time = config.time(ENTRANCE);
++    let t = born.elapsed().as_secs_f32() / time.as_secs_f32();
++    if t >= 1.0 {
++        return 1.0;
++    }
++    // one frame past the end, so that the last picture is the settled one
++    let until = born + time + Duration::from_millis(60);
++    let mut busy = BUSY_UNTIL.lock().unwrap();
++    *busy = Some(busy.map_or(until, |b| b.max(until)));
++    spring(t)
++}
++
++/// Quick start, a slight overshoot, a soft landing. 0 at 0, 1 at 1.
++pub fn spring(t: f32) -> f32 {
++    let t = t.clamp(0.0, 1.0);
++    let rest = 1.0 - t;
++    1.0 - (-5.2 * t).exp() * (6.4 * t).cos() * rest.powf(0.35)
++}
++
++fn smooth(t: f32) -> f32 {
++    let t = t.clamp(0.0, 1.0);
++    t * t * (3.0 - 2.0 * t)
++}
++
++/// One moment of a transition. `progress` 0 is the window at rest, 1 is gone.
++#[derive(Debug, Clone, Copy)]
++pub struct Warp {
++    pub style: Style,
++    pub progress: f32,
++}
++
++#[derive(Debug, Clone, Copy, PartialEq)]
++pub enum Style {
++    Window(WindowEffect),
++    Genie,
++}
++
++pub fn open_time() -> Duration {
++    config().time(Duration::from_millis(420))
++}
++
++pub fn close_time() -> Duration {
++    config().time(match config().close {
++        WindowEffect::Embers | WindowEffect::Drop => Duration::from_millis(520),
++        _ => Duration::from_millis(260),
++    })
++}
++
++pub fn minimize_time() -> Duration {
++    config().time(match config().minimize {
++        MinimizeEffect::Genie => Duration::from_millis(480),
++        MinimizeEffect::Zoom => Duration::from_millis(320),
++    })
++}
++
++impl Warp {
++    pub fn opening(since: Instant) -> Option<Self> {
++        let style = config().open;
++        let t = since.elapsed().as_secs_f32() / open_time().as_secs_f32();
++        let progress = match style {
++            WindowEffect::None => return None,
++            WindowEffect::Pop | WindowEffect::Glide | WindowEffect::Drop => 1.0 - spring(t),
++            _ => 1.0 - smooth(t),
++        };
++        (t < 1.0).then_some(Self {
++            style: Style::Window(style),
++            progress,
++        })
++    }
++
++    pub fn closing(since: Instant) -> Option<Self> {
++        let style = config().close;
++        let t = since.elapsed().as_secs_f32() / close_time().as_secs_f32();
++        (t < 1.0 && style != WindowEffect::None).then_some(Self {
++            style: Style::Window(style),
++            progress: if style == WindowEffect::Embers { t } else { 1.0 - (1.0 - t).powi(2) },
++        })
++    }
++
++    /// `leaving` runs towards the dock, otherwise back from it.
++    pub fn genie(since: Instant, leaving: bool) -> Option<Self> {
++        let t = since.elapsed().as_secs_f32() / minimize_time().as_secs_f32();
++        (t < 1.0 && config().minimize == MinimizeEffect::Genie).then_some(Self {
++            style: Style::Genie,
++            progress: if leaving { t } else { 1.0 - t },
++        })
++    }
++
++    fn style_number(&self) -> f32 {
++        match self.style {
++            Style::Window(effect) => effect as u8 as f32,
++            Style::Genie => 6.0,
++        }
++    }
++
++    /// Where the glass behind the window is, and how much of it is left.
++    fn glass(&self, window: Rectangle<f64, Logical>) -> (Rectangle<f64, Logical>, f32) {
++        let p = self.progress as f64;
++        let shrink = |amount: f64| {
++            let size = window.size.upscale(1.0 - amount * p);
++            let mut rect = Rectangle::new(window.loc, size);
++            rect.loc += (window.size - size).to_point().downscale(2.0);
++            rect
++        };
++        let fade = 1.0 - smooth(self.progress);
++        match self.style {
++            Style::Window(WindowEffect::Pop) => (shrink(0.16), fade),
++            Style::Window(WindowEffect::Drop) => (shrink(0.45), 1.0 - smooth(self.progress * 1.6)),
++            Style::Window(WindowEffect::Glide) => {
++                let mut rect = shrink(0.05);
++                rect.loc.y += 90.0 * p;
++                (rect, fade)
++            }
++            Style::Window(WindowEffect::Fade) => (window, fade),
++            _ => (window, 1.0 - smooth(self.progress * 4.0)),
++        }
++    }
++}
++
++/// A window drawn into a texture, with its shadow.
++#[derive(Debug)]
++pub struct Picture {
++    texture: GlesTexture,
++    context: ContextId<GlesTexture>,
++    has_glass: bool,
++    radii: [u8; 4],
++}
++
++impl Picture {
++    pub fn take<R>(renderer: &mut R, window: &CosmicMapped, scale: f64) -> Option<Self>
++    where
++        R: AsGlowRenderer,
++        R::TextureId: Send + Clone + 'static,
++        CosmicMappedRenderElement<R>: RenderElement<R>,
++        CosmicWindowRenderElement<R>: RenderElement<R>,
++    {
++        let geometry = window.geometry();
++        let location = (Point::<i32, Logical>::from((MARGIN, MARGIN)) - geometry.loc)
++            .to_physical_precise_round(scale);
++        let mut elements = Vec::new();
++        let mut lower = Vec::new();
++        window.push_render_elements(
++            renderer,
++            location,
++            None,
++            scale.into(),
++            1.0,
++            Some(false),
++            None,
++            &mut |elem| elements.push(elem),
++            &mut |elem| lower.push(elem),
++        );
++        elements.extend(window.shadow_render_element::<R, CosmicMappedRenderElement<R>>(
++            renderer,
++            location,
++            None,
++            scale.into(),
++            1.0,
++            1.0,
++        ));
++        elements.append(&mut lower);
++        if elements.is_empty() {
++            return None;
++        }
++        // the backdrop is not part of the picture, it is drawn live underneath
++        let before = elements.len();
++        elements.retain(|elem| !elem.is_framebuffer_effect());
++
++        let size: Size<i32, Physical> =
++            (geometry.size + Size::from((MARGIN * 2, MARGIN * 2))).to_physical_precise_round(scale);
++        let draw = |renderer: &mut R| -> Result<GlesTexture, String> {
++            let mut texture = Offscreen::<GlesTexture>::create_buffer(
++                renderer,
++                Fourcc::Abgr8888,
++                size.to_logical(1).to_buffer(1, Transform::Normal),
++            )
++            .map_err(|err| format!("{err:?}"))?;
++            let mut target = Bind::<GlesTexture>::bind(renderer, &mut texture)
++                .map_err(|err| format!("{err:?}"))?;
++            let sync = OutputDamageTracker::new(size, scale, Transform::Normal)
++                .render_output(renderer, &mut target, 0, &elements, Color32F::TRANSPARENT)
++                .map_err(|err| format!("{err:?}"))?
++                .sync;
++            renderer.wait(&sync).map_err(|err| format!("{err:?}"))?;
++            std::mem::drop(target);
++            Ok(texture)
++        };
++        match draw(renderer) {
++            Ok(texture) => Some(Self {
++                texture,
++                context: Borrow::<GlesRenderer>::borrow(renderer.glow_renderer()).context_id(),
++                has_glass: before != elements.len(),
++                radii: window.corner_radius(geometry.size, 0),
++            }),
++            Err(err) => {
++                warn!(?err, "Could not picture a window for its transition");
++                None
++            }
++        }
++    }
++
++    /// Draws the window at `window`, on its way to or from `target`.
++    pub fn push<R>(
++        &self,
++        renderer: &mut R,
++        warp: Warp,
++        window: Rectangle<i32, Logical>,
++        target: Rectangle<i32, Logical>,
++        scale: f64,
++        alpha: f32,
++        theme: &cosmic::theme::CosmicTheme,
++        blur: &Mutex<BlurState>,
++        push: &mut dyn FnMut(CosmicMappedRenderElement<R>),
++    ) where
++        R: AsGlowRenderer,
++        R::TextureId: Send + Clone + 'static,
++        CosmicMappedRenderElement<R>: RenderElement<R>,
++        CosmicWindowRenderElement<R>: RenderElement<R>,
++    {
++        let context = Borrow::<GlesRenderer>::borrow(renderer.glow_renderer()).context_id();
++        if context != self.context {
++            return; // pictured on another graphics card
++        }
++        let grow = |rect: Rectangle<i32, Logical>, by: i32| {
++            Rectangle::new(
++                rect.loc - Point::from((by, by)),
++                rect.size + Size::from((by * 2, by * 2)),
++            )
++        };
++        let picture = grow(window, MARGIN);
++        let area = grow(picture, 60).merge(target);
++        let inside = |rect: Rectangle<i32, Logical>| {
++            [
++                (rect.loc.x - area.loc.x) as f32,
++                (rect.loc.y - area.loc.y) as f32,
++                rect.size.w as f32,
++                rect.size.h as f32,
++            ]
++        };
++        let accent = theme.accent_color();
++        let element = TextureShaderElement::new(
++            TextureRenderElement::from_static_texture(
++                Id::new(),
++                context,
++                area.loc.to_f64().to_physical(scale),
++                self.texture.clone(),
++                1,
++                Transform::Normal,
++                Some(alpha),
++                Some(Rectangle::from_size(
++                    smithay::backend::renderer::Texture::size(&self.texture).to_f64().to_logical(1.0, Transform::Normal),
++                )),
++                Some(area.size),
++                None,
++                Kind::Unspecified,
++            ),
++            WeenShaders::get(renderer).warp.clone(),
++            vec![
++                Uniform::new("area", [area.size.w as f32, area.size.h as f32]),
++                Uniform::new("win", inside(picture)),
++                Uniform::new("target", inside(target)),
++                Uniform::new("progress", warp.progress),
++                Uniform::new("style", warp.style_number()),
++                Uniform::new("accent", [accent.red, accent.green, accent.blue]),
++                Uniform::new("inset", MARGIN as f32),
++            ],
++        );
++        let mut push = |elem: SurfaceRenderElement<R>| {
++            push(CosmicMappedRenderElement::Window(elem.into()));
++        };
++        push(WarpElement(element).into());
++
++        if self.has_glass {
++            let (geometry, left) = warp.glass(window.to_f64());
++            let strength = (theme.frosted as u8 + 1) as usize;
++            let glass = BlurElement::from_state(
++                renderer,
++                &mut blur.lock().unwrap(),
++                geometry,
++                scale,
++                self.radii,
++                strength,
++                alpha * left.clamp(0.0, 1.0),
++            );
++            if let Ok(Some(elem)) = glass {
++                push(elem.into());
++            }
++        }
++    }
++}
++
++impl State {
++    /// Keeps a picture of a window that is about to go, so that it can leave gracefully.
++    pub fn farewell(&mut self, surface: &WlSurface) {
++        if config().close == WindowEffect::None {
++            return;
++        }
++        let (window, workspace, geometry, output) = {
++            let shell = self.common.shell.read();
++            let Some(window) = shell.element_for_surface(surface) else {
++                return;
++            };
++            if window.windows().count() != 1 || window.is_fullscreen(false) {
++                return;
++            }
++            let Some(space) = shell
++                .workspaces
++                .spaces()
++                .find(|space| space.mapped().any(|m| m == window))
++            else {
++                return;
++            };
++            let output = space.output().clone();
++            if shell.active_space(&output).map(|s| s.handle) != Some(space.handle) {
++                return;
++            }
++            let Some(geometry) = space.element_geometry(window) else {
++                return;
++            };
++            (window.clone(), space.handle, geometry, output)
++        };
++        let scale = output.current_scale().fractional_scale();
++        let picture = match self
++            .backend
++            .offscreen_renderer(|kms| *kms.primary_node.read().unwrap())
++        {
++            Ok(RendererRef::Glow(renderer)) => Picture::take(renderer, &window, scale),
++            Ok(RendererRef::GlMulti(mut renderer)) => Picture::take(&mut renderer, &window, scale),
++            Err(_) => None,
++        };
++        if let Some(picture) = picture
++            && let Some(space) = self
++                .common
++                .shell
++                .write()
++                .workspaces
++                .spaces_mut()
++                .find(|space| space.handle == workspace)
++        {
++            space.floating_layer.wave_off(picture, geometry);
++        }
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    #[test]
++    fn spring_starts_and_lands() {
++        assert_eq!(spring(0.0), 0.0);
++        assert!((spring(1.0) - 1.0).abs() < 1e-4);
++        assert!((0..100).any(|i| spring(i as f32 / 100.0) > 1.0));
++        assert!((0..100).all(|i| spring(i as f32 / 100.0) < 1.2));
++    }
++}
+diff --git a/src/xwayland.rs b/src/xwayland.rs
+index b977d99..7dcb492 100644
+--- a/src/xwayland.rs
++++ b/src/xwayland.rs
+@@ -885,6 +885,9 @@ impl XwmHandler for State {
+     }
+ 
+     fn unmapped_window(&mut self, _xwm: XwmId, window: X11Surface) {
++        if let Some(surface) = window.wl_surface() {
++            self.farewell(&surface);
++        }
+         let mut shell = self.common.shell.write();
+         if window.is_override_redirect() {
+             shell.override_redirect_windows.retain(|or| or != &window);

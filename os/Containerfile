@@ -1,0 +1,18 @@
+# Ween OS root filesystem: Fedora 45, COSMIC with the Ween patches, drivers and games.
+FROM registry.fedoraproject.org/fedora:45 AS base
+
+# the container image leaves out languages and documentation, a real system has them
+RUN rm -f /etc/rpm/macros.image-language-conf && sed -i '/tsflags/d' /etc/dnf/dnf.conf && \
+    printf 'max_parallel_downloads=10\ninstall_weak_deps=True\n' >> /etc/dnf/dnf.conf && \
+    dnf -y install \
+      https://mirrors.rpmfusion.org/free/fedora/rpmfusion-free-release-45.noarch.rpm \
+      https://mirrors.rpmfusion.org/nonfree/fedora/rpmfusion-nonfree-release-45.noarch.rpm && \
+    dnf -y config-manager setopt fedora-cisco-openh264.enabled=1
+
+COPY packages.txt /tmp/
+RUN --mount=type=cache,target=/var/cache/libdnf5 \
+    grep -v '^#' /tmp/packages.txt | tr '\n' '\0' | xargs -0 dnf -y install \
+      --setopt=keepcache=True --allowerasing \
+      --exclude=firefox,thunderbird,power-profiles-daemon,dracut-config-rescue,libreoffice*,gnome-shell* && \
+    dnf -y swap --setopt=keepcache=True ffmpeg-free ffmpeg --allowerasing && \
+    rm -rf /tmp/* /var/log/* /var/lib/dnf/repos

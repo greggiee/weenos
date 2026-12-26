@@ -5,3 +5,5 @@
 *.raw
 *.log
 .env
+/apps/ween/target/
+/art/out/

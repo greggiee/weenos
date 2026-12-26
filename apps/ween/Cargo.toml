@@ -1,0 +1,23 @@
+[package]
+name = "ween"
+version = "1.0.0"
+edition = "2024"
+license = "GPL-3.0-only"
+description = "Ween Center: looks, games, drivers, updates and installing whatever was downloaded"
+
+[dependencies]
+ron = "0.11"
+serde = { version = "1", features = ["derive"] }
+tokio = { version = "1", features = ["process", "rt", "time", "io-util"] }
+
+[dependencies.libcosmic]
+git = "https://github.com/pop-os/libcosmic.git"
+rev = "dd108aa99d7306110eef06da43eafc109e1ab151"
+default-features = false
+features = ["tokio", "winit", "wgpu", "wayland", "multi-window", "single-instance", "xdg-portal", "dbus-config"]
+
+[profile.release]
+lto = "thin"
+codegen-units = 4
+strip = true
+panic = "abort"
