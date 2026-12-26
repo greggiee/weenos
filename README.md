@@ -4,6 +4,10 @@ Fedora 45-re épülő, játékra szánt kísérleti rendszer x86-64 gépekhez. A
 
 ![Ween Store a QEMU virtuális gépben](docs/Ween-Store.png)
 
+## Egérjavítás a 0.1.1-es verzióban
+
+A Live környezet futás közben is felismeri a későn csatlakozó vagy újracsatlakoztatott mutatóeszközöket. A QEMU alapértelmezett eszköze VirtIO tablet. Ha másik módra van szükséged, az új csomagban használhatod a `bash Live.sh --ps2` vagy a `bash Live.sh --usb` parancsot. A régi példányt előbb állítsd le az F8, majd az Enter megnyomásával. A profil megmarad.
+
 ## Kétféle próba
 
 | | Live | Desktop |
@@ -38,9 +42,9 @@ A Cargo-fordítás offline működik. Másik telepített kernel a `KVER` környe
 | Parancs | Eredmény |
 | --- | --- |
 | `make test` | Rust-tesztek, SDL tesztmegjelenítő, sémák, értesítési teszt |
-| `make smoke` | Két QEMU-indítás szoftveres emulációval, BIOS és OVMF |
+| `make smoke` | QEMU BIOS és OVMF, egérmozgatás, kattintás és újracsatlakoztatás |
 | `make verify` | Fejlesztői RPM, a Fedora Kickstart ellenőrzése, Setup-lemez és tartalomellenőrzés |
-| `make pack` | `out/WeenOS-0.1.0-VM.zip` a két lemezzel, útmutatóval, SHA-256 listával és indítókkal |
+| `make pack` | `out/WeenOS-0.1.1-VM.zip` a két lemezzel, útmutatóval, SHA-256 listával és indítókkal |
 | `cargo run --features desktop` | A natív Store ablak megnyitása fejlesztéshez |
 
 A fejlesztői RPM nincs aláírva. A telepítőlemezhez a build kibontja, majd a telepítőprofil a becsomagolt állományok ellenőrzőösszegét vizsgálja. A telepítőben a céllemezt az ember választja ki. A `Desktop.sh` új, üres qcow2-t használ. Az automatikus letöltő Fedora 45-ös kulcscsomagot igényel. A saját ISO-t megadó felhasználónak a Fedora eredetét és ellenőrzőösszegét már előzetesen ellenőriznie kell.
@@ -57,4 +61,4 @@ A GNOME Software kezeli a Fedora csomagfrissítéseit. A Ween Desktop munkamenet
 
 ## Ellenőrzés és korlátok
 
-A Live ISO tesztje QEMU Standard VGA, USB tablet, 2 vCPU és 1 GiB mellett futott. A teszt érinti az ablakokat, egeret, témaváltást, tálcát, parancsfuttatást, játékot, leállítást és mentett profilt. A teljes Desktop hálózati telepítése, fizikai GPU-k, valódi játékfiókok és a kiadások éles terítése még nincsenek végigtesztelve. A Live rendszer virtuális gépes tesztelésre való. Ezt az alfát ne használd az elsődleges rendszered helyett.
+A Live ISO tesztje QEMU Standard VGA, VirtIO tablet, USB tablet és PS/2 mód, 2 vCPU és 1 GiB mellett futott. A teszt érinti az ablakokat, egeret, témaváltást, tálcát, parancsfuttatást, játékot, leállítást és mentett profilt. A teljes Desktop hálózati telepítése, fizikai GPU-k, valódi játékfiókok és a kiadások éles terítése még nincsenek végigtesztelve. A Live rendszer virtuális gépes tesztelésre való. Ezt az alfát ne használd az elsődleges rendszered helyett.
