@@ -3,6 +3,7 @@
 #   start.sh             first the live system from the ISO; after installing, the installed system
 #   start.sh --live      the ISO again
 #   start.sh --fresh     throws the virtual disk away and starts over
+# Ctrl+Alt+F switches between full screen and a window, Ctrl+Alt+G gives the keyboard back.
 set -euo pipefail
 here=$(dirname "$(readlink -f "$0")")
 disk=${WEEN_VM:-$HOME/.local/share/ween-vm}
@@ -32,15 +33,18 @@ done
 
 # an empty disk is smaller than a few megabytes: start the ISO until something is installed
 boot=(-boot menu=on)
+# the empty disk comes first, so the restart after installing already finds the new system on it
+order=2
+[ "${1:-}" = --live ] && order=0
 if [ "${1:-}" = --live ] || [ "$(stat -c %b "$disk/disk.qcow2")" -lt 200000 ]; then
     [ -n "$iso" ] || { say "No WeenOS-*.iso next to this script." "Nincs WeenOS-*.iso a script mellett."; exit 1; }
-    boot+=(-drive "file=$iso,format=raw,media=cdrom,readonly=on,if=none,id=cd" -device ide-cd,drive=cd,bootindex=0)
+    boot+=(-drive "file=$iso,format=raw,media=cdrom,readonly=on,if=none,id=cd" -device ide-cd,drive=cd,bootindex=$order)
 fi
 cores=$(($(nproc) / 2)); [ $cores -gt 8 ] && cores=8; [ $cores -lt 2 ] && cores=2
 exec qemu-system-x86_64 -name "Ween OS" -machine q35,accel=kvm:tcg -cpu max -smp $cores -m "${WEEN_RAM:-6G}" \
     -drive "if=pflash,format=raw,readonly=on,file=$code" -drive "if=pflash,format=raw,file=$disk/vars.fd" \
     -drive "file=$disk/disk.qcow2,if=none,id=hd,discard=unmap" -device virtio-blk-pci,drive=hd,bootindex=1 \
-    -device virtio-vga-gl,xres=1600,yres=900 -display gtk,gl=on,zoom-to-fit=off \
+    -device virtio-vga-gl,xres=1600,yres=900 -display gtk,gl=on,zoom-to-fit=on,grab-on-hover=on,full-screen=on \
     -device qemu-xhci -device usb-tablet -device virtio-net-pci,netdev=net -netdev user,id=net \
     -audiodev pipewire,id=snd -device ich9-intel-hda -device hda-duplex,audiodev=snd -device virtio-rng-pci \
     "${boot[@]}"

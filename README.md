@@ -13,7 +13,7 @@ Játékra szánt Linux, amely úgy néz ki és úgy viselkedik, ahogy szeretnéd
 bash start.sh
 ```
 
-A script összefűzi az ISO részeit, ellenőrzi a KVM-et, és elindítja a rendszert telepítés nélkül. A gépeden semmi sem változik, a virtuális lemez a `~/.local/share/ween-vm` mappába kerül. Ha a virtuális gépben telepíted, legközelebb már a telepített rendszer indul. Az ISO-t a `--live`, a tiszta kezdést a `--fresh` kapcsoló adja vissza.
+A script összefűzi az ISO részeit, ellenőrzi a KVM-et, és elindítja a rendszert telepítés nélkül. A gépeden semmi sem változik, a virtuális lemez a `~/.local/share/ween-vm` mappába kerül. Ha a virtuális gépben telepíted, legközelebb már a telepített rendszer indul. Az ISO-t a `--live`, a tiszta kezdést a `--fresh` kapcsoló adja vissza. Teljes képernyőn indul, ablakra a Ctrl+Alt+F vált.
 
 ## Telepítés igazi gépre
 
