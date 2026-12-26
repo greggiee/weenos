@@ -22,7 +22,13 @@ command -v qemu-system-x86_64 > /dev/null || { say "QEMU is missing: sudo dnf in
 
 mkdir -p "$disk"
 [ "${1:-}" = --fresh ] && rm -f "$disk"/{disk.qcow2,vars.fd}
-[ -e "$disk/disk.qcow2" ] || qemu-img create -q -f qcow2 "$disk/disk.qcow2" 80G
+if [ -n "${WEEN_DISK:-}" ]; then
+    # a real disk (dualboot.sh): installs once, the restart at the end closes the machine
+    hd=(-drive "file=$WEEN_DISK,format=raw,if=none,id=hd,cache=none,aio=native,discard=unmap" -device ide-hd,drive=hd,bus=ide.1,bootindex=1 -no-reboot)
+else
+    [ -e "$disk/disk.qcow2" ] || qemu-img create -q -f qcow2 "$disk/disk.qcow2" 80G
+    hd=(-drive "file=$disk/disk.qcow2,if=none,id=hd,discard=unmap" -device virtio-blk-pci,drive=hd,bootindex=1)
+fi
 for dir in /usr/share/edk2/ovmf /usr/share/OVMF /usr/share/edk2/x64; do
     for pair in OVMF_CODE.fd:OVMF_VARS.fd OVMF_CODE_4M.fd:OVMF_VARS_4M.fd OVMF_CODE.4m.fd:OVMF_VARS.4m.fd; do
         if [ -e "$dir/${pair%%:*}" ] && [ -e "$dir/${pair#*:}" ]; then code=$dir/${pair%%:*} vars=$dir/${pair#*:}; break 2; fi
@@ -36,14 +42,14 @@ boot=(-boot menu=on)
 # the empty disk comes first, so the restart after installing already finds the new system on it
 order=2
 [ "${1:-}" = --live ] && order=0
-if [ "${1:-}" = --live ] || [ "$(stat -c %b "$disk/disk.qcow2")" -lt 200000 ]; then
+if [ "${1:-}" = --live ] || [ -n "${WEEN_DISK:-}" ] || [ "$(stat -c %b "$disk/disk.qcow2")" -lt 200000 ]; then
     [ -n "$iso" ] || { say "No WeenOS-*.iso next to this script." "Nincs WeenOS-*.iso a script mellett."; exit 1; }
     boot+=(-drive "file=$iso,format=raw,media=cdrom,readonly=on,if=none,id=cd" -device ide-cd,drive=cd,bootindex=$order)
 fi
 cores=$(($(nproc) / 2)); [ $cores -gt 8 ] && cores=8; [ $cores -lt 2 ] && cores=2
 exec qemu-system-x86_64 -name "Ween OS" -machine q35,accel=kvm:tcg -cpu max -smp $cores -m "${WEEN_RAM:-6G}" \
     -drive "if=pflash,format=raw,readonly=on,file=$code" -drive "if=pflash,format=raw,file=$disk/vars.fd" \
-    -drive "file=$disk/disk.qcow2,if=none,id=hd,discard=unmap" -device virtio-blk-pci,drive=hd,bootindex=1 \
+    "${hd[@]}" \
     -device virtio-vga-gl,xres=1600,yres=900 -display gtk,gl=on,zoom-to-fit=on,grab-on-hover=on,full-screen=on \
     -device qemu-xhci -device usb-tablet -device virtio-net-pci,netdev=net -netdev user,id=net \
     -audiodev pipewire,id=snd -device ich9-intel-hda -device hda-duplex,audiodev=snd -device virtio-rng-pci \

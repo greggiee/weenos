@@ -23,6 +23,16 @@ A script összefűzi az ISO részeit, ellenőrzi a KVM-et, és elindítja a rend
 
 **A „Teljes lemez felhasználása” mindent töröl a kiválasztott lemezről**, ezért előtte ments le mindent, ami fontos.
 
+### A Fedora mellé, második lemezre, pendrive nélkül
+
+Ha van a gépben egy második, nélkülözhető lemez, a Ween OS a futó Fedorából is feltelepíthető rá. A telepítő virtuális gépben fut, amely csak a kiválasztott lemezt látja, így a Fedora lemezéhez nem fér hozzá. A tároló `vm` mappájából indítsd, az ISO az `out` vagy a `vm` mappában legyen:
+
+```bash
+vm/dualboot.sh /dev/LEMEZ
+```
+
+A script a lemezen lévő fájlokat (legfeljebb 5 GB-ot) átmásolja a saját mappádba, és csak azután töröl, hogy beírtad a lemez nevét. A futó rendszer lemezét nem engedi kiválasztani. A végén a Fedora indítómenüjébe is bekerül a **Ween OS**; ha nem választasz, továbbra is a Fedora indul.
+
 ### Fedora lecserélése a saját fájlok megtartásával
 
 Ha a gépen a Fedora szokásos felosztása van, a telepítő le tudja cserélni úgy, hogy a `/home` mappa megmarad:
