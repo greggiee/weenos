@@ -73,14 +73,24 @@ fn current_look(app: &Center) -> &'static Look {
 
 fn home(app: &Center) -> View<'_> {
     let look = current_look(app);
+    // only a live system has this file (livesys-ween)
+    let installer = std::env::home_dir().unwrap_or_default().join(".local/share/applications/liveinst.desktop");
+    let first = if installer.exists() {
+        vec![
+            button::suggested(t("Install Ween OS")).on_press(Message::Open(installer)).into(),
+            button::standard(t("Choose a theme")).on_press(Message::Go(Page::Looks)).into(),
+        ]
+    } else {
+        vec![
+            button::suggested(t("Choose a theme")).on_press(Message::Go(Page::Looks)).into(),
+            button::standard(t("Get games")).on_press(Message::Go(Page::Games)).into(),
+        ]
+    };
     let hero = widget::container(
         widget::column::with_children(vec![
             text::title1(t("Welcome to Ween OS")).size(38).into(),
             text::title4(t("Make it yours. Everything here can be changed later.")).into(),
-            widget::row::with_children(vec![
-                button::suggested(t("Choose a theme")).on_press(Message::Go(Page::Looks)).into(),
-                button::standard(t("Get games")).on_press(Message::Go(Page::Games)).into(),
-            ])
+            widget::row::with_children(first)
             .spacing(10)
             .into(),
         ])

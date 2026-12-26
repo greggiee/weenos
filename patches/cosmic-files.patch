@@ -37,3 +37,18 @@ index 375c1d9..ac8431b 100644
                  }
              }
              Message::Copy(entity_opt) => {
+diff --git a/src/tab.rs b/src/tab.rs
+index b226b39..bc7419e 100644
+--- a/src/tab.rs
++++ b/src/tab.rs
+@@ -3419,7 +3419,9 @@ impl Tab {
+         };
+ 
+         let rows = {
+-            let height_m1 = height.saturating_sub(item_height);
++            // the desktop has to fit without scrolling, with the padding of the grid
++            let padding = if matches!(self.mode, Mode::Desktop) { 2 * space_xxs as usize } else { 0 };
++            let height_m1 = height.saturating_sub(item_height + padding);
+             let rows_m1 = height_m1 / (item_height + grid_spacing as usize);
+             rows_m1 + 1
+         };
