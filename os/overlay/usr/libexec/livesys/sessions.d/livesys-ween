@@ -4,7 +4,7 @@
 cat >> /etc/greetd/cosmic-greeter.toml << END
 [initial_session]
 user = "liveuser"
-command = "cosmic-session"
+command = "start-cosmic"
 END
 
 lang=$(sed -n 's/.*ween\.lang=\([a-zA-Z_]*\):\([^ ]*\).*/\1/p' /proc/cmdline)
