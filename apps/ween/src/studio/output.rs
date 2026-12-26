@@ -10,6 +10,7 @@ use std::{
         Arc, Mutex,
         atomic::{AtomicBool, AtomicU64, Ordering::Relaxed},
     },
+    thread::JoinHandle,
     time::Duration,
 };
 
@@ -112,6 +113,8 @@ pub struct Output {
     kept: Mutex<VecDeque<Piece>>,
     status: Mutex<Status>,
     stopped: AtomicBool,
+    /// Looks out for trouble with a file
+    watcher: Mutex<Option<JoinHandle<()>>>,
     /// Too far behind: leave out pictures until the next whole one
     skipping: AtomicBool,
     pub bytes: AtomicU64,
@@ -139,6 +142,7 @@ impl Output {
             kept: Mutex::default(),
             status: Mutex::default(),
             stopped: AtomicBool::new(false),
+            watcher: Mutex::default(),
             skipping: AtomicBool::new(false),
             bytes: AtomicU64::new(0),
             skipped: AtomicU64::new(0),
@@ -151,7 +155,7 @@ impl Output {
                 }
                 output.open()?;
                 let watched = output.clone();
-                std::thread::spawn(move || watched.watch_file());
+                *output.watcher.lock().unwrap() = Some(std::thread::spawn(move || watched.watch_file()));
             }
             Target::Net(..) => {
                 let watched = output.clone();
@@ -221,7 +225,7 @@ impl Output {
         let Some(bus) = self.bus() else { return };
         self.set(Status::Running);
         while !self.stopped.load(Relaxed) {
-            if let Some(message) = bus.timed_pop_filtered(ClockTime::from_mseconds(500), &[gst::MessageType::Error])
+            if let Some(message) = bus.timed_pop_filtered(ClockTime::from_mseconds(100), &[gst::MessageType::Error])
                 && let gst::MessageView::Error(error) = message.view()
             {
                 self.set(Status::Failed(error.error().message().into()));
@@ -362,6 +366,9 @@ impl Output {
             self.close();
             return Ok(None);
         };
+        // two may not listen to one bus: the other would take the message about the end
+        let watcher = self.watcher.lock().unwrap().take();
+        let _ = watcher.map(JoinHandle::join);
         let bus = self.bus();
         if let Some(pipe) = self.pipe.lock().unwrap().as_ref() {
             for track in &pipe.tracks {

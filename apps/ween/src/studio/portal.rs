@@ -35,6 +35,10 @@ pub async fn open(token: String) -> Result<Opened, String> {
 }
 
 async fn ask(token: String) -> ashpd::Result<Opened> {
+    // otherwise the question of the desktop is about an "unknown app"
+    if let Ok(id) = "org.weenos.Studio".parse() {
+        let _ = ashpd::register_host_app(id).await;
+    }
     let portal = Screencast::new().await?;
     let session = portal.create_session(Default::default()).await?;
     let wish = SelectSourcesOptions::default()

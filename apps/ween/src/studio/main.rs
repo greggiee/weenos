@@ -14,6 +14,7 @@ mod stage;
 mod text;
 mod view;
 
+use std::sync::atomic::Ordering::Relaxed;
 use std::{
     collections::{HashMap, HashSet},
     fmt,
@@ -51,6 +52,11 @@ fn main() -> ExitCode {
     if order.word.as_ref().is_some_and(|word| !WORDS.contains(&word.as_str())) {
         eprintln!("ween-studio [{}]", WORDS.join(" | "));
         return ExitCode::FAILURE;
+    }
+    if order.word.as_ref().is_some_and(|word| word != "show") {
+        // a shortcut must not bring the window in front of a game
+        // SAFETY: nothing else runs yet
+        unsafe { std::env::remove_var("XDG_ACTIVATION_TOKEN") };
     }
     parts::draw_with(false);
     let settings = Settings::default()
@@ -160,6 +166,7 @@ pub enum Message {
     Found(Found),
     Encoders(HashMap<Codec, Option<&'static str>>),
     Awake(Option<zbus::Connection>),
+    Shown(cosmic::iced::window::Id),
     Open(PathBuf),
     Web(&'static str),
     Dismiss,
@@ -211,6 +218,8 @@ pub struct Studio {
     ticks: u32,
     /// While this is held, neither the screen nor the computer falls asleep.
     awake: Option<zbus::Connection>,
+    /// Called from the keyboard, perhaps inside of a game: the window stays out of the way
+    hidden: bool,
     /// Files that are still being completed
     finishing: u32,
     leaving: bool,
@@ -263,6 +272,12 @@ impl Studio {
 
     pub fn resting(&self) -> bool {
         self.film.first().is_some_and(|(_, film)| film.resting())
+    }
+
+    /// Pictures that the computer was too busy for, while something is recorded or streamed.
+    pub fn skipped(&self) -> u64 {
+        let works = !self.film.is_empty() || !self.live.is_empty();
+        self.engine.as_ref().filter(|_| works).map_or(0, |engine| engine.skipped.load(Relaxed))
     }
 
     pub fn kbps(&self) -> u32 {
@@ -338,6 +353,8 @@ impl Studio {
             if let Kind::Screen { token } = &source.kind
                 && !engine.has_screen(source.id)
                 && !self.lost.contains_key(&source.id)
+                // the desktop would ask which screen: only for what is seen now
+                && (!token.is_empty() || project.scene().items.iter().any(|item| item.source == source.id))
                 && self.asked.insert(source.id)
             {
                 let (id, token) = (source.id, token.clone());
@@ -435,6 +452,9 @@ impl Studio {
 
     fn begin(&mut self, purpose: Use, target: output::Target) -> Result<Arc<Output>, String> {
         let engine = self.engine.as_mut().ok_or(t("There is no picture"))?;
+        if self.film.is_empty() && self.live.is_empty() {
+            engine.skipped.store(0, Relaxed);
+        }
         let output = Output::new(target, engine.tracks(purpose))?;
         if let Err(err) = engine.attach(purpose, output.clone()) {
             let _ = output.finish(false);
@@ -524,7 +544,7 @@ impl Studio {
         match word {
             "record" if self.film.is_empty() && self.counting.is_none() => {
                 let wait = self.project.settings.countdown;
-                if self.project.sources.is_empty() {
+                if self.project.scene().items.is_empty() {
                     // straight from the keyboard, before anything was set up
                     let task = self.update(Message::Start(Start::Screen));
                     self.waiting = Some(Order { word: Some(word.into()), rest: vec![] });
@@ -672,6 +692,7 @@ impl Application for Studio {
 
     fn init(core: Core, order: Order) -> (Self, Task<Message>) {
         let project = Project::load();
+        let hidden = order.word.as_ref().is_some_and(|word| word != "show") && !project.scene().items.is_empty();
         let mut app = Self {
             core,
             keys: project::keys(),
@@ -703,6 +724,7 @@ impl Application for Studio {
             waiting: Some(order).filter(|order| order.word.is_some()),
             ticks: 0,
             awake: None,
+            hidden,
             finishing: 0,
             leaving: false,
             project,
@@ -732,7 +754,8 @@ impl Application for Studio {
     }
 
     fn subscription(&self) -> Subscription<Message> {
-        let keys = event::listen_with(|event, status, _| match event {
+        let keys = event::listen_with(|event, status, id| match event {
+            Input::Window(cosmic::iced::window::Event::Opened { .. }) => Some(Message::Shown(id)),
             Input::Keyboard(keyboard::Event::KeyPressed { key, modifiers, .. })
                 if status == event::Status::Ignored =>
             {
@@ -750,11 +773,6 @@ impl Application for Studio {
     fn update(&mut self, message: Message) -> Task<Message> {
         match message {
             Message::Engine(Event::Picture) => {
-                // a workbench wants all the room there is
-                let large = match self.core.main_window_id().filter(|_| self.picture.is_none()) {
-                    Some(id) => cosmic::iced::window::maximize(id, true),
-                    None => Task::none(),
-                };
                 let (width, height) = engine::VIEW;
                 if let Some(data) = self.engine.as_ref().and_then(|engine| engine.view.lock().unwrap().take()) {
                     self.picture = Some(image::Handle::from_rgba(width, height, data));
@@ -768,10 +786,18 @@ impl Application for Studio {
                 if self.asked.is_empty()
                     && let Some(order) = self.waiting.take()
                 {
-                    return Task::batch([large, self.do_word(&order.word.unwrap_or_default(), &order.rest)]);
+                    return self.do_word(&order.word.unwrap_or_default(), &order.rest);
                 }
-                return large;
             }
+            // menus are windows as well
+            Message::Shown(id) if self.core.main_window_id() != Some(id) => {}
+            Message::Shown(id) if self.hidden => {
+                // shortcut: the desktop ignores this until it has drawn the window, nothing tells when
+                return cosmic::iced::Task::future(tokio::time::sleep(Duration::from_millis(600)))
+                    .then(move |()| cosmic::iced::window::minimize(id, true));
+            }
+            // a workbench wants all the room there is
+            Message::Shown(id) => return cosmic::iced::window::maximize(id, true),
             Message::Engine(Event::Loud(id, decibels)) => {
                 let now = ((decibels as f32 + 60.0) / 60.0).clamp(0.0, 1.0);
                 let shown = self.loud.entry(id).or_default();

@@ -239,10 +239,26 @@ pub fn install_epic() -> Result<(), String> {
     Ok(())
 }
 
+/// The name by which the rest of the system recognises an app, in questions about permissions for one.
+fn unit_of(entry: &str) -> String {
+    let name = Path::new(entry).file_stem().unwrap_or_default().to_string_lossy();
+    let keep = |c: char| c.is_ascii_alphanumeric() || matches!(c, ':' | '_' | '.');
+    let mut unit = String::from("app-ween-");
+    for c in name.bytes() {
+        if keep(c.into()) { unit.push(c.into()) } else { unit += &format!("\\x{c:02x}") }
+    }
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default();
+    format!("{unit}-{}.scope", now.as_nanos())
+}
+
 /// Starts an app on its own, so that it outlives the shell that started it.
-pub fn open_apart(path: &Path) {
+/// With the token, the window of an app that runs already may come to the front.
+pub fn open_apart(path: &Path, token: Option<String>) {
     let path = path.to_string_lossy();
-    start("systemd-run", &["--user", "--scope", "--slice=app.slice", "--quiet", "--collect", "gio", "launch", &path]);
+    let token = format!("XDG_ACTIVATION_TOKEN={}", token.unwrap_or_default());
+    let unit = format!("--unit={}", unit_of(&path));
+    let apart = ["--user", "--scope", "--slice=app.slice", "--quiet", "--collect", &unit];
+    start("systemd-run", &[&apart[..], &["env", &token, "gio", "launch", &path]].concat());
 }
 
 /// Starts a desktop entry, or shows a folder.
@@ -263,6 +279,12 @@ mod tests {
         let list = parse_updates("bash 5.3 updates\nween 1.1 ween\nbash 5.3 updates\nbroken\n");
         assert_eq!(list.len(), 2);
         assert!(list[0].ween && list[1].name == "bash");
+    }
+
+    #[test]
+    fn units_carry_the_name_of_the_app() {
+        assert!(unit_of("/usr/share/applications/org.weenos.Studio.desktop").starts_with("app-ween-org.weenos.Studio-"));
+        assert!(unit_of("/a/steam-é.desktop").starts_with("app-ween-steam\\x2d\\xc3\\xa9-"));
     }
 
     #[test]

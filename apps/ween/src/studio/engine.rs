@@ -67,6 +67,8 @@ pub struct Engine {
     /// Counts scene changes, so that a new one stops the one before
     change: Arc<AtomicU64>,
     pub view: View,
+    /// Pictures that a busy computer has left out
+    pub skipped: Arc<AtomicU64>,
 }
 
 /// Streams and recordings have different wishes.
@@ -287,7 +289,9 @@ impl Engine {
             settings: settings.clone(),
             change: Arc::default(),
             view,
+            skipped: Arc::default(),
         };
+        keep_up(&engine.mixer, fps, engine.skipped.clone());
         engine.pipeline.set_state(gst::State::Playing).map_err(|_| "The graphics card does not play along")?;
         Ok((engine, events))
     }
@@ -789,6 +793,31 @@ impl Drop for Engine {
     }
 }
 
+/// Without this, the pictures of an overloaded computer would come later and later, and end before
+/// the sound does. The mixer leaves some out as soon as it hears that they are late.
+fn keep_up(mixer: &gst::Element, fps: u32, skipped: Arc<AtomicU64>) {
+    let last = AtomicU64::new(0);
+    let Some(way_out) = mixer.static_pad("src") else { return };
+    let mixer = mixer.downgrade();
+    way_out.add_probe(gst::PadProbeType::BUFFER, move |pad, info| {
+        let time = info.buffer().and_then(|buffer| buffer.pts());
+        let now = mixer.upgrade().and_then(|mixer| mixer.current_running_time());
+        if let (Some(time), Some(now)) = (time, now) {
+            let before = last.swap(time.nseconds(), Relaxed);
+            let missing = (time.nseconds().saturating_sub(before) * u64::from(fps) + 500_000_000) / 1_000_000_000;
+            if before > 0 && missing > 1 {
+                skipped.fetch_add(missing - 1, Relaxed);
+            }
+            let late = now.saturating_sub(time);
+            if late > gst::ClockTime::from_mseconds(250) {
+                let late = late.nseconds() as i64;
+                pad.send_event(gst::event::Qos::new(gst::QOSType::Underflow, 2.0, late, time));
+            }
+        }
+        gst::PadProbeReturn::Ok
+    });
+}
+
 fn put(pads: &Mutex<HashMap<u32, gst::Pad>>, places: &[Placed], (width, height): (u32, u32)) {
     let (width, height) = (width as f32, height as f32);
     for (id, pad) in pads.lock().unwrap().iter() {
@@ -1042,6 +1071,8 @@ mod tests {
         engine.attach(Use::File, memory.clone()).unwrap();
         moving(&engine, "with a file");
         engine.attach(Use::Stream, net.clone()).unwrap();
+        let tall = Output::new(Target::File(folder.join("tall.mkv")), engine.tracks(Use::Upright)).unwrap();
+        engine.attach(Use::Upright, tall.clone()).unwrap();
         moving(&engine, "with a stream");
         wait(2.5);
         let (from, to) = (project.scenes[0].clone(), project.scenes[1].clone());
@@ -1064,7 +1095,13 @@ mod tests {
         engine.detach(Use::File, &file);
         engine.detach(Use::Stream, &net);
         net.finish(false).unwrap();
+        engine.detach(Use::Upright, &tall);
+        let end = Instant::now();
         let film = file.finish(true).unwrap().unwrap();
+        let tall = tall.finish(true).unwrap().unwrap();
+        assert!(end.elapsed().as_secs() < 5, "{:?} to finish", end.elapsed());
+        println!("{} {}", tall.display(), probe(&tall));
+        assert!(probe(&tall).contains("width=608|height=1080"));
         println!("{} {}", film.display(), probe(&film));
         wait(1.0);
         let clip = memory.save(folder.join("clip.mkv"), false).unwrap().unwrap();

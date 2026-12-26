@@ -120,6 +120,7 @@ pub fn header(app: &Studio) -> Vec<View<'_>> {
         panel("view-list-symbolic", t("Sources and chat"), settings.show_side, |project| {
             project.settings.show_side ^= true;
         }),
+        small("network-wireless-symbolic", t("Streaming"), Some(Message::Drawer(Some(Drawer::Stream)))),
         small("emblem-system-symbolic", t("Settings"), Some(Message::Drawer(Some(Drawer::Settings)))),
     ]
 }
@@ -129,17 +130,19 @@ pub fn window(app: &Studio) -> View<'_> {
     let mut middle = widget::column::with_capacity(4).spacing(12).width(Length::Fill);
     if let Some(note) = &app.note {
         let name = if note.good { "emblem-ok-symbolic" } else { "dialog-warning-symbolic" };
-        let mut row = widget::row::with_children(vec![
-            sign(name, 20),
-            text::body(note.text.clone()).width(Length::Fill).into(),
-        ]);
+        // the buttons go below when the window is narrow
+        let mut parts: Vec<View<'_>> = vec![widget::container(text::body(note.text.clone())).padding([6, 0]).into()];
         if let Some(file) = &note.file {
-            row = row.push(button::standard(t("Play")).on_press(Message::Open(file.clone())));
+            parts.push(button::standard(t("Play")).on_press(Message::Open(file.clone())).into());
             if let Some(folder) = file.parent() {
-                row = row.push(button::standard(t("Show in folder")).on_press(Message::Open(folder.into())));
+                parts.push(button::standard(t("Show in folder")).on_press(Message::Open(folder.into())).into());
             }
         }
-        row = row.push(button::icon(icon::from_name("window-close-symbolic").size(16)).on_press(Message::Dismiss));
+        let row = widget::row::with_children(vec![
+            sign(name, 20),
+            widget::flex_row(parts).row_spacing(8).column_spacing(12).width(Length::Fill).into(),
+            button::icon(icon::from_name("window-close-symbolic").size(16)).on_press(Message::Dismiss).into(),
+        ]);
         middle = middle.push(card(row.spacing(12).align_y(Alignment::Center)));
     }
     middle = middle.push(picture(app));
@@ -390,7 +393,7 @@ fn controls(app: &Studio) -> View<'_> {
     } else {
         row.push(large("document-open-recent-symbolic", t("Keep the last moments").into(), None, Message::Replay(true)));
     }
-    let mut column = widget::column::with_capacity(2).spacing(8).push(widget::flex_row(row).row_spacing(10).column_spacing(10));
+    let mut column = widget::column::with_capacity(2).spacing(8).push(widget::flex_row(row).row_spacing(10).column_spacing(10).align_items(Alignment::Center));
     for live in &app.live {
         let crate::output::Target::Net(id, _) = &live.to else { continue };
         let name = app.project.targets.iter().find(|target| target.id == *id).map_or("", |target| t(target.service.name()));
@@ -406,6 +409,15 @@ fn controls(app: &Studio) -> View<'_> {
             line += &format!(" · {} {skipped}", t("Pictures left out:"));
         }
         column = column.push(text::caption(line));
+    }
+    let skipped = app.skipped();
+    // a few at the beginning are nothing to worry about
+    if skipped > 30 {
+        let advice = t("The computer cannot keep up. A smaller picture or fewer pictures per second help.");
+        column = column.push(text::caption(format!("{} {skipped}. {advice}", t("Pictures left out:"))));
+    } else if app.live.is_empty() {
+        // keeps the buttons where they are when a stream begins or ends
+        column = column.push(text::caption(" "));
     }
     column.into()
 }
@@ -432,7 +444,9 @@ fn chat(app: &Studio) -> View<'_> {
         .on_input(|name| edit("channel", move |project| project.settings.channel = name.clone()));
     let mut lines = widget::column::with_capacity(app.lines.len()).spacing(6).padding([0, 10, 0, 0]);
     for line in &app.lines {
-        let [r, g, b] = line.color;
+        // some names are dark blue or yellow, and have to be read on every theme
+        let ground = if theme::active().cosmic().is_dark { 255.0 } else { 0.0 };
+        let [r, g, b] = line.color.map(|part| (f32::from(part) * 0.6 + ground * 0.4) as u8);
         lines = lines.push(
             widget::column::with_children(vec![
                 text::caption_heading(line.name.clone()).class(theme::Text::Color(Color::from_rgb8(r, g, b))).into(),
@@ -974,7 +988,6 @@ fn all_settings(app: &Studio) -> View<'_> {
                 .add(settings::item(t("Record"), text::body("Super + Alt + R")))
                 .add(settings::item(t("Save the last moments"), text::body("Super + Alt + C")))
                 .add(settings::item(t("Microphone on or off"), text::body("Super + Alt + M"))),
-        )
-        .push(button::standard(t("Streaming")).on_press(Message::Drawer(Some(Drawer::Stream))));
+        );
     column.into()
 }

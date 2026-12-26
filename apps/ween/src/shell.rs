@@ -18,6 +18,7 @@ use cosmic::{
         futures::{SinkExt, channel::mpsc},
         keyboard::{self, Key, key::Named},
         mouse,
+        platform_specific::shell::commands::activation,
         runtime::platform_specific::wayland::{
             CornerRadius,
             layer_surface::{IcedMargin, IcedOutput, SctkLayerSurfaceSettings},
@@ -115,6 +116,8 @@ pub enum Message {
     Press(window::Id),
     Move(Point),
     Release,
+    /// The app, and the permission to come to the front
+    Go(PathBuf, Option<String>),
     Nothing,
 }
 
@@ -356,8 +359,9 @@ impl Desk {
     }
 
     fn launch(&mut self, entry: PathBuf) -> Task<Message> {
-        system::open_apart(&entry);
-        self.close_menu()
+        let token = activation::request_token(Some(Self::APP_ID.into()), None);
+        let open = token.map(move |token| cosmic::Action::App(Message::Go(entry.clone(), token)));
+        Task::batch([open, self.close_menu()])
     }
 
     /// Ink, accent and ground for what is drawn by hand.
@@ -593,6 +597,7 @@ impl Application for Desk {
                 }
             }
             Message::Open(path) => return self.launch(path),
+            Message::Go(path, token) => system::open_apart(&path, token),
             Message::Aside(index) => self.aside = if self.aside == index { None } else { index },
             Message::Pin(index) => {
                 if let Some(app) = self.apps.get(index) {
