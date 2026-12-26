@@ -3,5 +3,5 @@
 set -eu
 [ -n "${INHIBITED:-}" ] || INHIBITED=1 exec systemd-inhibit --what=shutdown:sleep --who="Ween OS" --why="Updating" "$0"
 dnf -q -y --refresh upgrade < /dev/null
-flatpak update -y --noninteractive --system || true
+[ -z "$(flatpak list --system --columns=application)" ] || flatpak update -y --noninteractive --system || true
 exec /usr/libexec/ween/check-updates

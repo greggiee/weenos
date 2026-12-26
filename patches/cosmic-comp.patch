@@ -141,6 +141,39 @@ index 0000000..466b4cb
 +        assert_eq!(c.time(Duration::from_millis(100)), Duration::from_millis(400));
 +    }
 +}
+diff --git a/src/backend/kms/mod.rs b/src/backend/kms/mod.rs
+index df06dd6..af86041 100644
+--- a/src/backend/kms/mod.rs
++++ b/src/backend/kms/mod.rs
+@@ -53,6 +53,7 @@ use surface::GbmDrmOutput;
+ use tracing::{debug, error, info, warn};
+ 
+ use std::{
++    borrow::BorrowMut,
+     collections::{HashMap, HashSet},
+     path::Path,
+     sync::{Arc, RwLock, atomic::AtomicBool},
+@@ -67,7 +68,7 @@ use device::*;
+ pub(crate) use surface::Surface;
+ pub use surface::Timings;
+ 
+-use super::render::{CLEAR_COLOR, CursorMode, output_elements};
++use super::render::{CLEAR_COLOR, CursorMode, init_shaders, output_elements};
+ 
+ #[derive(Debug)]
+ pub struct KmsState {
+@@ -361,7 +362,10 @@ fn software_renderer() -> anyhow::Result<GlowRenderer> {
+         .ok_or_else(|| anyhow::anyhow!("no EGL device found with `EGL_MESA_device_software`"))?;
+     let display = unsafe { EGLDisplay::new(device)? };
+     let context = EGLContext::new(&display)?;
+-    unsafe { Ok(GlowRenderer::new(context)?) }
++    let mut renderer = unsafe { GlowRenderer::new(context)? };
++    // window captures are drawn with this renderer too, and frosted windows need the shaders
++    init_shaders(renderer.borrow_mut())?;
++    Ok(renderer)
+ }
+ 
+ fn init_udev(
 diff --git a/src/backend/render/cursor.rs b/src/backend/render/cursor.rs
 index 54b8c90..b282eba 100644
 --- a/src/backend/render/cursor.rs

@@ -18,7 +18,7 @@ box() { podman run --rm --security-opt label=disable -v "$here:/w" -v "$cache:/c
 podman image exists ween-builder || podman build -t ween-builder os/builder
 
 apps() {
-    while read -r name repo commit; do
+    while read -r name repo commit args; do
         dir=$cache/src/$name
         if [ ! -d "$dir" ]; then
             git clone -q "$repo" "$dir"
@@ -26,7 +26,7 @@ apps() {
             git -C "$dir" apply "$here/patches/$name.patch"
             rm -f "$dir"/rust-toolchain{,.toml}
         fi
-        box -w "/c/src/$name" -e "CARGO_TARGET_DIR=/c/target/$name" ween-builder cargo build --release
+        box -w "/c/src/$name" -e "CARGO_TARGET_DIR=/c/target/$name" ween-builder cargo build --release $args
     done < patches/sources
     box -w /w/apps/ween -e CARGO_TARGET_DIR=/c/target/ween -e RUSTFLAGS=-Clink-arg=-fuse-ld=mold ween-builder cargo build --release
 }
@@ -57,6 +57,8 @@ rpms() {
     if [ ! -e "$cache/prizma/version" ]; then
         curl -fsIL -o /dev/null -w '%{url_effective}' https://github.com/greggiee/prizma/releases/latest | sed 's|.*/v||' > "$cache/prizma/version"
     fi
+    # the files around the patched programs come from Fedora's own packages
+    [ -d "$cache/fedora" ] || box ween-builder dnf -y download --destdir /c/fedora 'cosmic-files-1.12.0*' 'cosmic-greeter-1.12.0*'
     box -v "$key:/k" -e "REL=$rel" -e "VERSION=$version" ween-builder bash /w/os/rpms.sh
 }
 

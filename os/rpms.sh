@@ -5,7 +5,11 @@ stage=/tmp/stage
 mkdir -p $stage/usr/{bin,share/{ween,backgrounds,icons,cosmic,applications,metainfo,plymouth/themes/ween}}
 cp -a /w/os/overlay/. $stage/
 src=/c/src
-for app in cosmic-comp cosmic-panel cosmic-term cosmic-store; do install -m755 /c/target/$app/release/$app $stage/usr/bin/; done
+for rpm in /c/fedora/*.x86_64.rpm; do bsdtar -xf $rpm -C $stage --exclude ./usr/lib/.build-id; done
+for app in cosmic-comp cosmic-panel cosmic-term cosmic-store cosmic-files cosmic-greeter; do
+    install -m755 /c/target/$app/release/$app $stage/usr/bin/
+done
+install -m755 /c/target/cosmic-files/release/cosmic-files-applet $stage/usr/bin/
 install -m755 /c/target/ween/release/ween $stage/usr/bin/
 install -m755 /c/umu-run $stage/usr/bin/umu-run
 

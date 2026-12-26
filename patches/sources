@@ -2,3 +2,5 @@ cosmic-comp https://github.com/pop-os/cosmic-comp 0681eaf68324d2afd8cac175d1e10a
 cosmic-term https://github.com/pop-os/cosmic-term 92b3fb5451e28d27059c2adc5379b6aee420b8c9
 cosmic-store https://github.com/pop-os/cosmic-store 9a89876261fda1db95f9cf03b6d8f852efa8d0be
 cosmic-panel https://github.com/pop-os/cosmic-panel 7e3dc12e50d80181b8f935a33e5896e3a76ec096
+cosmic-files https://github.com/pop-os/cosmic-files f120c0cc6f994b577e88943f7cd98dd561561400 -p cosmic-files -p cosmic-files-applet
+cosmic-greeter https://github.com/pop-os/cosmic-greeter d01786a53f82e1f1ad1fa9ca1634f0a4906fd84c

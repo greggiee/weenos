@@ -56,6 +56,32 @@ Requires:       flatpak
 %description -n cosmic-store
 The COSMIC store in the glass look of Ween OS.
 
+%package -n cosmic-files
+Epoch:          1
+Version:        %{cosmic}
+Summary:        COSMIC file manager that opens packages with the installer of Ween OS
+Requires:       cosmic-icon-theme gvfs gvfs-fuse xdg-utils
+Recommends:     gvfs-nfs gvfs-smb
+
+%description -n cosmic-files
+The COSMIC file manager. A double click on a package or an archive goes to the
+default app instead of the unpacking window.
+
+%package -n cosmic-greeter
+Epoch:          1
+Version:        %{cosmic}
+Summary:        COSMIC login screen with the Ween wallpaper
+Requires:       cosmic-comp >= 1.12.0 cosmic-icon-theme dbus fprintd-pam greetd greetd-selinux pam
+
+%description -n cosmic-greeter
+The COSMIC login screen. It shows a Ween wallpaper until somebody has chosen their own.
+
+%post -n cosmic-greeter
+%systemd_post cosmic-greeter.service cosmic-greeter-daemon.service
+
+%preun -n cosmic-greeter
+%systemd_preun cosmic-greeter.service cosmic-greeter-daemon.service
+
 %install
 cp -a %{stage}/. %{buildroot}/
 find %{buildroot}/usr/share/icons -name .icon-theme.cache -delete
@@ -133,3 +159,23 @@ ln -sfn /dev/null '/etc/systemd/user/app-com.system76.CosmicInitialSetup@autosta
 /usr/bin/cosmic-store
 /usr/share/applications/com.system76.CosmicStore.desktop
 /usr/share/metainfo/com.system76.CosmicStore.metainfo.xml
+
+%files -n cosmic-files
+/usr/bin/cosmic-files*
+/usr/share/applications/com.system76.CosmicFiles.desktop
+/usr/share/metainfo/com.system76.CosmicFiles.metainfo.xml
+/usr/share/thumbnailers/com.system76.CosmicFiles.thumbnailer
+/usr/share/icons/hicolor/*x*/apps/com.system76.CosmicFiles.svg
+/usr/share/doc/cosmic-files
+/usr/share/licenses/cosmic-files
+
+%files -n cosmic-greeter
+/usr/bin/cosmic-greeter*
+%config(noreplace) /etc/greetd/cosmic-greeter.toml
+/usr/lib/pam.d/cosmic-greeter
+/usr/lib/systemd/system/cosmic-greeter*.service
+/usr/lib/sysusers.d/cosmic-greeter.conf
+/usr/lib/tmpfiles.d/cosmic-greeter.conf
+/usr/share/dbus-1/system.d/com.system76.CosmicGreeter.conf
+/usr/share/doc/cosmic-greeter
+/usr/share/licenses/cosmic-greeter

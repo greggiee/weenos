@@ -389,6 +389,7 @@ fn look_into_folder(found: &mut Found) -> Result<()> {
         let hint = id_of(&found.name).replace('-', "");
         found.program = pick_program(&folder, &programs, &hint)
             .or_else(|| find_program(&folder, &hint))
+            .or_else(|| find_program(&folder, &format!("{hint}.sh")))
             .or_else(|| find_program(&folder, "start.sh"))
             .or_else(|| find_program(&folder, "run.sh"));
     }
@@ -397,7 +398,9 @@ fn look_into_folder(found: &mut Found) -> Result<()> {
         Kind::Icons
     } else if source && entry.is_none() && programs.is_empty() && exes.is_empty() {
         Kind::Source
-    } else if found.program.is_some() && (!programs.is_empty() || entry.is_some()) {
+    } else if found.program.is_some()
+        && (!programs.is_empty() || entry.is_some() || exes.is_empty())
+    {
         Kind::App
     } else if !exes.is_empty() {
         let hint = id_of(&found.name).replace('-', "");
@@ -785,6 +788,10 @@ mod tests {
         assert_eq!(pack("letters.zip", &[("a.ttf", vec![1])]).kind, Kind::Fonts);
         assert_eq!(pack("cur.tar.gz", &[("Cur/index.theme", vec![1])]).kind, Kind::Icons);
         assert_eq!(pack("game.zip", &[("Game/game.exe", b"MZ..".to_vec())]).kind, Kind::Windows);
+        let script = pack("tool-1.2.tgz", &[("tool/bin/tool", b"#!/bin/sh".to_vec()), ("tool/a.jar", vec![1])]);
+        assert_eq!((script.kind, script.program), (Kind::App, Some("tool/bin/tool".into())));
+        let both = [("g/start.sh", b"#!/bin/sh".to_vec()), ("g/g.exe", b"MZ..".to_vec())];
+        assert_eq!(pack("both.zip", &both).kind, Kind::Windows);
         assert_eq!(pack("photos.zip", &[("a.jpg", vec![1])]).kind, Kind::Files);
         fs::remove_dir_all(root).unwrap();
     }

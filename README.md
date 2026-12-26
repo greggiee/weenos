@@ -1,64 +1,72 @@
-# Ween OS · Borealis
+# Ween OS
 
-Fedora 45-re épülő, játékra szánt kísérleti rendszer x86-64 gépekhez. A Ween Store, a beállítások, az Orbit Rush, az értesítések és a Live grafikus környezet Rustban készültek. Az alap a Fedora Linux kernelével és csomagjaival működik.
+Játékra szánt, folyékony üveg külsejű Linux, amelyet Windowsról és macOS-ről jövet is azonnal ismerősnek érzel. Fedora 45 az alapja, a felülete a Rustban írt COSMIC, saját üveghatással, animációkkal és beállítóközponttal.
 
-![Ween Store a QEMU virtuális gépben](docs/Ween-Store.png)
+![A Ween OS asztala](docs/desktop.jpg)
 
-## Egérjavítás a 0.1.1-es verzióban
+## Kipróbálás virtuális gépben
 
-A Live környezet futás közben is felismeri a későn csatlakozó vagy újracsatlakoztatott mutatóeszközöket. A QEMU alapértelmezett eszköze VirtIO tablet. Ha másik módra van szükséged, az új csomagban használhatod a `bash Live.sh --ps2` vagy a `bash Live.sh --usb` parancsot. A régi példányt előbb állítsd le az F8, majd az Enter megnyomásával. A profil megmarad.
-
-## Kétféle próba
-
-| | Live | Desktop |
-| --- | --- | --- |
-| Indítás | Önálló ISO, BIOS vagy UEFI | Fedora Everything 45 netinstall + Ween kiegészítő lemez |
-| Felület | Rust, Cairo és DRM/KMS | GNOME Wayland, Dash to Dock, natív Rust Store |
-| Játék | Beépített Orbit Rush | GameMode, Gamescope, MangoHud, Mesa, Vulkan és telepíthető kliensek |
-| Fiók | Jelszó nélküli vendégprofil | Fedora-fiókok, GDM, képernyőzár |
-| Kapcsolat | Offline, opcionális perzisztens lemez | Hálózati telepítés, Flatpak és Fedora-frissítések |
-| Állapot | QEMU-ban indítva és tesztelve | A csomag és a telepítési profil elkészült, a teljes telepítés ellenőrzésre vár |
-
-**Ha a kész VM-csomagot használod**, csomagold ki, majd a WeenOS mappában futtasd a `bash Live.sh` parancsot. A [magyar útmutató](docs/INDITAS.txt) tartalmazza a gyorsbillentyűket és a külön telepíthető Desktop indítását is. A GitHub forrásarchívum a képépítő szkripteket tartalmazza.
-
-**Próbáld ki** az F5 menüben a nyolc színt, a lebegő dokkot, a tálcát és az oldalsávot. A kurzorméret, az áttetszőség, a mozgás, a terminálbetű és a profil felhasználónként menthető. A fő menüpontok nyolc nyelven érhetők el. Egyes részletes leírások magyarul és angolul készültek. A teljes rendszer nyelvét a GNOME nyelvi beállításaiban választhatod ki. A háttér elmosása a Ween felületen a mellékelt háttérképből készül. Külső alkalmazások megjelenését az adott program és a GNOME témája határozza meg.
-
-## Építés a forrásból
-
-A referencia-környezet Fedora Workstation 45 x86-64, a telepített kernellel és a hozzá tartozó Bochs DRM modullal. A Live építés helyi, megbízható Fedora rendszerfájlokat használ. A csomaglistát a `vm/build.sh` határozza meg. A kész képben a `/usr/share/ween/packages.txt` tartalmazza az eredeti Fedora-csomagok és forrás-RPM-ek nevét. A kernel és a rendszerkönyvtárak saját licencei érvényesek.
+1. A [kiadások](https://github.com/greggiee/weenos/releases/latest) közül töltsd le egy mappába az összes `WeenOS-…iso…` fájlt és a `start.sh`-t.
+2. Indítsd el:
 
 ```bash
-sudo dnf install rust cargo gcc make cairo libdrm sdl2-compat rsms-inter-fonts \
-  liberation-mono-fonts grub2-tools grub2-pc-modules grub2-efi-x64-modules \
-  genisoimage mtools dosfstools cpio zstd xz procps-ng kmod util-linux \
-  qemu-system-x86 qemu-ui-gtk qemu-img edk2-ovmf e2fsprogs rpm-build \
-  python3-kickstart desktop-file-utils zip unzip distribution-gpg-keys
-make live
-bash vm/Live.sh
+bash start.sh
 ```
 
-A Cargo-fordítás offline működik. Másik telepített kernel a `KVER` környezeti változóval adható meg. A Live munkamenet a vendégben 1000-es felhasználóként indul. Az alapértelmezett QEMU-indító külön címkézett virtuális adatlemezt ad hozzá. Az indító nem igényel rendszergazdai jogot.
+A script összefűzi az ISO részeit, ellenőrzi a KVM-et, és elindítja a rendszert telepítés nélkül. A gépeden semmi sem változik, a virtuális lemez a `~/.local/share/ween-vm` mappába kerül. Ha a virtuális gépben telepíted, legközelebb már a telepített rendszer indul. Az ISO-t a `--live`, a tiszta kezdést a `--fresh` kapcsoló adja vissza.
 
-| Parancs | Eredmény |
+## Telepítés igazi gépre
+
+1. Írd az ISO-t egy legalább 8 GB-os pendrive-ra (Fedora Media Writer, Ventoy vagy `dd`).
+2. Indítsd róla a gépet. A Secure Boot bekapcsolva maradhat.
+3. Próbáld ki, és ha tetszik, kattints a **Ween OS telepítése** ikonra.
+
+**A telepítő törli a kiválasztott lemezt**, ezért előtte ments le mindent, ami fontos.
+
+## Mit tud?
+
+| | |
 | --- | --- |
-| `make test` | Rust-tesztek, SDL tesztmegjelenítő, sémák, értesítési teszt |
-| `make smoke` | QEMU BIOS és OVMF, egérmozgatás, kattintás és újracsatlakoztatás |
-| `make verify` | Fejlesztői RPM, a Fedora Kickstart ellenőrzése, Setup-lemez és tartalomellenőrzés |
-| `make pack` | `out/WeenOS-0.1.1-VM.zip` a két lemezzel, útmutatóval, SHA-256 listával és indítókkal |
-| `cargo run --features desktop` | A natív Store ablak megnyitása fejlesztéshez |
+| **Folyékony üveg** | A felületek megtörik, elmossák és színeikre bontják a mögöttük lévő képet. A fénytörés, a perem, a színszóródás, a telítettség és a szemcse külön csúszkán állítható. |
+| **Animációk** | Az ablakok dzsinnként folynak a dokkba, és többféle módon jelennek meg és tűnnek el. A stílus és a sebesség választható. |
+| **Elrendezések** | Nyolc kész elrendezés, köztük Mac-, Windows- és konzolszerű. Utána minden sáv szabadon áthelyezhető. |
+| **Témák** | Összehangolt színek, háttérképek, ikonok és saját egérmutatók, világos és sötét változatban. |
+| **Bármit megnyit** | Dupla kattintás egy `tar.gz`, `zip`, `deb`, `rpm`, `AppImage`, `flatpak` vagy `exe` fájlra: a rendszer megnézi, mi van benne, és egy gombbal telepíti. |
+| **Ween Store** | Flathub és Fedora egy helyen. |
+| **Ween Terminal** | Mozgó fények, sikló kurzor, szikrák. Mindegyik kikapcsolható. |
+| **Játékok** | Steam és GameMode előre telepítve. Az Epic Games Launchert (Fortnite) a Ween Center tölti le az Epictől. |
+| **Illesztőprogramok** | AMD és Intel azonnal megy. Az NVIDIA zárt drivere egy kattintás a Ween Centerben. |
+| **Prizma** | Ez az alapértelmezett böngésző. |
+| **Frissítés** | A rendszer magától keresi az új változatot, szól, ha talált, és egy kattintással telepíti. |
 
-A fejlesztői RPM nincs aláírva. A telepítőlemezhez a build kibontja, majd a telepítőprofil a becsomagolt állományok ellenőrzőösszegét vizsgálja. A telepítőben a céllemezt az ember választja ki. A `Desktop.sh` új, üres qcow2-t használ. Az automatikus letöltő Fedora 45-ös kulcscsomagot igényel. A saját ISO-t megadó felhasználónak a Fedora eredetét és ellenőrzőösszegét már előzetesen ellenőriznie kell.
+![Elrendezések és témák](docs/layouts.jpg)
 
-## Játékok, illesztőprogramok, frissítések
+## Amit érdemes tudni
 
-A Desktop Store a felhasználó jóváhagyása után a Flathubról telepít. A Steam, Heroic, Lutris, Prism Launcher, OBS Studio, Discord és Bottles közvetlenül elérhető. A játékprofil az érintett kliensekhez a GameMode indítót használja. A játékok tényleges támogatása címenként, hardverenként és az anti-cheat követelményei szerint eltér. A projekt nem tartalmaz kereskedelmi játékfájlokat.
+- **Fortnite virtuális gépben nem indul**, mert az Easy Anti-Cheat nem engedi. Igazi gépen a Fedora aláírt kernele fut, az Epic által kért beállításokkal.
+- **NVIDIA kártyával** a zárt drivert a gép saját kulcsa írja alá, amelyet az első újraindításkor jóvá kell hagyni (a jelszó `ween`). Hogy az Easy Anti-Cheat ezt minden esetben elfogadja-e, azt még senki sem próbálta ki Ween OS-en.
+- Az első kiadást QEMU-ban teszteltük, igazi gépen még nem.
 
-A Desktop profil az AMD, Intel és NVIDIA firmware-t, a Fedora kernel nyílt meghajtóit, valamint 32 és 64 bites Mesa és Vulkan csomagokat kér. NVIDIA esetén a Rendszer lap a GNOME Software megfelelő keresését nyitja. A gyártói zárt driver külön telepítést igényelhet. A profil nem kapcsolja ki a Secure Bootot, és nem ír át a felhasználó gépén indítási kulcsokat.
+## Építés forrásból
 
-A [Fortnite Linux béta](https://www.epicgames.com/help/c-34254770/c-33726977/can-i-play-fortnite-on-linux-a22610900) a hivatalos Epic Games Launcherrel és Protonnal használható, ha a gép megfelel az [Epic követelményeinek](https://onlineservices.epicgames.com/news/introducing-easy-anti-cheat-linux-v2). A Store helyi állapotjelzései részlegesek. A TPM, a Secure Boot, a kernel és az IOMMU jelzései önmagukban nem igazolják a kompatibilitást. A helyi Fortnite virtuális gépen nem támogatott. A Store a felhős alternatívát is megnyitja.
+Podman és nagyjából 40 GB szabad hely kell hozzá, rendszergazdai jog nem.
 
-A GNOME Software kezeli a Fedora csomagfrissítéseit. A Ween Desktop munkamenetében egy systemd felhasználói időzítő belépés után, majd hatóránként lekérdezi a nyilvános GitHub Releases legfrissebb stabil kiadását. A `vMAJOR.MINOR.PATCH` címkéjű új verzióról egyszer értesít. Egy egyszerű commit vagy egy előzetes kiadás nem indít értesítést. Az értesítő nem telepít letöltött kódot. Egyedi Ween-frissítéshez új build és tényleges GitHub Release kell.
+```bash
+./build.sh
+```
 
-## Ellenőrzés és korlátok
+Az eredmény az `out/` mappába kerül. Egy-egy lépés külön is futtatható, például `./build.sh rpms image iso`.
 
-A Live ISO tesztje QEMU Standard VGA, VirtIO tablet, USB tablet és PS/2 mód, 2 vCPU és 1 GiB mellett futott. A teszt érinti az ablakokat, egeret, témaváltást, tálcát, parancsfuttatást, játékot, leállítást és mentett profilt. A teljes Desktop hálózati telepítése, fizikai GPU-k, valódi játékfiókok és a kiadások éles terítése még nincsenek végigtesztelve. A Live rendszer virtuális gépes tesztelésre való. Ezt az alfát ne használd az elsődleges rendszered helyett.
+| Mappa | Tartalom |
+| --- | --- |
+| `apps/ween` | Ween Center, a telepítő és az illesztőprogram-kezelő (Rust) |
+| `patches` | A COSMIC programjainak módosításai |
+| `art` | Az ikonok, egérmutatók és háttérképek rajzolója |
+| `os` | Csomagok, rendszerkép, ISO, frissítések |
+| `vm` | A virtuális gépes indító |
+
+Új kiadás után az `os/publish.sh v1.0.1` teszi elérhetővé a csomagokat, amelyeket minden telepített Ween OS magától megtalál.
+
+## Licenc
+
+GPL-3.0-only. A Fedora, a COSMIC és a többi csomag a saját licence szerint használható.

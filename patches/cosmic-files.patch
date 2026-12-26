@@ -1,0 +1,21 @@
+diff --git a/src/app.rs b/src/app.rs
+index 375c1d9..b81ffbd 100644
+--- a/src/app.rs
++++ b/src/app.rs
+@@ -809,6 +809,16 @@ impl App {
+             groups.entry(mime).or_default().push(path);
+         }
+ 
++        // A default app for packages goes first: it knows whether there is a program inside
++        groups.retain(|mime, paths| {
++            let package = *mime == "application/vnd.appimage"
++                || supported_archive_types.iter().any(|t| *mime == *t);
++            !(package && self.launch_from_mime_cache(mime, paths))
++        });
++        if groups.is_empty() {
++            return Task::none();
++        }
++
+         if all_archives {
+             // Use extract to dialog if all selected paths are supported archives
+             return self.extract_to(paths);

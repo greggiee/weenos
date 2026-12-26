@@ -5,7 +5,7 @@ mkdir -p /var/lib/ween
 new=$(mktemp /var/lib/ween/.updates.XXXXXX)
 trap 'rm -f "$new"' EXIT
 dnf -q -y --refresh repoquery --upgrades --qf '%{name} %{version}-%{release} %{repoid}\n' > "$new" < /dev/null
-flatpak remote-ls --system --updates --columns=application,version:f 2>/dev/null \
+[ -z "$(flatpak list --system --columns=application)" ] || flatpak remote-ls --system --updates --columns=application,version:f 2>/dev/null \
     | awk 'NF { print $1, (NF > 1 ? $2 : "-"), "flatpak" }' >> "$new" || true
 chmod 644 "$new"
 mv "$new" /var/lib/ween/updates
