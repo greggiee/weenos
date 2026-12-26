@@ -15,9 +15,13 @@ save_state() {
         date +%F > /var/lib/ween/before
     close_disk
 }
-# other file systems cannot do this, they are updated all the same
-[ -z "$other" ] || save_state || true
-
-dnf -q -y --refresh upgrade < /dev/null
+# 100: something is waiting
+waiting=0
+dnf -q -y --refresh check-upgrade < /dev/null > /dev/null || waiting=$?
+if [ $waiting -eq 100 ]; then
+    # other file systems cannot do this, they are updated all the same
+    [ -z "$other" ] || save_state || true
+    dnf -q -y upgrade < /dev/null
+fi
 [ -z "$(flatpak list --system --columns=application)" ] || flatpak update -y --noninteractive --system || true
 exec /usr/libexec/ween/check-updates
