@@ -16,9 +16,9 @@ use cosmic::{
 use crate::{
     Center, Job, Message, Page,
     install::Kind,
-    look::{self, Glass, LAYOUTS, LOOKS, Look, Minimize},
+    look::{self, Glass, Icons, KINDS, LAYOUTS, LOOKS, Look, Minimize, OPENS},
     paint::{Desk, Show, Stage, color},
-    system::{self, Maker},
+    system::{self, Maker, Saved},
     text::t,
 };
 
@@ -33,6 +33,7 @@ pub fn page(app: &Center) -> View<'_> {
         Page::Home => home(app),
         Page::Looks => looks(app),
         Page::Layouts => layouts(app),
+        Page::Widgets => widgets(app),
         Page::Glass => glass(app),
         Page::Motion => motion(app),
         Page::Cursor => cursor(app),
@@ -139,8 +140,7 @@ fn home(app: &Center) -> View<'_> {
             text::title1(t("Welcome to Ween OS")).size(38).into(),
             text::title4(t("Make it yours. Everything here can be changed later.")).into(),
             widget::row::with_children(vec![
-                button::suggested(t("Choose a layout")).on_press(Message::Go(Page::Layouts)).into(),
-                button::standard(t("Choose a theme")).on_press(Message::Go(Page::Looks)).into(),
+                button::suggested(t("Choose a theme")).on_press(Message::Go(Page::Looks)).into(),
                 button::standard(t("Get games")).on_press(Message::Go(Page::Games)).into(),
             ])
             .spacing(10)
@@ -205,6 +205,8 @@ fn home(app: &Center) -> View<'_> {
     }
     widget::column::with_children(vec![
         hero.into(),
+        text::title4(t("Choose a layout")).into(),
+        tiles(desks(app).into_iter().take(4).collect()),
         tiles(vec![
             place(Page::Glass, t("Refraction, light and blur")),
             place(Page::Motion, t("How windows come and go")),
@@ -289,28 +291,82 @@ fn looks(app: &Center) -> View<'_> {
     .into()
 }
 
-fn layouts(app: &Center) -> View<'_> {
+/// The desktops to choose from; the first four are the main ones.
+fn desks(app: &Center) -> Vec<View<'_>> {
     let look = current_look(app);
-    let list = LAYOUTS
-        .iter()
-        .enumerate()
-        .map(|(index, layout)| {
-            tile(
-                widget::column::with_children(vec![
-                    Canvas::new(Desk { layout, look }).width(300).height(172).into(),
-                    text::heading(layout.name).into(),
-                    text::caption(t(layout.about)).into(),
-                ])
-                .spacing(6)
-                .width(300),
-                app.layout == layout.id,
-                Message::Layout(index),
-            )
-        })
-        .collect();
+    let desk = |(index, layout): (usize, &'static crate::look::Layout)| {
+        tile(
+            widget::column::with_children(vec![
+                Canvas::new(Desk { layout, look }).width(300).height(172).into(),
+                text::heading(layout.name).into(),
+                text::caption(t(layout.about)).into(),
+            ])
+            .spacing(6)
+            .width(300),
+            app.layout == layout.id,
+            Message::Layout(index),
+        )
+    };
+    LAYOUTS.iter().enumerate().map(desk).collect()
+}
+
+fn layouts(app: &Center) -> View<'_> {
+    let mut list = desks(app);
+    let more = list.split_off(4);
+    let icons = app.icons;
+    let opens = widget::row::with_children(
+        OPENS
+            .iter()
+            .map(|(opens, name)| {
+                let chosen = app.shell.opens == *opens;
+                let button = if chosen { button::suggested(t(name)) } else { button::standard(t(name)) };
+                button.on_press(Message::Opens(*opens)).into()
+            })
+            .collect::<Vec<_>>(),
+    )
+    .spacing(8)
+    .wrap();
+    let habits = settings::section()
+        .title(t("Mix your own"))
+        .add(
+            widget::column::with_children(vec![
+                text::body(t("The Super key and the Ween button open")).into(),
+                opens.into(),
+            ])
+            .spacing(10),
+        )
+        .add(
+            settings::item::builder(t("Living drop"))
+                .description(t("Time, music and your favourite apps in one drop at the bottom. The wheel sets the volume."))
+                .toggler(app.shell.drop, Message::Drop),
+        )
+        .add(
+            settings::item::builder(t("Icons on the desktop")).toggler(icons.show_content, move |show_content| {
+                Message::Icons(Icons { show_content, ..icons })
+            }),
+        )
+        .add(settings::item::builder(t("Trash on the desktop")).toggler(icons.show_trash, move |show_trash| {
+            Message::Icons(Icons { show_trash, ..icons })
+        }))
+        .add(settings::item::builder(t("Drives on the desktop")).toggler(
+            icons.show_mounted_drives,
+            move |show_mounted_drives| Message::Icons(Icons { show_mounted_drives, ..icons }),
+        ))
+        .add(
+            settings::item::builder(t("Size of the icons")).description(format!("{}%", icons.icon_size)).control(
+                widget::slider(50..=300, icons.icon_size, move |icon_size| {
+                    Message::Icons(Icons { icon_size, ..icons })
+                })
+                .step(10u16)
+                .width(280),
+            ),
+        );
     widget::column::with_children(vec![
-        title(t("Layout"), t("Where the bars are. Pick one, then move anything you like.")),
+        title(t("Desktop"), t("Like the system you come from, or like nothing else. Pick one, then change anything.")),
         tiles(list),
+        habits.into(),
+        text::title4(t("More layouts")).into(),
+        tiles(more),
         widget::row::with_children(vec![
             button::standard(t("Edit the bar"))
                 .on_press(Message::Start("cosmic-settings", &["panel"]))
@@ -324,6 +380,72 @@ fn layouts(app: &Center) -> View<'_> {
     ])
     .spacing(20)
     .into()
+}
+
+fn widgets(app: &Center) -> View<'_> {
+    let picture = |kind: look::Kind| match kind {
+        look::Kind::Clock => "preferences-system-time-symbolic",
+        look::Kind::Dial => "alarm-symbolic",
+        look::Kind::Calendar => "x-office-calendar-symbolic",
+        look::Kind::Music => "multimedia-audio-player-symbolic",
+        look::Kind::Sound => "multimedia-equalizer-symbolic",
+        look::Kind::System => "utilities-system-monitor-symbolic",
+        look::Kind::Weather => "weather-few-clouds-symbolic",
+    };
+    let list = KINDS
+        .iter()
+        .map(|(kind, name)| {
+            tile(
+                widget::column::with_children(vec![
+                    icon::from_name(picture(*kind)).size(40).icon().into(),
+                    text::body(t(name)).into(),
+                ])
+                .spacing(10)
+                .align_x(Alignment::Center)
+                .width(150),
+                false,
+                Message::Widget(*kind),
+            )
+        })
+        .collect();
+    let mut column = vec![
+        title(t("Widgets"), t("Press one to put it on the desktop, then drag it where you like.")),
+        tiles(list),
+    ];
+    if !app.shell.widgets.is_empty() {
+        let mut placed = settings::section().title(t("On the desktop"));
+        for (index, one) in app.shell.widgets.iter().enumerate() {
+            let name = KINDS.iter().find(|(kind, _)| *kind == one.kind).map_or("", |(_, name)| name);
+            placed = placed.add(
+                widget::row::with_children(vec![
+                    icon::from_name(picture(one.kind)).size(20).icon().into(),
+                    text::body(t(name)).width(Length::Fill).into(),
+                    text::body(t("Large")).into(),
+                    widget::toggler(one.large).on_toggle(move |large| Message::WidgetSize(index, large)).into(),
+                    button::destructive(t("Remove")).on_press(Message::WidgetGone(index)).into(),
+                ])
+                .spacing(12)
+                .align_y(Alignment::Center),
+            );
+        }
+        column.push(placed.into());
+    }
+    if app.shell.widgets.iter().any(|one| one.kind == look::Kind::Weather) {
+        column.push(
+            settings::section()
+                .add(
+                    settings::item::builder(t("Town for the weather"))
+                        .description(t("Only this name is sent, to open-meteo.com"))
+                        .control(
+                            widget::text_input("", app.shell.city.clone())
+                                .on_input(Message::City)
+                                .width(260),
+                        ),
+                )
+                .into(),
+        );
+    }
+    widget::column::with_children(column).spacing(20).into()
 }
 
 // ---------------------------------------------------------------- glass and motion
@@ -393,7 +515,7 @@ fn glass(app: &Center) -> View<'_> {
         .add(percent("Blur", now.blur as f32, 13.0, move |v| Glass { blur: v.round() as u8, ..now }))
         .add(percent("Clearness", now.clear, 0.85, move |v| Glass { clear: v, ..now }));
     widget::column::with_children(vec![
-        title(t("Liquid glass"), t("This window is made of it: watch its edges while you change them.")),
+        title(t("Glass and surfaces"), t("Liquid glass, frosted, clear or plain solid: this window shows what you pick.")),
         tiles(presets),
         sliders.into(),
     ])
@@ -438,7 +560,25 @@ fn motion(app: &Center) -> View<'_> {
         .add(
             settings::item::builder(t("Menus and panels spring open"))
                 .toggler(now.popups, move |popups| Message::Glass(Glass { popups, ..now })),
+        )
+        .add(
+            settings::item::builder(t("Wobbly windows"))
+                .description(t("Dragged windows swing like jelly"))
+                .toggler(now.wobble > 0.0, move |on| {
+                    Message::Glass(Glass { wobble: if on { 0.6 } else { 0.0 }, ..now })
+                }),
         );
+    let speeds = if now.wobble > 0.0 {
+        speeds.add(
+            settings::item::builder(t("Softness")).description(format!("{:.0}%", now.wobble * 100.0)).control(
+                widget::slider(0.1..=1.0, now.wobble, move |wobble| Message::Glass(Glass { wobble, ..now }))
+                    .step(0.05f32)
+                    .width(280),
+            ),
+        )
+    } else {
+        speeds
+    };
     widget::column::with_children(vec![
         title(t("Animations"), t("How windows come and go")),
         speeds.into(),
@@ -528,6 +668,19 @@ fn games(app: &Center) -> View<'_> {
             t("Double-click any Windows program, it just starts"),
             button::standard(t("Choose a file")).on_press(Message::Choose).into(),
         ));
+    let now = app.glass;
+    let speed = settings::section()
+        .title(t("Speed"))
+        .add(
+            settings::item::builder(t("Everything for the game"))
+                .description(t("While a game fills the screen, the processor runs at full speed and the desktop rests."))
+                .toggler(now.games, move |games| Message::Glass(Glass { games, ..now })),
+        )
+        .add(row(
+            t("Display"),
+            t("Refresh rate, variable refresh and scaling"),
+            button::standard(t("Open")).on_press(Message::Start("cosmic-settings", &["displays"])).into(),
+        ));
     let checks = system::anticheat();
     let ready = checks.iter().all(|(_, good)| *good);
     let mut list = settings::section().title(t("What Fortnite's anti-cheat asks for"));
@@ -538,6 +691,7 @@ fn games(app: &Center) -> View<'_> {
     let mut column = vec![
         title(t("Games"), t("Steam, Epic and Windows programs, ready to play.")),
         stores.into(),
+        speed.into(),
         list.into(),
     ];
     if !ready {
@@ -738,6 +892,20 @@ fn updates(app: &Center) -> View<'_> {
             list = list.add(settings::item(name, text::body(update.version.clone())));
         }
         column.push(list.into());
+    }
+    if let Some(saved) = system::saved() {
+        let (name, answer) = match saved {
+            Saved::From(date) => (format!("{} {date}", t("Saved state:")), t("Go back to it")),
+            Saved::Running => (t("The saved state is running").into(), t("Keep it")),
+        };
+        let button = button::standard(answer).on_press_maybe(free.then_some(Message::Root(Job::Undo, "undo")));
+        let about = t("Before every update the system saves itself, and the start menu offers it too. Your own files are never touched.");
+        column.push(
+            settings::section()
+                .title(t("If an update went wrong"))
+                .add(settings::item::builder(name).description(about).control(button))
+                .into(),
+        );
     }
     widget::column::with_children(column).spacing(20).into()
 }

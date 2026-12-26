@@ -75,6 +75,40 @@ pub fn memory() -> (f32, f32) {
     (total - value("MemAvailable:"), total)
 }
 
+/// How busy the computer is, for the widget.
+#[derive(Clone, Debug, Default)]
+pub struct Load {
+    /// Busy and total ticks since the start.
+    ticks: (u64, u64),
+    /// Shares from 0 to 1.
+    pub processor: f32,
+    pub graphics: Option<f32>,
+}
+
+impl Load {
+    pub fn next(&self) -> Self {
+        let ticks = ticks(&read("/proc/stat"));
+        let (busy, total) = (ticks.0.saturating_sub(self.ticks.0), ticks.1.saturating_sub(self.ticks.1));
+        let graphics = folder("/sys/class/drm")
+            .into_iter()
+            .filter_map(|card| read(card.join("device/gpu_busy_percent")).trim().parse::<f32>().ok())
+            .reduce(f32::max);
+        Self {
+            ticks,
+            processor: busy as f32 / total.max(1) as f32,
+            graphics: graphics.map(|percent| percent / 100.0),
+        }
+    }
+}
+
+fn ticks(stat: &str) -> (u64, u64) {
+    let first = stat.lines().next().unwrap_or_default();
+    let numbers: Vec<u64> = first.split_whitespace().skip(1).take(8).filter_map(|n| n.parse().ok()).collect();
+    let total = numbers.iter().sum();
+    let idle: u64 = numbers.iter().skip(3).take(2).sum();
+    (total - idle, total)
+}
+
 /// What Easy Anti-Cheat wants to see before it lets Fortnite start.
 pub fn anticheat() -> Vec<(&'static str, bool)> {
     let secure_boot = folder("/sys/firmware/efi/efivars")
@@ -136,6 +170,21 @@ fn parse_updates(text: &str) -> Vec<Update> {
     list
 }
 
+/// The state of the system that an update left behind.
+pub enum Saved {
+    From(String),
+    /// It was chosen in the start menu and is running now.
+    Running,
+}
+
+pub fn saved() -> Option<Saved> {
+    if read("/proc/cmdline").contains("ween.saved") {
+        return Some(Saved::Running);
+    }
+    let date = read("/var/lib/ween/before");
+    (!date.trim().is_empty()).then(|| Saved::From(date.trim().into()))
+}
+
 /// Runs one of the root tools that ship with the system; asks for the password.
 pub async fn as_root(tool: &str) -> Result<(), String> {
     let output = tokio::process::Command::new("pkexec")
@@ -188,8 +237,28 @@ pub fn install_epic() -> Result<(), String> {
     Ok(())
 }
 
+/// How this program draws; the programs that it starts must not inherit that.
+const DRAWING: [&str; 2] = ["ICED_BACKEND", "WGPU_BACKEND"];
+
+/// Small things are drawn by the processor: no graphics driver to load, a hundred megabytes less.
+/// Large ones by the graphics card, but only through Vulkan: with OpenGL the toolkit shows just the
+/// last of several drawings. Without real Vulkan it falls back to the processor by itself.
+pub fn draw_with(processor: bool) {
+    let wanted = if processor { ["tiny-skia", ""] } else { ["", "vulkan"] };
+    for (name, value) in DRAWING.into_iter().zip(wanted) {
+        if !value.is_empty() && std::env::var_os(name).is_none() {
+            // SAFETY: called first thing, nothing else runs yet
+            unsafe { std::env::set_var(name, value) };
+        }
+    }
+}
+
+pub fn apart(command: &mut Command) -> &mut Command {
+    DRAWING.into_iter().fold(command, |command, name| command.env_remove(name))
+}
+
 pub fn start(program: &str, arguments: &[&str]) {
-    let child = Command::new(program)
+    let child = apart(&mut Command::new(program))
         .args(arguments)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
@@ -198,6 +267,12 @@ pub fn start(program: &str, arguments: &[&str]) {
     if let Ok(mut child) = child {
         std::thread::spawn(move || child.wait());
     }
+}
+
+/// Starts an app on its own, so that it outlives the shell that started it.
+pub fn open_apart(path: &Path) {
+    let path = path.to_string_lossy();
+    start("systemd-run", &["--user", "--scope", "--slice=app.slice", "--quiet", "--collect", "gio", "launch", &path]);
 }
 
 /// Starts a desktop entry, or shows a folder.
@@ -218,5 +293,11 @@ mod tests {
         let list = parse_updates("bash 5.3 updates\nween 1.1 ween\nbash 5.3 updates\nbroken\n");
         assert_eq!(list.len(), 2);
         assert!(list[0].ween && list[1].name == "bash");
+    }
+
+    #[test]
+    fn busy_ticks_leave_out_the_idle_ones() {
+        assert_eq!(ticks("cpu  10 0 5 80 5 0 0 0 0 0\ncpu0 1 2 3"), (15, 100));
+        assert_eq!(ticks(""), (0, 0));
     }
 }

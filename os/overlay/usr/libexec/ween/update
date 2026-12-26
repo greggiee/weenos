@@ -2,6 +2,22 @@
 # Installs every waiting update
 set -eu
 [ -n "${INHIBITED:-}" ] || INHIBITED=1 exec systemd-inhibit --what=shutdown:sleep --who="Ween OS" --why="Updating" "$0"
+. /usr/libexec/ween/slots
+
+save_state() {
+    rm -f "$saved" /var/lib/ween/before
+    open_disk || return
+    { [ ! -e "$top/$other" ] || btrfs -q subvolume delete -R "$top/$other"; } &&
+        btrfs -q subvolume snapshot "$top/$here" "$top/$other" &&
+        sed -i "s/subvol=$here\b/subvol=$other/" "$top/$other/etc/fstab" &&
+        { [ ! -e "$top/$other/etc/kernel/cmdline" ] || sed -i "s/subvol=$here\b/subvol=$other/" "$top/$other/etc/kernel/cmdline"; } &&
+        way_back "$other" "$(uname -r)" &&
+        date +%F > /var/lib/ween/before
+    close_disk
+}
+# other file systems cannot do this, they are updated all the same
+[ -z "$other" ] || save_state || true
+
 dnf -q -y --refresh upgrade < /dev/null
 [ -z "$(flatpak list --system --columns=application)" ] || flatpak update -y --noninteractive --system || true
 exec /usr/libexec/ween/check-updates

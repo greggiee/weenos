@@ -1,0 +1,16 @@
+[Unit]
+Description=Start menu, living drop and widgets of Ween OS
+PartOf=graphical-session.target
+After=graphical-session.target
+# it ends by itself when nothing of it is switched on
+StartLimitIntervalSec=60
+StartLimitBurst=8
+
+[Service]
+ExecStart=/usr/bin/ween shell
+Restart=on-failure
+RestartSec=2
+Slice=session.slice
+
+[Install]
+WantedBy=graphical-session.target

@@ -1,20 +1,25 @@
 [package]
 name = "ween"
-version = "1.0.0"
+version = "1.1.0"
 edition = "2024"
 license = "GPL-3.0-only"
 description = "Ween Center: looks, games, drivers, updates and installing whatever was downloaded"
 
 [dependencies]
+futures-util = { version = "0.3", default-features = false }
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
+jiff = "0.2"
 ron = "0.11"
 serde = { version = "1", features = ["derive"] }
-tokio = { version = "1", features = ["process", "rt", "time", "io-util"] }
+serde_json = "1"
+tokio = { version = "1", features = ["process", "rt", "time", "io-util", "net", "macros"] }
+zbus = { version = "6", default-features = false, features = ["tokio"] }
 
 [dependencies.libcosmic]
 git = "https://github.com/pop-os/libcosmic.git"
 rev = "dd108aa99d7306110eef06da43eafc109e1ab151"
 default-features = false
-features = ["tokio", "winit", "wgpu", "wayland", "multi-window", "single-instance", "xdg-portal", "dbus-config"]
+features = ["tokio", "winit", "wgpu", "wayland", "multi-window", "single-instance", "xdg-portal", "dbus-config", "desktop", "applet"]
 
 [profile.release]
 lto = "thin"

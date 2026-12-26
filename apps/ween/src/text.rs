@@ -49,6 +49,8 @@ mod tests {
         let sources = [
             include_str!("main.rs"),
             include_str!("view.rs"),
+            include_str!("widgets.rs"),
+            include_str!("applet.rs"),
         ];
         for source in sources {
             for (at, _) in source.match_indices("t(\"") {
@@ -63,7 +65,11 @@ mod tests {
         let checks = crate::system::anticheat().into_iter().map(|(name, _)| name);
         let names = crate::look::EFFECTS.iter().map(|effect| effect.1);
         let glasses = crate::look::GLASSES.iter().map(|glass| glass.0);
-        for key in layouts.chain(checks).chain(names).chain(glasses) {
+        let habits = crate::look::OPENS.iter().map(|(_, name)| *name);
+        let kinds = crate::look::KINDS.iter().map(|(_, name)| *name);
+        let dates = crate::widgets::MONTHS.into_iter().chain(crate::widgets::DAYS);
+        let more = habits.chain(kinds).chain(dates);
+        for key in layouts.chain(checks).chain(names).chain(glasses).chain(more) {
             assert!(known.contains_key(key), "not translated: {key}");
         }
     }

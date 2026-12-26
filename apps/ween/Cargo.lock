@@ -177,6 +177,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "anyhow"
+version = "1.0.105"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2cb931c189b85683d69a5cfad41d4d418671e1ac413dd209f3f2fc31e3cfd902"
+
+[[package]]
 name = "apply"
 version = "0.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -992,6 +998,20 @@ dependencies = [
  "tracing",
  "which",
  "zbus 6.9.0",
+]
+
+[[package]]
+name = "cosmic-panel-config"
+version = "1.12.0"
+source = "git+https://github.com/pop-os/cosmic-panel#52b13c3c7d4c255ff662450a7f8edaadb50dcfc3"
+dependencies = [
+ "anyhow",
+ "cosmic-config 1.0.0 (git+https://github.com/pop-os/libcosmic)",
+ "serde",
+ "smithay-client-toolkit",
+ "tracing",
+ "wayland-protocols-wlr",
+ "xdg-shell-wrapper-config",
 ]
 
 [[package]]
@@ -2556,11 +2576,21 @@ checksum = "85ab80394333c02fe689eaf900ab500fbd0c2213da414687ebf995a65d5a6104"
 dependencies = [
  "bytemuck",
  "byteorder-lite",
+ "image-webp",
  "moxcms",
  "num-traits",
  "png 0.18.1",
  "zune-core 0.5.6",
  "zune-jpeg 0.5.19",
+]
+
+[[package]]
+name = "image-extras"
+version = "0.1.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "60d02eb2c9ccbbab470538fce34c7bc3be7b4e59268e65a3171367b296cdb842"
+dependencies = [
+ "image",
 ]
 
 [[package]]
@@ -2941,12 +2971,15 @@ dependencies = [
  "cosmic-config 1.0.0 (git+https://github.com/pop-os/libcosmic.git?rev=dd108aa99d7306110eef06da43eafc109e1ab151)",
  "cosmic-freedesktop-icons",
  "cosmic-launch",
+ "cosmic-panel-config",
+ "cosmic-settings-config",
  "cosmic-settings-daemon-zbus",
  "cosmic-theme",
  "css-color",
  "derive_setters",
  "enumflags2",
  "float-cmp 0.10.0",
+ "freedesktop-desktop-entry",
  "futures",
  "i18n-embed",
  "i18n-embed-fl",
@@ -2960,14 +2993,19 @@ dependencies = [
  "iced_widget",
  "iced_winit",
  "image",
+ "image-extras",
  "jiff 0.2.46",
+ "libc",
  "log",
+ "mime 0.3.18",
  "palette",
  "phf 0.14.0",
  "ron 0.12.3",
  "roxmltree 0.21.3",
  "rust-embed",
+ "rustix 1.1.7",
  "serde",
+ "shlex",
  "slotmap",
  "taffy",
  "thiserror 2.0.24",
@@ -5624,12 +5662,17 @@ dependencies = [
 
 [[package]]
 name = "ween"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
+ "futures-util",
+ "image",
+ "jiff 0.2.46",
  "libcosmic",
  "ron 0.11.0",
  "serde",
+ "serde_json",
  "tokio",
+ "zbus 6.9.0",
 ]
 
 [[package]]
@@ -6494,6 +6537,15 @@ name = "xdg"
 version = "3.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "2fb433233f2df9344722454bc7e96465c9d03bff9d77c248f9e7523fe79585b5"
+
+[[package]]
+name = "xdg-shell-wrapper-config"
+version = "1.12.0"
+source = "git+https://github.com/pop-os/cosmic-panel#52b13c3c7d4c255ff662450a7f8edaadb50dcfc3"
+dependencies = [
+ "serde",
+ "wayland-protocols-wlr",
+]
 
 [[package]]
 name = "xkbcommon"

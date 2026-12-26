@@ -1,5 +1,5 @@
 diff --git a/src/app.rs b/src/app.rs
-index 375c1d9..b81ffbd 100644
+index 375c1d9..ac8431b 100644
 --- a/src/app.rs
 +++ b/src/app.rs
 @@ -809,6 +809,16 @@ impl App {
@@ -19,3 +19,21 @@ index 375c1d9..b81ffbd 100644
          if all_archives {
              // Use extract to dialog if all selected paths are supported archives
              return self.extract_to(paths);
+@@ -2907,10 +2917,16 @@ impl Application for App {
+                     // Show details and military time are preserved for existing instances
+                     let show_details = self.config.show_details;
+                     let military_time = self.config.tab.military_time;
++                    let desktop = self.config.desktop != config.desktop;
+                     self.config = config;
+                     self.config.show_details = show_details;
+                     self.config.tab.military_time = military_time;
+-                    return self.update_config();
++                    let mut update = self.update_config();
++                    if desktop {
++                        // changed by Ween Center
++                        update = Task::batch([update, self.update_desktop()]);
++                    }
++                    return update;
+                 }
+             }
+             Message::Copy(entity_opt) => {

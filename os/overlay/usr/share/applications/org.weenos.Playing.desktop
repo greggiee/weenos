@@ -1,0 +1,25 @@
+[Desktop Entry]
+Type=Application
+Name=Now playing
+Name[hu]=Most szól
+Name[de]=Aktuelle Wiedergabe
+Name[es]=En reproducción
+Name[fr]=Lecture en cours
+Name[it]=In riproduzione
+Name[pt]=A tocar
+Name[pl]=Teraz gra
+Comment=Cover, title and dancing bars of the music, with its controls
+Comment[hu]=A zene borítója, címe és táncoló hangsávjai, vezérlőkkel
+Comment[de]=Cover, Titel und tanzende Balken der Musik, mit Steuerung
+Comment[es]=Carátula, título y barras de la música, con sus controles
+Comment[fr]=Pochette, titre et barres de la musique, avec ses commandes
+Comment[it]=Copertina, titolo e barre della musica, con i comandi
+Comment[pt]=Capa, título e barras da música, com os controlos
+Comment[pl]=Okładka, tytuł i słupki muzyki wraz ze sterowaniem
+Exec=ween playing
+Icon=multimedia-audio-player-symbolic
+Terminal=false
+NoDisplay=true
+Categories=COSMIC;
+X-CosmicApplet=true
+X-OverflowPriority=5

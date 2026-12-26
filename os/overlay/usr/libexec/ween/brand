@@ -18,6 +18,12 @@ if [ -e /usr/lib/os-release ]; then
     chmod 644 "$new"
     mv -f "$new" /etc/os-release
 fi
+# COSMIC sets the colours of Qt programs through these two, nobody has to open them
+mkdir -p /usr/local/share/applications
+for tool in qt5ct qt6ct; do
+    printf '[Desktop Entry]\nType=Application\nName=%s\nExec=%s\nNoDisplay=true\n' $tool $tool \
+        > /usr/local/share/applications/$tool.desktop
+done
 # programs look in /usr/local/share before /usr/share
 if [ -d /usr/share/cosmic ]; then
     rm -rf /usr/local/share/cosmic.new

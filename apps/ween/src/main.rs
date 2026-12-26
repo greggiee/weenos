@@ -1,11 +1,18 @@
 //! Ween Center, and the small commands the rest of the system calls.
 
+mod applet;
+mod finder;
 mod install;
 mod look;
+mod orbit;
 mod paint;
+mod player;
+mod shell;
 mod system;
 mod text;
 mod view;
+mod weather;
+mod widgets;
 
 use std::{path::PathBuf, process::ExitCode, time::Instant};
 
@@ -19,7 +26,7 @@ use cosmic::{
 
 use crate::{
     install::{Done, Found, Installed},
-    look::{Glass, Layout, Look},
+    look::{Glass, Icons, Kind, Layout, Look, Opens, Shell, Widget},
     system::{Card, Update},
     text::t,
 };
@@ -47,12 +54,23 @@ fn main() -> ExitCode {
             let status = install::proton(&program, folder.as_deref()).status();
             status.map(drop).map_err(|err| err.to_string())
         }
+        ["shell"] => shell::run(false),
+        ["menu"] => shell::open_menu(),
+        // GameMode says when a game starts and ends
+        [word @ ("quiet" | "loud")] => {
+            shell::tell(word);
+            Ok(())
+        }
+        ["playing"] => {
+            system::draw_with(true);
+            cosmic::applet::run::<applet::Playing>(()).map_err(|err| err.to_string())
+        }
         ["look", id] => match look::LOOKS.iter().find(|look| look.id == id) {
             Some(look) => look::apply_look(look).map_err(|err| err.to_string()),
             None => Err(format!("{id}: no such look")),
         },
         ["layout", id] => match look::LAYOUTS.iter().find(|layout| layout.id == id) {
-            Some(layout) => look::apply_layout(layout).map_err(|err| err.to_string()),
+            Some(layout) => look::apply_layout(layout).map(|()| look::fill_desktop()).map_err(|err| err.to_string()),
             None => Err(format!("{id}: no such layout")),
         },
         ["defaults"] => defaults().map_err(|err| err.to_string()),
@@ -60,7 +78,7 @@ fn main() -> ExitCode {
             notify();
             Ok(())
         }
-        _ => Err("ween [open FILE | page NAME | run PROGRAM.exe | look NAME | layout NAME]".into()),
+        _ => Err("ween [open FILE | page NAME | run PROGRAM.exe | look NAME | layout NAME | menu]".into()),
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,
@@ -113,6 +131,7 @@ fn window(page: Page, file: Option<PathBuf>) -> Result<(), String> {
     let settings = Settings::default().size(size).size_limits(
         cosmic::iced::Limits::NONE.min_width(380.).min_height(360.),
     );
+    system::draw_with(false);
     cosmic::app::run::<Center>(settings, (page, file)).map_err(|err| err.to_string())
 }
 
@@ -121,6 +140,7 @@ pub enum Page {
     Home,
     Looks,
     Layouts,
+    Widgets,
     Glass,
     Motion,
     Cursor,
@@ -130,10 +150,11 @@ pub enum Page {
     Updates,
 }
 
-pub const PAGES: [Page; 10] = [
+pub const PAGES: [Page; 11] = [
     Page::Home,
     Page::Looks,
     Page::Layouts,
+    Page::Widgets,
     Page::Glass,
     Page::Motion,
     Page::Cursor,
@@ -149,6 +170,7 @@ impl Page {
             Page::Home => "home",
             Page::Looks => "looks",
             Page::Layouts => "layouts",
+            Page::Widgets => "widgets",
             Page::Glass => "glass",
             Page::Motion => "motion",
             Page::Cursor => "cursor",
@@ -163,8 +185,9 @@ impl Page {
         t(match self {
             Page::Home => "Home",
             Page::Looks => "Themes",
-            Page::Layouts => "Layout",
-            Page::Glass => "Liquid glass",
+            Page::Layouts => "Desktop",
+            Page::Widgets => "Widgets",
+            Page::Glass => "Glass and surfaces",
             Page::Motion => "Animations",
             Page::Cursor => "Pointer",
             Page::Games => "Games",
@@ -179,6 +202,7 @@ impl Page {
             Page::Home => "user-home-symbolic",
             Page::Looks => "preferences-desktop-wallpaper-symbolic",
             Page::Layouts => "view-dual-symbolic",
+            Page::Widgets => "view-grid-symbolic",
             Page::Glass => "applications-graphics-symbolic",
             Page::Motion => "media-playback-start-symbolic",
             Page::Cursor => "input-mouse-symbolic",
@@ -200,6 +224,7 @@ pub enum Job {
     Check,
     Nvidia,
     Firmware,
+    Undo,
 }
 
 #[derive(Clone, Debug)]
@@ -208,6 +233,13 @@ pub enum Message {
     Look(usize),
     Dark(bool),
     Layout(usize),
+    Opens(Opens),
+    Drop(bool),
+    Icons(Icons),
+    Widget(Kind),
+    WidgetSize(usize, bool),
+    WidgetGone(usize),
+    City(String),
     /// Light changes at once, the theme when the slider is let go.
     Glass(Glass),
     GlassTheme,
@@ -237,6 +269,8 @@ pub struct Center {
     pub look: String,
     pub dark: bool,
     pub layout: String,
+    pub shell: Shell,
+    pub icons: Icons,
     pub glass: Glass,
     pub cursor: (String, u32),
     pub found: Option<Found>,
@@ -271,6 +305,18 @@ impl Center {
         if let Err(err) = result {
             self.failed(err);
         }
+    }
+
+    /// The desktop itself may have moved a widget since, so places come from the file.
+    fn save_shell(&mut self) {
+        let saved = Shell::load().widgets;
+        for widget in &mut self.shell.widgets {
+            if let Some(old) = saved.iter().find(|old| old.kind == widget.kind) {
+                (widget.x, widget.y) = (old.x, old.y);
+            }
+        }
+        let result = self.shell.save();
+        self.keep(result);
     }
 
     fn work(&mut self, job: Job, work: impl FnOnce() -> Result<(), String> + Send + 'static) -> Task<Message> {
@@ -331,6 +377,8 @@ impl Application for Center {
             look: look::remembered("look").unwrap_or_else(|| look::LOOKS[0].id.into()),
             dark: look::is_dark(),
             layout: look::remembered("layout").unwrap_or_else(|| look::LAYOUTS[0].id.into()),
+            shell: Shell::load(),
+            icons: Icons::load(),
             glass: Glass::load(),
             cursor: look::cursor(),
             found: None,
@@ -374,6 +422,8 @@ impl Application for Center {
                 self.page = page;
                 self.nav.activate_position(PAGES.iter().position(|entry| *entry == page).unwrap_or(0) as u16);
                 match page {
+                    // the desktop itself may have moved a widget
+                    Page::Layouts | Page::Widgets => self.shell = Shell::load(),
                     Page::Updates => self.updates = system::updates(),
                     Page::Apps | Page::Games => self.installed = install::installed(),
                     _ => {}
@@ -394,6 +444,44 @@ impl Application for Center {
                 let chosen: &'static Layout = &look::LAYOUTS[index];
                 self.layout = chosen.id.into();
                 self.keep(look::apply_layout(chosen));
+                look::fill_desktop();
+                self.shell = Shell::load();
+                self.icons = Icons::load();
+            }
+            Message::Opens(opens) => {
+                self.shell.opens = opens;
+                self.save_shell();
+            }
+            Message::Drop(drop) => {
+                self.shell.drop = drop;
+                self.save_shell();
+            }
+            Message::Icons(icons) => {
+                self.icons = icons;
+                self.keep(icons.save());
+            }
+            Message::Widget(kind) => {
+                // they line up along the right side, where no icons are
+                let below = self.shell.widgets.iter().map(|one| one.y + shell::size_of(one).1 as i32 + 14);
+                let y = below.max().filter(|y| *y < 760).unwrap_or(56);
+                self.shell.widgets.push(Widget { kind, x: 9000, y, large: false });
+                self.save_shell();
+            }
+            Message::WidgetSize(index, large) => {
+                if let Some(widget) = self.shell.widgets.get_mut(index) {
+                    widget.large = large;
+                    self.save_shell();
+                }
+            }
+            Message::WidgetGone(index) => {
+                if index < self.shell.widgets.len() {
+                    self.shell.widgets.remove(index);
+                    self.save_shell();
+                }
+            }
+            Message::City(city) => {
+                self.shell.city = city;
+                self.save_shell();
             }
             Message::Glass(glass) => {
                 let theme = (self.glass.blur, self.glass.clear) != (glass.blur, glass.clear);
@@ -475,7 +563,7 @@ impl Application for Center {
                 self.job = None;
                 match (job, result) {
                     (_, Err(err)) => self.failed(err),
-                    (Job::Update | Job::Nvidia, Ok(())) => {
+                    (Job::Update | Job::Nvidia | Job::Undo, Ok(())) => {
                         self.updates = system::updates();
                         self.note = Some((true, t("Done. A restart finishes it.").into()));
                     }

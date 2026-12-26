@@ -16,6 +16,14 @@
     <defaults><allow_any>auth_admin</allow_any><allow_inactive>auth_admin</allow_inactive><allow_active>yes</allow_active></defaults>
     <annotate key="org.freedesktop.policykit.exec.path">/usr/libexec/ween/update</annotate>
   </action>
+  <action id="org.weenos.undo">
+    <description>Go back to the state before the last update</description>
+    <description xml:lang="hu">Visszatérés a legutóbbi frissítés előtti állapothoz</description>
+    <message>Your password is needed to go back to an earlier state of the system</message>
+    <message xml:lang="hu">A rendszer korábbi állapotához való visszatéréshez kell a jelszavad</message>
+    <defaults><allow_any>auth_admin</allow_any><allow_inactive>auth_admin</allow_inactive><allow_active>auth_admin</allow_active></defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/libexec/ween/undo</annotate>
+  </action>
   <action id="org.weenos.nvidia">
     <description>Install NVIDIA's driver</description>
     <description xml:lang="hu">Az NVIDIA illesztőprogramjának telepítése</description>

@@ -26,8 +26,10 @@ fn setting(component: &str, key: &str) -> PathBuf {
 
 /// The user's own value, or the one the system ships.
 fn get(component: &str, key: &str) -> Option<String> {
+    let default = |root: &str| fs::read_to_string(format!("{root}/cosmic/{component}/v1/{key}"));
     fs::read_to_string(setting(component, key))
-        .or_else(|_| fs::read_to_string(format!("/usr/share/cosmic/{component}/v1/{key}")))
+        .or_else(|_| default("/usr/local/share"))
+        .or_else(|_| default("/usr/share"))
         .ok()
 }
 
@@ -89,7 +91,7 @@ pub fn rgb(hex: u32) -> Srgb {
     Srgb::new((hex >> 16) as u8, (hex >> 8) as u8, hex as u8).into_format()
 }
 
-fn builder(look: &Look, dark: bool, strength: BlurStrength, clear: f32) -> ThemeBuilder {
+fn builder(look: &Look, dark: bool, glass: &Glass) -> ThemeBuilder {
     let mut b = if dark { ThemeBuilder::dark() } else { ThemeBuilder::light() };
     let accent = rgb(look.accent);
     b.accent = Some(if dark == look.dark {
@@ -120,13 +122,7 @@ fn builder(look: &Look, dark: bool, strength: BlurStrength, clear: f32) -> Theme
     };
     b.active_hint = 0;
     b.gaps = (0, 10);
-    b.frosted = strength;
-    b.frosted_windows = true;
-    b.frosted_system_interface = true;
-    b.frosted_panel = true;
-    b.frosted_applets = true;
-    b.frosted_maximized_apps = true;
-    set_clear(&mut b, clear);
+    glass.cover(&mut b);
     b
 }
 
@@ -183,7 +179,7 @@ fn write_theme(b: ThemeBuilder, dark: bool) -> Result<()> {
 pub fn apply_look(look: &Look) -> Result<()> {
     let glass = Glass::load();
     for dark in [true, false] {
-        let mut b = builder(look, dark, glass.strength(), glass.clear);
+        let mut b = builder(look, dark, &glass);
         // icons and letters are a choice of their own
         let old = saved_builder(dark)?;
         (b.icon_theme, b.font, b.mono_font) = (old.icon_theme, old.font, old.mono_font);
@@ -244,6 +240,8 @@ pub struct Glass {
     pub close: Effect,
     pub minimize: Minimize,
     pub popups: bool,
+    pub wobble: f32,
+    pub games: bool,
     pub speed: f32,
     #[serde(skip)]
     pub blur: u8,
@@ -305,18 +303,22 @@ const fn glass(
         close: Effect::Pop,
         minimize: Minimize::Genie,
         popups: true,
+        wobble: 0.0,
+        games: true,
         speed: 1.0,
         blur,
         clear,
     }
 }
 
-pub static GLASSES: [(&str, Glass); 5] = [
+pub static GLASSES: [(&str, Glass); 7] = [
     ("Liquid", glass(34.0, 22.0, 0.35, 0.85, 1.45, 0.012, 3, 0.48)),
     ("Crystal", glass(58.0, 34.0, 0.8, 1.0, 1.7, 0.0, 1, 0.66)),
     ("Frosted", glass(14.0, 14.0, 0.1, 0.6, 1.25, 0.03, 10, 0.4)),
     ("Smoke", glass(22.0, 18.0, 0.0, 0.45, 0.6, 0.02, 7, 0.3)),
     ("Calm", glass(0.0, 1.0, 0.0, 0.25, 1.0, 0.0, 6, 0.08)),
+    ("Clear", glass(0.0, 1.0, 0.0, 0.0, 1.0, 0.0, 0, 0.3)),
+    ("Solid", glass(0.0, 1.0, 0.0, 0.0, 1.0, 0.0, 0, 0.0)),
 ];
 
 impl Glass {
@@ -330,8 +332,16 @@ impl Glass {
         glass
     }
 
-    fn strength(&self) -> BlurStrength {
-        BlurStrength::try_from(self.blur).unwrap_or_default()
+    /// Without blur and clearness every surface is plain and nothing is computed for it.
+    fn cover(&self, b: &mut ThemeBuilder) {
+        let glass = self.blur > 0 || self.clear > 0.0;
+        b.frosted = BlurStrength::try_from(self.blur).unwrap_or_default();
+        b.frosted_windows = glass;
+        b.frosted_system_interface = glass;
+        b.frosted_panel = glass;
+        b.frosted_applets = glass;
+        b.frosted_maximized_apps = glass;
+        set_clear(b, self.clear);
     }
 
     /// Light that the compositor draws; cheap enough to follow a slider.
@@ -346,8 +356,7 @@ impl Glass {
         remember("clear", &self.clear.to_string())?;
         for dark in [true, false] {
             let mut b = saved_builder(dark)?;
-            b.frosted = self.strength();
-            set_clear(&mut b, self.clear);
+            self.cover(&mut b);
             write_theme(b, dark)?;
         }
         Ok(())
@@ -360,6 +369,8 @@ impl Glass {
             close: self.close,
             minimize: self.minimize,
             popups: self.popups,
+            wobble: self.wobble,
+            games: self.games,
             speed: self.speed,
             ..other
         }
@@ -447,14 +458,210 @@ pub struct Layout {
     pub about: &'static str,
     pub panel: Bar,
     pub dock: Option<Bar>,
+    pub opens: Opens,
+    /// Files and shortcuts lie on the desktop.
+    pub icons: bool,
+    pub drop: bool,
 }
 
+/// What the Super key and the Ween button open.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Opens {
+    #[default]
+    Search,
+    Start,
+    Orbit,
+    Overview,
+    Library,
+}
+
+pub const OPENS: [(Opens, &str); 5] = [
+    (Opens::Start, "Start menu"),
+    (Opens::Orbit, "Orbit"),
+    (Opens::Overview, "Overview of windows"),
+    (Opens::Library, "App library"),
+    (Opens::Search, "Search"),
+];
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Kind {
+    Clock,
+    Dial,
+    Calendar,
+    Music,
+    Sound,
+    System,
+    Weather,
+}
+
+pub const KINDS: [(Kind, &str); 7] = [
+    (Kind::Clock, "Clock"),
+    (Kind::Dial, "Clock with hands"),
+    (Kind::Calendar, "Calendar"),
+    (Kind::Music, "Music"),
+    (Kind::Sound, "Dancing bars"),
+    (Kind::System, "Processor and memory"),
+    (Kind::Weather, "Weather"),
+];
+
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Widget {
+    pub kind: Kind,
+    /// Logical pixels from the top left corner of the screen.
+    pub x: i32,
+    pub y: i32,
+    pub large: bool,
+}
+
+/// What `ween shell` shows.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Shell {
+    pub opens: Opens,
+    /// The living drop at the bottom of the screen.
+    pub drop: bool,
+    pub widgets: Vec<Widget>,
+    /// For the weather, typed in by the user.
+    pub city: String,
+}
+
+impl Shell {
+    pub fn load() -> Self {
+        remembered("shell").and_then(|text| ron::from_str(&text).ok()).unwrap_or_default()
+    }
+
+    /// Writes it down without telling anybody.
+    pub fn keep(&self) -> Result<()> {
+        remember("shell", &ron::to_string(self)?)?;
+        Ok(())
+    }
+
+    pub fn save(&self) -> Result<()> {
+        self.keep()?;
+        // the Super key alone and the search key are one action for COSMIC
+        put(
+            "com.system76.CosmicSettings.Shortcuts",
+            "system_actions",
+            match self.opens {
+                Opens::Search => "{}",
+                _ => "{Launcher: \"ween menu\"}",
+            },
+        )?;
+        crate::shell::tell("reload");
+        Ok(())
+    }
+
+    /// Whether anything has to run for it.
+    pub fn needed(&self) -> bool {
+        self.drop || !self.widgets.is_empty() || matches!(self.opens, Opens::Start | Opens::Orbit)
+    }
+}
+
+const APP_LIST: &str = "com.system76.CosmicAppList";
+
+/// The apps in the dock, they are the pinned ones of the start menu as well.
+pub fn pinned() -> Vec<String> {
+    get(APP_LIST, "favorites").and_then(|text| ron::from_str(&text).ok()).unwrap_or_default()
+}
+
+/// Pins an app, or lets it go when it is pinned already.
+pub fn pin(id: &str) -> Vec<String> {
+    let mut list = pinned();
+    match list.iter().position(|old| old == id) {
+        Some(at) => drop(list.remove(at)),
+        None => list.push(id.into()),
+    }
+    if let Ok(text) = ron::to_string(&list) {
+        let _ = put(APP_LIST, "favorites", &text);
+    }
+    list
+}
+
+pub fn bar_on_top() -> bool {
+    get("com.system76.CosmicPanel.Panel", "anchor").is_some_and(|edge| edge.trim() == "Top")
+}
+
+/// The start menu opens where its button is.
+pub fn menu_on_the_left() -> bool {
+    get("com.system76.CosmicPanel.Panel", "plugins_wings")
+        .and_then(|wings| Some(wings.split(')').next()?.split(']').next()?.contains(START)))
+        .unwrap_or(false)
+}
+
+/// The same fields as in COSMIC's file manager, which draws the desktop.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Icons {
+    pub grid_spacing: u16,
+    pub icon_size: u16,
+    pub show_content: bool,
+    pub show_mounted_drives: bool,
+    pub show_trash: bool,
+}
+
+impl Default for Icons {
+    fn default() -> Self {
+        Self {
+            grid_spacing: 100,
+            icon_size: 100,
+            show_content: true,
+            show_mounted_drives: false,
+            show_trash: false,
+        }
+    }
+}
+
+impl Icons {
+    pub fn load() -> Self {
+        get("com.system76.CosmicFiles", "desktop")
+            .and_then(|text| ron::from_str(&text).ok())
+            .unwrap_or_default()
+    }
+
+    pub fn save(&self) -> Result<()> {
+        put("com.system76.CosmicFiles", "desktop", &ron::to_string(self)?)?;
+        Ok(())
+    }
+}
+
+fn desktop_folder() -> Option<PathBuf> {
+    let output = std::process::Command::new("xdg-user-dir").arg("DESKTOP").output().ok()?;
+    let folder = PathBuf::from(String::from_utf8_lossy(&output.stdout).trim());
+    (folder.is_absolute() && folder != crate::home() && fs::create_dir_all(&folder).is_ok()).then_some(folder)
+}
+
+/// Puts a shortcut of an app on the desktop.
+pub fn to_desktop(entry: &std::path::Path) {
+    if let (Some(folder), Some(name)) = (desktop_folder(), entry.file_name()) {
+        let _ = std::os::unix::fs::symlink(entry, folder.join(name));
+    }
+}
+
+/// Puts the first few apps on an empty desktop, the way people know it from Windows.
+pub fn fill_desktop() {
+    if Shell::load().opens != Opens::Start {
+        return;
+    }
+    let Some(folder) = desktop_folder() else { return };
+    if fs::read_dir(&folder).is_ok_and(|mut files| files.next().is_some()) {
+        return;
+    }
+    for id in ["prizma", "com.system76.CosmicStore", "steam", "org.weenos.Center"] {
+        let entry = PathBuf::from(format!("/usr/share/applications/{id}.desktop"));
+        if entry.exists() {
+            to_desktop(&entry);
+        }
+    }
+}
+
+const PLAYING: &str = "org.weenos.Playing";
+const START: &str = "org.weenos.Start";
 const STATUS: &[&str] = &[
-    "AppletInputSources", "AppletStatusArea", "AppletAudio", "AppletBluetooth", "AppletNetwork",
+    PLAYING, "AppletInputSources", "AppletStatusArea", "AppletAudio", "AppletBluetooth", "AppletNetwork",
     "AppletBattery", "AppletNotifications", "AppletPower",
 ];
 const STATUS_AND_TIME: &[&str] = &[
-    "AppletInputSources", "AppletStatusArea", "AppletAudio", "AppletBluetooth", "AppletNetwork",
+    PLAYING, "AppletInputSources", "AppletStatusArea", "AppletAudio", "AppletBluetooth", "AppletNetwork",
     "AppletBattery", "AppletTime", "AppletNotifications", "AppletPower",
 ];
 const APPS: &[&str] = &["PanelAppButton", "AppList", "AppletMinimize"];
@@ -474,18 +681,62 @@ pub static LAYOUTS: &[Layout] = &[
     Layout {
         id: "ween",
         name: "Ween",
-        about: "A floating glass bar on top, a glass dock below",
+        about: "No bars: a living drop holds the time, the music and your apps, the Super key opens the Orbit",
         panel: Bar {
             edge: Edge::Top,
             floating: true,
+            wide: false,
+            size: "XS",
+            hides: true,
+            start: &[],
+            center: &[
+                "PanelWorkspacesButton", "AppletMinimize", "AppletTime", "AppletInputSources", "AppletStatusArea",
+                "AppletAudio", "AppletBluetooth", "AppletNetwork", "AppletBattery", "AppletNotifications", "AppletPower",
+            ],
+            end: &[],
+        },
+        dock: None,
+        opens: Opens::Orbit,
+        icons: false,
+        drop: true,
+    },
+    Layout {
+        id: "windows",
+        name: "Windows",
+        about: "Taskbar, start menu on the Super key, icons on the desktop",
+        panel: Bar {
+            edge: Edge::Bottom,
+            floating: false,
+            wide: true,
+            size: "S",
+            hides: false,
+            start: &["PanelWorkspacesButton"],
+            center: &[START, "AppList", "AppletMinimize"],
+            end: STATUS_AND_TIME,
+        },
+        dock: None,
+        opens: Opens::Start,
+        icons: true,
+        drop: false,
+    },
+    Layout {
+        id: "gnome",
+        name: "GNOME",
+        about: "A bar on top, the Super key shows every window, the dock waits below",
+        panel: Bar {
+            edge: Edge::Top,
+            floating: false,
             wide: true,
             size: "XS",
             hides: false,
-            start: &["PanelWorkspacesButton", "PanelLauncherButton"],
+            start: &["PanelWorkspacesButton"],
             center: &["AppletTime"],
             end: STATUS,
         },
-        dock: Some(DOCK),
+        dock: Some(Bar { center: &["AppList", "AppletMinimize", "PanelAppButton"], size: "M", hides: true, ..DOCK }),
+        opens: Opens::Overview,
+        icons: false,
+        drop: false,
     },
     Layout {
         id: "mac",
@@ -502,38 +753,47 @@ pub static LAYOUTS: &[Layout] = &[
             end: STATUS_AND_TIME,
         },
         dock: Some(Bar { center: &["PanelLauncherButton", "AppList", "AppletMinimize"], ..DOCK }),
+        opens: Opens::Search,
+        icons: true,
+        drop: false,
     },
     Layout {
-        id: "windows",
-        name: "Taskbar",
-        about: "Everything in one bar at the bottom, like on Windows",
+        id: "glass",
+        name: "Glass",
+        about: "A floating glass bar on top, a glass dock below",
         panel: Bar {
-            edge: Edge::Bottom,
-            floating: false,
+            edge: Edge::Top,
+            floating: true,
             wide: true,
-            size: "M",
+            size: "XS",
             hides: false,
-            start: &["PanelWorkspacesButton"],
-            center: APPS,
-            end: STATUS_AND_TIME,
+            start: &["PanelWorkspacesButton", "PanelLauncherButton"],
+            center: &["AppletTime"],
+            end: STATUS,
         },
-        dock: None,
+        dock: Some(DOCK),
+        opens: Opens::Search,
+        icons: true,
+        drop: false,
     },
     Layout {
         id: "classic",
         name: "Classic",
-        about: "The start button and the apps on the left, like on older Windows",
+        about: "Like Windows, with the start button and the apps on the left",
         panel: Bar {
             edge: Edge::Bottom,
             floating: false,
             wide: true,
             size: "S",
             hides: false,
-            start: &["PanelAppButton", "PanelLauncherButton", "AppList", "AppletMinimize"],
+            start: &[START, "AppList", "AppletMinimize"],
             center: &[],
             end: STATUS_AND_TIME,
         },
         dock: None,
+        opens: Opens::Start,
+        icons: true,
+        drop: false,
     },
     Layout {
         id: "island",
@@ -553,6 +813,9 @@ pub static LAYOUTS: &[Layout] = &[
             end: &[],
         },
         dock: Some(Bar { hides: true, ..DOCK }),
+        opens: Opens::Library,
+        icons: false,
+        drop: false,
     },
     Layout {
         id: "side",
@@ -569,6 +832,9 @@ pub static LAYOUTS: &[Layout] = &[
             end: STATUS,
         },
         dock: Some(Bar { edge: Edge::Left, size: "M", ..DOCK }),
+        opens: Opens::Search,
+        icons: true,
+        drop: false,
     },
     Layout {
         id: "focus",
@@ -585,6 +851,9 @@ pub static LAYOUTS: &[Layout] = &[
             end: STATUS,
         },
         dock: Some(Bar { hides: true, ..DOCK }),
+        opens: Opens::Search,
+        icons: false,
+        drop: false,
     },
     Layout {
         id: "console",
@@ -601,11 +870,18 @@ pub static LAYOUTS: &[Layout] = &[
             end: &[],
         },
         dock: None,
+        opens: Opens::Library,
+        icons: false,
+        drop: false,
     },
 ];
 
 fn applets(names: &[&str]) -> String {
-    let list: Vec<_> = names.iter().map(|name| format!("\"com.system76.Cosmic{name}\"")).collect();
+    let full = |name: &&str| match name.contains('.') {
+        true => format!("\"{name}\""),
+        false => format!("\"com.system76.Cosmic{name}\""),
+    };
+    let list: Vec<_> = names.iter().map(full).collect();
     format!("[{}]", list.join(", "))
 }
 
@@ -645,6 +921,14 @@ pub fn apply_layout(layout: &Layout) -> Result<()> {
     }
     let entries = if layout.dock.is_some() { "[\"Panel\", \"Dock\"]" } else { "[\"Panel\"]" };
     put("com.system76.CosmicPanel", "entries", entries)?;
+    Icons {
+        show_content: layout.icons,
+        show_trash: layout.opens == Opens::Start,
+        show_mounted_drives: layout.opens == Opens::Start,
+        ..Icons::load()
+    }
+    .save()?;
+    Shell { opens: layout.opens, drop: layout.drop, ..Shell::load() }.save()?;
     remember("layout", layout.id)?;
     Ok(())
 }
@@ -664,12 +948,16 @@ mod tests {
         for layout in LAYOUTS {
             apply_layout(layout).unwrap();
         }
-        let glass = Glass { speed: 1.5, open: Effect::Tilt, blur: 9, clear: 0.25, ..GLASSES[1].1 };
+        let glass = Glass { speed: 1.5, wobble: 0.6, open: Effect::Tilt, blur: 9, clear: 0.25, ..GLASSES[1].1 };
         glass.save().unwrap();
         glass.save_theme().unwrap();
         assert_eq!(Glass::load(), glass);
         assert_eq!(remembered("layout").as_deref(), Some("console"));
-        assert!(is_dark());
+        assert!(is_dark() && !Shell::load().needed());
+        let widget = Widget { kind: Kind::Music, x: -3, y: 40, large: true };
+        let shell = Shell { opens: Opens::Orbit, city: "Győr \"x\"".into(), widgets: vec![widget], drop: true };
+        shell.save().unwrap();
+        assert_eq!(Shell::load(), shell);
         let theme = folder.join("cosmic").join(DARK_THEME_ID);
         assert!(theme.join(format!("v{}", Theme::VERSION)).join("accent").exists());
         fs::remove_dir_all(folder).unwrap();

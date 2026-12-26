@@ -78,6 +78,8 @@ LOGO = pane("#7c5cff", "#3f6be8", "#35e0d0", line(W_PATH, 13))
 DOWN = line("M64 40V80M46 64L64 82L82 64", 9)
 APPS = {
     "org.weenos.Center": LOGO,
+    # the start button: only the letter, in the colours of the logo, so that it sits in the bar like a jewel
+    "org.weenos.Start": pane("#8f74ff", "#4b7bf5", "#35e0d0", line(W_PATH, 15)),
     "com.system76.CosmicStore": pane("#ff7ac0", "#c052ef", "#5b5bf6",
         solid("M38 50H90L95 92Q95 97 90 97H38Q33 97 33 92Z") + line("M50 58V46A14 14 0 0 1 78 46V58", 7)
         + line("M64 64V84M55 76L64 85L73 76", 6, "#a23fe0")),

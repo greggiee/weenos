@@ -2,3 +2,4 @@
 !os/packages.txt
 !os/live
 !out/rpms
+!os/overlay/usr/share/dnf5

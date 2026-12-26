@@ -1,11 +1,12 @@
 # The Ween packages and the settings of a live system on top of the base (os/Containerfile)
 FROM localhost/ween-base AS packages
 COPY os/packages.txt /tmp/
+COPY os/overlay/usr/share/dnf5/libdnf.conf.d/60-ween.conf /usr/share/dnf5/libdnf.conf.d/
 RUN --mount=type=cache,target=/var/cache/libdnf5 \
     dnf -y swap --setopt=keepcache=True --allowerasing "$(rpm -qa --qf '%{name}' 'fedora-release-identity-*')" fedora-release-identity-cosmic && \
     dnf -y swap --setopt=keepcache=True --allowerasing fedora-logos generic-logos && \
-    grep -v '^#' /tmp/packages.txt | tr '\n' '\0' | xargs -0 dnf -y install --setopt=keepcache=True --allowerasing \
-      --exclude=firefox,thunderbird,power-profiles-daemon,dracut-config-rescue,libreoffice*,gnome-shell* && \
+    grep -v '^#' /tmp/packages.txt | tr '\n' '\0' | xargs -0 dnf -y install --setopt=keepcache=True --allowerasing && \
+    ! rpm -q firefox && \
     rm -f /tmp/packages.txt
 
 FROM packages AS system

@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Start
+Exec=ween menu
+Icon=org.weenos.Start
+Terminal=false
+NoDisplay=true

@@ -7,7 +7,7 @@ use cosmic::{
 use canvas::{Fill, Frame, Geometry, Path, Program, Stroke, gradient::Linear};
 
 use crate::{
-    look::{Bar, Edge, Effect, Layout, Look, rgb},
+    look::{Bar, Edge, Effect, Layout, Look, Opens, rgb},
 };
 
 pub fn color(hex: u32) -> Color {
@@ -100,15 +100,38 @@ impl<Message> Program<Message, Theme, Renderer> for Desk {
         let mut frame = Frame::new(renderer, bounds.size());
         backdrop(&mut frame, self.look);
         let size = bounds.size();
-        plate(
-            &mut frame,
-            Point::new(size.width * 0.24, size.height * 0.24),
-            Size::new(size.width * 0.52, size.height * 0.46),
-            7.0,
-        );
+        if !self.layout.drop {
+            plate(
+                &mut frame,
+                Point::new(size.width * 0.24, size.height * 0.24),
+                Size::new(size.width * 0.52, size.height * 0.46),
+                7.0,
+            );
+        }
         Self::bar(&mut frame, &self.layout.panel);
         if let Some(dock) = &self.layout.dock {
             Self::bar(&mut frame, dock);
+        }
+        if self.layout.icons && self.layout.opens == Opens::Start {
+            for i in 0..4 {
+                let at = Point::new(8.0, 10.0 + i as f32 * 22.0);
+                frame.fill(&Path::rounded_rectangle(at, Size::new(13.0, 13.0), 4.0.into()), faint(0.8));
+            }
+        }
+        if self.layout.drop {
+            // the Orbit in the middle, its drop below
+            let middle = Point::new(size.width / 2.0, size.height * 0.47);
+            for (radius, alpha) in [(52.0, 0.3), (15.0, 0.55)] {
+                frame.fill(&Path::circle(middle, radius), faint(alpha));
+            }
+            for i in 0..11 {
+                let angle = i as f32 / 11.0 * std::f32::consts::TAU;
+                let at = Point::new(middle.x + angle.cos() * 38.0, middle.y + angle.sin() * 38.0);
+                frame.fill(&Path::circle(at, 6.5), faint(0.9));
+            }
+            let drop = Path::circle(Point::new(size.width / 2.0, size.height - 14.0), 10.0);
+            frame.fill(&drop, faint(0.5));
+            frame.stroke(&drop, Stroke::default().with_color(color(self.look.accent)).with_width(2.0));
         }
         vec![frame.into_geometry()]
     }

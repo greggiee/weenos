@@ -1,0 +1,27 @@
+# Sourced by update and undo.
+# The system lives in one of two places on the disk, "root" and "before". Every update first copies
+# the running one over the other, so there is always a state to go back to. /home is not part of it.
+here=$(findmnt -no FSROOT /)
+here=${here#/}
+case $here in root) other=before ;; before) other=root ;; *) other= ;; esac
+entries=/boot/loader/entries
+saved=$entries/$(cat /etc/machine-id)-0-saved.conf
+
+# shows the whole disk in $top
+open_disk() {
+    top=$(mktemp -d /run/ween.XXXXXX)
+    mount -o subvolid=5 "$(findmnt -no SOURCE / | sed 's/\[.*//')" "$top"
+}
+
+close_disk() {
+    umount "$top" && rmdir "$top"
+}
+
+# way_back PLACE KERNEL: a line in the start menu that starts the state in PLACE
+way_back() {
+    local like
+    like=$(ls $entries/*-"$2".conf | head -1)
+    [ -n "$like" ] || return 1
+    sed -e 's/^title .*/title Ween OS (saved state)/' \
+        -e "s/rootflags=subvol=[a-z]*/rootflags=subvol=$1 ween.saved/" "$like" > "$saved"
+}

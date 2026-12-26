@@ -633,7 +633,7 @@ fn prefix() -> PathBuf {
 
 pub fn proton(target: &Path, folder: Option<&Path>) -> Command {
     let mut command = Command::new("umu-run");
-    command
+    crate::system::apart(&mut command)
         .env("WINEPREFIX", prefix())
         .env("GAMEID", "0")
         .env("PROTONPATH", "UMU-Latest")

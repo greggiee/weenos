@@ -1,0 +1,25 @@
+[Desktop Entry]
+Type=Application
+Name=Ween button
+Name[hu]=Ween gomb
+Name[de]=Ween-Knopf
+Name[es]=Botón Ween
+Name[fr]=Bouton Ween
+Name[it]=Pulsante Ween
+Name[pt]=Botão Ween
+Name[pl]=Przycisk Ween
+Comment=Opens the start menu or the Orbit
+Comment[hu]=Megnyitja a Start menüt vagy az Orbitot
+Comment[de]=Öffnet das Startmenü oder den Orbit
+Comment[es]=Abre el menú Inicio o el Orbit
+Comment[fr]=Ouvre le menu Démarrer ou l’Orbit
+Comment[it]=Apre il menu Start o l’Orbit
+Comment[pt]=Abre o menu Iniciar ou o Orbit
+Comment[pl]=Otwiera menu Start albo Orbit
+Exec=cosmic-panel-button org.weenos.Menu
+Icon=org.weenos.Start
+Terminal=false
+NoDisplay=true
+Categories=COSMIC;
+X-CosmicApplet=true
+X-OverflowPriority=10

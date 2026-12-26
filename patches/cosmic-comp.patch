@@ -35,10 +35,10 @@ index e020edc..1012cb4 100644
  }
 diff --git a/cosmic-comp-config/src/ween.rs b/cosmic-comp-config/src/ween.rs
 new file mode 100644
-index 0000000..466b4cb
+index 0000000..26ae902
 --- /dev/null
 +++ b/cosmic-comp-config/src/ween.rs
-@@ -0,0 +1,102 @@
+@@ -0,0 +1,109 @@
 +// SPDX-License-Identifier: GPL-3.0-only
 +//! Ween OS: the look of the glass and the way windows come and go.
 +
@@ -84,6 +84,10 @@ index 0000000..466b4cb
 +    pub minimize: MinimizeEffect,
 +    /// Menus, launcher and notifications spring open
 +    pub popups: bool,
++    /// How soft a dragged window is, 0 is rigid, 1 is jelly
++    pub wobble: f32,
++    /// Hand fullscreen games to GameMode
++    pub games: bool,
 +    /// 1 is the designed speed, 2 is twice as fast
 +    pub speed: f32,
 +}
@@ -101,6 +105,8 @@ index 0000000..466b4cb
 +            close: WindowEffect::Pop,
 +            minimize: MinimizeEffect::Genie,
 +            popups: true,
++            wobble: 0.0,
++            games: true,
 +            speed: 1.0,
 +        }
 +    }
@@ -116,6 +122,7 @@ index 0000000..466b4cb
 +        self.highlight = fix(self.highlight, 0.0, 1.5);
 +        self.saturation = fix(self.saturation, 0.0, 3.0);
 +        self.grain = fix(self.grain, 0.0, 0.2);
++        self.wobble = fix(self.wobble, 0.0, 1.0);
 +        self.speed = fix(self.speed, 0.25, 4.0);
 +        self
 +    }
@@ -339,10 +346,10 @@ index 9ad6158..6f1b074 100644
                      },
 diff --git a/src/backend/render/shaders/glass.frag b/src/backend/render/shaders/glass.frag
 new file mode 100644
-index 0000000..6ee70b1
+index 0000000..1340431
 --- /dev/null
 +++ b/src/backend/render/shaders/glass.frag
-@@ -0,0 +1,95 @@
+@@ -0,0 +1,115 @@
 +// Ween OS liquid glass. Lens-shaped rim over the blurred backdrop.
 +// SPDX-License-Identifier: GPL-3.0-only
 +
@@ -374,6 +381,10 @@ index 0000000..6ee70b1
 +uniform float noise;
 +// x: how far the rim bends the backdrop (px), y: rim width (px), z: colour split, w: saturation
 +uniform vec4 lens;
++// a wobbling window takes its glass along: distance of its points from their place, px
++uniform float bent;
++uniform mat4 bend_x;
++uniform mat4 bend_y;
 +
 +float corner(vec2 p) {
 +    return p.x < 0.0 ? (p.y < 0.0 ? corner_radius.x : corner_radius.w)
@@ -381,7 +392,9 @@ index 0000000..6ee70b1
 +}
 +
 +float outline(vec2 p) {
-+    float r = min(corner(p), min(geo_size.x, geo_size.y) * 0.5);
++    // radii arrive as bytes, the largest one stands for "as round as it gets"
++    float c = corner(p);
++    float r = min(c > 254.5 ? 1e6 : c, min(geo_size.x, geo_size.y) * 0.5);
 +    vec2 q = abs(p) - geo_size * 0.5 + r;
 +    return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
 +}
@@ -392,8 +405,22 @@ index 0000000..6ee70b1
 +    return fract((p3.x + p3.y) * p3.z);
 +}
 +
++vec4 bezier(float t) {
++    float s = 1.0 - t;
++    return vec4(s * s * s, 3.0 * s * s * t, 3.0 * s * t * t, t * t * t);
++}
++
 +void main() {
 +    vec2 geo = (input_to_geo * vec3(v_coords, 1.0)).xy;
++    if (bent > 0.0) {
++        vec2 flat_at = geo;
++        for (int i = 0; i < 5; i++) {
++            vec2 c = clamp(geo, 0.0, 1.0);
++            vec4 u = bezier(c.x);
++            vec4 v = bezier(c.y);
++            geo = flat_at - vec2(dot(bend_x * v, u), dot(bend_y * v, u)) / geo_size;
++        }
++    }
 +    vec2 p = (geo - 0.5) * geo_size;
 +    float d = outline(p);
 +    float cover = 1.0 - smoothstep(-0.5, 0.5, d);
@@ -440,10 +467,10 @@ index 0000000..6ee70b1
 +}
 diff --git a/src/backend/render/shaders/glass_rim.frag b/src/backend/render/shaders/glass_rim.frag
 new file mode 100644
-index 0000000..8ebb48e
+index 0000000..ae22f26
 --- /dev/null
 +++ b/src/backend/render/shaders/glass_rim.frag
-@@ -0,0 +1,41 @@
+@@ -0,0 +1,43 @@
 +// Ween OS liquid glass. The bright line where light catches the edge, drawn over the surface.
 +// SPDX-License-Identifier: GPL-3.0-only
 +
@@ -462,7 +489,9 @@ index 0000000..8ebb48e
 +}
 +
 +float outline(vec2 p) {
-+    float r = min(corner(p), min(size.x, size.y) * 0.5);
++    // radii arrive as bytes, the largest one stands for "as round as it gets"
++    float c = corner(p);
++    float r = min(c > 254.5 ? 1e6 : c, min(size.x, size.y) * 0.5);
 +    vec2 q = abs(p) - size * 0.5 + r;
 +    return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
 +}
@@ -487,10 +516,10 @@ index 0000000..8ebb48e
 +}
 diff --git a/src/backend/render/shaders/warp.frag b/src/backend/render/shaders/warp.frag
 new file mode 100644
-index 0000000..0c7fba2
+index 0000000..2d723d1
 --- /dev/null
 +++ b/src/backend/render/shaders/warp.frag
-@@ -0,0 +1,170 @@
+@@ -0,0 +1,192 @@
 +// Ween OS window transitions. Draws a picture of the window, bent by `progress` (0 = untouched, 1 = gone).
 +// SPDX-License-Identifier: GPL-3.0-only
 +
@@ -523,6 +552,8 @@ index 0000000..0c7fba2
 +uniform float style;
 +uniform vec3 accent;
 +uniform float inset;     // shadow around the window inside its picture, px
++uniform mat4 bend_x;     // how far the points of a wobbling window are from their place, px
++uniform mat4 bend_y;
 +
 +float hash(vec2 p) {
 +    return fract(sin(dot(p, vec2(41.31, 289.17))) * 43758.5453);
@@ -642,6 +673,25 @@ index 0000000..0c7fba2
 +    return clamp(color, 0.0, 1.0) * smoothstep(-0.02, 0.0, left);
 +}
 +
++vec4 bezier(float t) {
++    float s = 1.0 - t;
++    return vec4(s * s * s, 3.0 * s * s * t, 3.0 * s * t * t, t * t * t);
++}
++
++// Looks up which point of the jelly ended up here.
++vec4 wobble(vec2 p) {
++    vec2 size = win.zw - 2.0 * inset;
++    vec2 flat_at = (p - win.xy - inset) / size;
++    vec2 at = flat_at;
++    for (int i = 0; i < 5; i++) {
++        vec2 c = clamp(at, 0.0, 1.0);
++        vec4 u = bezier(c.x);
++        vec4 v = bezier(c.y);
++        at = flat_at - vec2(dot(bend_x * v, u), dot(bend_y * v, u)) / size;
++    }
++    return pick((at * size + inset) / win.zw);
++}
++
 +void main() {
 +    vec2 p = v_coords * area;
 +    vec4 color;
@@ -651,7 +701,8 @@ index 0000000..0c7fba2
 +    else if (style < 3.5) color = glide(p);
 +    else if (style < 4.5) color = tilt(p);
 +    else if (style < 5.5) color = embers(p);
-+    else color = genie(p);
++    else if (style < 6.5) color = genie(p);
++    else color = wobble(p);
 +    color *= alpha;
 +
 +    #if defined(DEBUG_FLAGS)
@@ -662,7 +713,7 @@ index 0000000..0c7fba2
 +    gl_FragColor = color;
 +}
 diff --git a/src/backend/render/wayland/blur_effect.rs b/src/backend/render/wayland/blur_effect.rs
-index b8a7935..18b6d7d 100644
+index b8a7935..6c0cfa4 100644
 --- a/src/backend/render/wayland/blur_effect.rs
 +++ b/src/backend/render/wayland/blur_effect.rs
 @@ -27,14 +27,14 @@ use smithay::{
@@ -672,7 +723,7 @@ index b8a7935..18b6d7d 100644
 -    backend::render::{element::AsGlowRenderer, wayland::clipped_surface::ClippingShader},
 +    backend::render::element::AsGlowRenderer,
      wayland::handlers::background_effect::ComputedBlurRegionCachedState,
-+    ween::WeenShaders,
++    ween::{WeenShaders, bend_uniforms, wobble::Bend},
  };
  
  pub static BLUR_DOWNSAMPLE_SHADER: &str = include_str!("../shaders/blur_downsample.frag");
@@ -706,23 +757,25 @@ index b8a7935..18b6d7d 100644
  }
  
  impl BlurElement {
-@@ -167,6 +170,7 @@ impl BlurElement {
+@@ -167,6 +170,8 @@ impl BlurElement {
          output_scale: f64,
          radii: [u8; 4],
          strength: usize,
 +        alpha: f32,
++        bend: Option<Bend>,
      ) -> Result<Option<Self>, R::Error> {
          let region = vec![Rectangle::from_size(geometry.size.to_i32_round())];
  
-@@ -178,6 +182,7 @@ impl BlurElement {
+@@ -178,6 +183,8 @@ impl BlurElement {
              output_scale,
              radii,
              strength,
 +            alpha,
++            bend,
          )
      }
  
-@@ -188,6 +193,8 @@ impl BlurElement {
+@@ -188,6 +195,8 @@ impl BlurElement {
          output_scale: f64,
          radii: [u8; 4],
          strength: usize,
@@ -731,7 +784,7 @@ index b8a7935..18b6d7d 100644
      ) -> Result<Option<Self>, R::Error> {
          let mut blur_region_state = states.cached_state.get::<ComputedBlurRegionCachedState>();
          let Some(region) = blur_region_state.current().blur_region.as_ref() else {
-@@ -198,14 +205,22 @@ impl BlurElement {
+@@ -198,14 +207,23 @@ impl BlurElement {
              .data_map
              .get_or_insert_threadsafe::<Mutex<BlurState>, _>(Default::default);
  
@@ -752,18 +805,30 @@ index b8a7935..18b6d7d 100644
              radii,
              strength,
 +            alpha,
++            None,
          )
      }
  
-@@ -217,6 +232,7 @@ impl BlurElement {
+@@ -217,6 +235,8 @@ impl BlurElement {
          output_scale: f64,
          radii: [u8; 4],
          strength: usize,
 +        alpha: f32,
++        bend: Option<Bend>,
      ) -> Result<Option<Self>, R::Error> {
          if strength == 0 || geometry.size.w == 0. || geometry.size.h == 0. {
              return Ok(None);
-@@ -242,6 +258,7 @@ impl BlurElement {
+@@ -225,6 +245,9 @@ impl BlurElement {
+         let geo = geometry.to_physical_precise_round(output_scale);
+         let mut extended_geo = geo;
+         let radius = BLUR_PARAMS[(strength + 2).min(MAX_STEPS - 1)].extended_radius as f64;
++        // the glass of a wobbling window reaches out of its place
++        let reach = bend.map_or(0, |bend| bend.reach() + 2);
++        let radius = radius + reach as f64 * output_scale;
+         extended_geo.loc -= Point::<f64, Physical>::new(radius, radius);
+         extended_geo.size += Size::<f64, Physical>::new(radius, radius).upscale(2.);
+ 
+@@ -242,6 +265,7 @@ impl BlurElement {
          };
          let input_to_geo = Mat3::from(geo_scale * geo_translation);
  
@@ -771,26 +836,33 @@ index b8a7935..18b6d7d 100644
          let uniforms = vec![
              Uniform::new("geo_size", (geometry.size.w as f32, geometry.size.h as f32)),
              Uniform::new(
-@@ -260,7 +277,11 @@ impl BlurElement {
+@@ -260,8 +284,16 @@ impl BlurElement {
                      transpose: false,
                  },
              ),
 -            Uniform::new("noise", UniformValue::_1f(NOISE)),
+-        ];
 +            Uniform::new("noise", ween.grain),
 +            Uniform::new(
 +                "lens",
 +                [ween.refraction, ween.rim, ween.dispersion, ween.saturation],
 +            ),
-         ];
++            Uniform::new("bent", if bend.is_some() { 1.0f32 } else { 0.0 }),
++        ]
++        .into_iter()
++        .chain(bend_uniforms(bend.unwrap_or_default()))
++        .collect();
  
          let geometry = extended_geo.to_logical(output_scale);
-@@ -277,13 +298,15 @@ impl BlurElement {
+         let extended_offset = Point::<f64, Physical>::new(radius, radius).to_logical(output_scale);
+@@ -277,13 +309,16 @@ impl BlurElement {
              && state.offset == params.offset
              && state.passes == params.passes
              && &state.region == region
 -            && state.src == src);
 +            && state.src == src
-+            && state.alpha == alpha);
++            && state.alpha == alpha
++            && bend.is_none());
  
          state.renderer_id = Some(renderer_id);
          state.offset = params.offset;
@@ -801,7 +873,7 @@ index b8a7935..18b6d7d 100644
          if dirty {
              state.commit.increment();
          }
-@@ -295,7 +318,7 @@ impl BlurElement {
+@@ -295,18 +330,20 @@ impl BlurElement {
              geometry,
              extended_offset,
              scaling_shaders: BlurShaders::get(renderer),
@@ -810,7 +882,13 @@ index b8a7935..18b6d7d 100644
              offset: state.offset,
              passes: state.passes,
              region: region
-@@ -307,6 +330,7 @@ impl BlurElement {
+                 .iter()
+                 .cloned()
+                 .map(|mut rect| {
+-                    rect.loc += extended_offset.to_i32_round();
++                    rect.loc += extended_offset.to_i32_round() - Point::from((reach, reach));
++                    rect.size += Size::from((reach * 2, reach * 2));
+                     rect
                  })
                  .collect(),
              uniforms,
@@ -818,7 +896,7 @@ index b8a7935..18b6d7d 100644
          }))
      }
  }
-@@ -353,7 +377,7 @@ impl Element for BlurElement {
+@@ -353,7 +390,7 @@ impl Element for BlurElement {
      }
  
      fn alpha(&self) -> f32 {
@@ -827,7 +905,7 @@ index b8a7935..18b6d7d 100644
      }
  
      fn kind(&self) -> Kind {
-@@ -471,7 +495,7 @@ where
+@@ -471,7 +508,7 @@ where
                  &damage,
                  opaque_regions,
                  Transform::Normal,
@@ -837,7 +915,7 @@ index b8a7935..18b6d7d 100644
              BorrowMut::<GlesFrame>::borrow_mut(<R as AsGlowRenderer>::glow_frame_mut(frame))
                  .clear_tex_program_override();
 diff --git a/src/backend/render/wayland/mod.rs b/src/backend/render/wayland/mod.rs
-index c2b7d4e..39253e9 100644
+index c2b7d4e..684796d 100644
 --- a/src/backend/render/wayland/mod.rs
 +++ b/src/backend/render/wayland/mod.rs
 @@ -11,9 +11,13 @@ use smithay::{
@@ -852,7 +930,7 @@ index c2b7d4e..39253e9 100644
 +        element::AsGlowRenderer,
 +        wayland::{blur_effect::BlurElement, clipped_surface::ClippedSurfaceRenderElement},
 +    },
-+    ween::{GlassRim, glass_part},
++    ween::{GlassRim, glass_part, rim_shift},
 +    wayland::handlers::background_effect::ComputedBlurRegionCachedState,
  };
  
@@ -866,7 +944,7 @@ index c2b7d4e..39253e9 100644
      Clipped=ClippedSurfaceRenderElement<R>,
      Wayland=WaylandSurfaceRenderElement<R>,
  }
-@@ -90,14 +96,44 @@ pub fn push_render_elements_from_surface_tree<R>(
+@@ -90,14 +96,48 @@ pub fn push_render_elements_from_surface_tree<R>(
                      ) {
                          Ok(Some(surface)) => {
                              let blur_geo = blur_geometry.unwrap_or(geometry);
@@ -892,12 +970,16 @@ index c2b7d4e..39253e9 100644
 +                                alpha,
 +                                card,
                              );
-+                            let rim_geo = card.map_or(blur_geo, |card| {
-+                                Rectangle::new(blur_geo.loc + card.loc.to_f64(), card.size.to_f64())
-+                            });
++                            let shift = rim_shift(&region, blur_geo.size);
++                            let rim_geo = match card {
++                                Some(card) => {
++                                    Rectangle::new(blur_geo.loc + card.loc.to_f64(), card.size.to_f64())
++                                }
++                                None => Rectangle::new(blur_geo.loc + shift.unwrap_or_default(), blur_geo.size),
++                            };
 +                            // several pieces of glass have no common edge
 +                            if let Ok(Some(_)) = blur
-+                                && (card.is_some() || part.is_none())
++                                && (card.is_some() || part.is_none() && shift.is_some())
 +                                && let Some(rim) =
 +                                    GlassRim::new(renderer, states, rim_geo, glass_radii, alpha)
 +                            {
@@ -966,6 +1048,34 @@ index f88cf75..b2a8078 100644
  pub mod xwayland;
  
  #[cfg(feature = "profile-with-tracy")]
+diff --git a/src/shell/element/mod.rs b/src/shell/element/mod.rs
+index c7e799b..1b96aaa 100644
+--- a/src/shell/element/mod.rs
++++ b/src/shell/element/mod.rs
+@@ -104,6 +104,7 @@ pub struct CosmicMapped {
+     //floating
+     pub(super) resize_state: Arc<Mutex<Option<ResizeState>>>,
+     pub last_geometry: Arc<Mutex<Option<Rectangle<i32, Local>>>>,
++    pub wobble: Arc<crate::ween::wobble::Wobble>,
+     pub moved_since_mapped: Arc<AtomicBool>,
+     pub floating_tiled: Arc<Mutex<Option<TiledCorners>>>,
+     //sticky
+@@ -1077,6 +1078,7 @@ impl From<CosmicWindow> for CosmicMapped {
+             tiling_node_id: Arc::new(Mutex::new(None)),
+             resize_state: Arc::new(Mutex::new(None)),
+             last_geometry: Arc::new(Mutex::new(None)),
++            wobble: Default::default(),
+             moved_since_mapped: Arc::new(AtomicBool::new(false)),
+             floating_tiled: Arc::new(Mutex::new(None)),
+             previous_layer: Arc::new(Mutex::new(None)),
+@@ -1094,6 +1096,7 @@ impl From<CosmicStack> for CosmicMapped {
+             tiling_node_id: Arc::new(Mutex::new(None)),
+             resize_state: Arc::new(Mutex::new(None)),
+             last_geometry: Arc::new(Mutex::new(None)),
++            wobble: Default::default(),
+             moved_since_mapped: Arc::new(AtomicBool::new(false)),
+             floating_tiled: Arc::new(Mutex::new(None)),
+             previous_layer: Arc::new(Mutex::new(None)),
 diff --git a/src/shell/element/surface.rs b/src/shell/element/surface.rs
 index 8dfefcc..d7f16f4 100644
 --- a/src/shell/element/surface.rs
@@ -979,8 +1089,104 @@ index 8dfefcc..d7f16f4 100644
                      let offset = (self.0.geometry().loc + popup_offset - popup.geometry().loc)
                          .to_physical_precise_round(scale);
                      let mut geometry = popup.geometry().to_f64();
+diff --git a/src/shell/grabs/moving.rs b/src/shell/grabs/moving.rs
+index d8b2dde..4a9d284 100644
+--- a/src/shell/grabs/moving.rs
++++ b/src/shell/grabs/moving.rs
+@@ -12,6 +12,7 @@ use crate::{
+         layout::floating::TiledCorners,
+     },
+     utils::prelude::*,
++    ween::{Picture, Warp},
+     wayland::protocols::toplevel_info::{toplevel_enter_output, toplevel_enter_workspace},
+ };
+ 
+@@ -152,7 +153,11 @@ impl MoveGrabState {
+             .element()
+             .corner_radius(window_geo.size, self.indicator_thickness);
+ 
+-        if self.indicator_thickness > 0 {
++        let bend = (scale == 1.0)
++            .then(|| self.window.wobble.bend())
++            .flatten();
++
++        if self.indicator_thickness > 0 && bend.is_none() {
+             push(
+                 IndicatorShader::focus_element(
+                     renderer,
+@@ -181,6 +186,25 @@ impl MoveGrabState {
+             )
+         }
+ 
++        'window: {
++        if let Some(bend) = bend
++            && let Some(picture) = Picture::take(renderer, &self.window, output_scale.x)
++        {
++            let place = Rectangle::new(render_location, window_geo.size);
++            picture.push(
++                renderer,
++                Warp::wobbling(bend),
++                place,
++                place,
++                output_scale.x,
++                alpha,
++                theme,
++                &self.window.wobble.blur,
++                push,
++            );
++            break 'window;
++        }
++
+         let map_window_element = |elem| match elem {
+             CosmicMappedRenderElement::Stack(stack) => {
+                 CosmicMappedRenderElement::GrabbedStack(RescaleRenderElement::from_element(
+@@ -226,6 +250,7 @@ impl MoveGrabState {
+         for elem in lower_elements.into_iter() {
+             push(elem);
+         }
++        }
+ 
+         let non_exclusive_geometry = {
+             let layers = layer_map_for_output(output);
+@@ -414,6 +439,7 @@ impl MoveGrab {
+             .get::<SeatMoveGrabState>()
+             .map(|s| s.lock().unwrap());
+         if let Some(grab_state) = borrow.as_mut().and_then(|s| s.as_mut()) {
++            let before = grab_state.location;
+             grab_state.location = location;
+             grab_state.cursor_output = self.cursor_output.clone();
+ 
+@@ -447,6 +473,8 @@ impl MoveGrab {
+                 };
+             }
+ 
++            self.window.wobble.moved(grab_state.location - before);
++
+             for output in shell.outputs() {
+                 if let Some(overlap) = output.geometry().as_logical().intersection(window_geo) {
+                     if self.window_outputs.insert(output.clone()) {
+@@ -856,6 +884,11 @@ impl MoveGrab {
+             cursor_output: cursor_output.clone(),
+         };
+ 
++        window.wobble.grab(
++            grab_state.window_offset.to_f64().upscale(-1.0),
++            window.geometry().size,
++        );
++
+         *seat
+             .user_data()
+             .get::<SeatMoveGrabState>()
+@@ -908,6 +941,7 @@ impl Drop for MoveGrab {
+         let window_outputs = std::mem::take(&mut self.window_outputs);
+         let previous = self.previous;
+         let window = self.window.clone();
++        window.wobble.release();
+         let is_touch_grab = matches!(self.start_data, GrabStartData::Touch(_));
+         let cursor_output = self.cursor_output.clone();
+ 
 diff --git a/src/shell/layout/floating/mod.rs b/src/shell/layout/floating/mod.rs
-index da54445..61b3709 100644
+index da54445..7ff36f8 100644
 --- a/src/shell/layout/floating/mod.rs
 +++ b/src/shell/layout/floating/mod.rs
 @@ -2,7 +2,10 @@
@@ -1268,10 +1474,10 @@ index da54445..61b3709 100644
          });
 -        if self.animations.is_empty() != was_empty {
 +        if (self.animations.is_empty() && self.closing.is_empty()) != was_empty {
-             self.dirty.store(true, Ordering::SeqCst);
-         }
-     }
- 
++            self.dirty.store(true, Ordering::SeqCst);
++        }
++    }
++
 +    /// A window that has just been mapped for the first time.
 +    pub fn welcome(&mut self, mapped: &CosmicMapped) {
 +        if let Some(geometry) = self.element_geometry(mapped) {
@@ -1283,10 +1489,10 @@ index da54445..61b3709 100644
 +                    blur: Default::default(),
 +                },
 +            );
-+            self.dirty.store(true, Ordering::SeqCst);
-+        }
-+    }
-+
+             self.dirty.store(true, Ordering::SeqCst);
+         }
+     }
+ 
 +    pub fn wave_off(&mut self, picture: Picture, geometry: Rectangle<i32, Local>) {
 +        self.closing.push(Closing {
 +            start: Instant::now(),
@@ -1324,7 +1530,7 @@ index da54445..61b3709 100644
          for elem in self
              .animations
              .iter()
-@@ -1581,6 +1704,25 @@ impl FloatingLayout {
+@@ -1581,6 +1704,44 @@ impl FloatingLayout {
              .map(|(elem, _)| elem)
              .chain(self.space.elements().rev())
          {
@@ -1347,14 +1553,41 @@ index da54445..61b3709 100644
 +                continue;
 +            }
 +
++            if !self.animations.contains_key(elem)
++                && let Some(place) = current
++                && let Some(bend) = elem.wobble.bend()
++                && let Some(picture) = Picture::take(renderer, elem, output_scale)
++            {
++                picture.push(
++                    renderer,
++                    Warp::wobbling(bend),
++                    place.as_logical(),
++                    place.as_logical(),
++                    output_scale,
++                    alpha,
++                    theme,
++                    &elem.wobble.blur,
++                    push,
++                );
++                continue;
++            }
++
              let (mut geometry, alpha) = self
                  .animations
                  .get(elem)
 diff --git a/src/shell/mod.rs b/src/shell/mod.rs
-index be53df4..d19eb96 100644
+index be53df4..e3429c8 100644
 --- a/src/shell/mod.rs
 +++ b/src/shell/mod.rs
-@@ -2422,7 +2422,7 @@ impl Shell {
+@@ -1629,6 +1629,7 @@ impl Common {
+         );
+         self.popups.cleanup();
+         self.toplevel_info_state.refresh(&self.workspace_state);
++        crate::ween::games::look_for_games(self);
+         self.refresh_idle_inhibit();
+         if let Some(mut a11y_keyboard_monitor) = self.dbus_state.a11y_keyboard_monitor() {
+             a11y_keyboard_monitor.refresh();
+@@ -2422,7 +2423,7 @@ impl Shell {
      }
  
      pub fn animations_going(&self) -> bool {
@@ -1363,7 +1596,7 @@ index be53df4..d19eb96 100644
              set.previously_active
                  .as_ref()
                  .is_some_and(|(_, delta)| delta.is_animating())
-@@ -3144,6 +3144,7 @@ impl Shell {
+@@ -3144,6 +3145,7 @@ impl Shell {
              } else {
                  workspace.floating_layer.map(mapped.clone(), None);
              }
@@ -1372,14 +1605,15 @@ index be53df4..d19eb96 100644
              for mapped in workspace
                  .mapped()
 diff --git a/src/utils/iced/mod.rs b/src/utils/iced/mod.rs
-index f672abd..547ed62 100644
+index f672abd..399eb8d 100644
 --- a/src/utils/iced/mod.rs
 +++ b/src/utils/iced/mod.rs
-@@ -1241,6 +1241,7 @@ impl<P: Program + Send + 'static> IcedElement<P> {
+@@ -1241,6 +1241,8 @@ impl<P: Program + Send + 'static> IcedElement<P> {
                      scale.x,
                      radii,
                      (internal_ref.theme.cosmic().frosted as u8 + 1) as usize,
 +                    alpha,
++                    None,
                  ) {
                      Ok(Some(elem)) => {
                          if let Some(push_below) = push_below {
@@ -1424,10 +1658,10 @@ index 186306d..e90e8a0 100644
                  xdg_popup.send_popup_done();
 diff --git a/src/ween.rs b/src/ween.rs
 new file mode 100644
-index 0000000..a84fef9
+index 0000000..882afd3
 --- /dev/null
 +++ b/src/ween.rs
-@@ -0,0 +1,667 @@
+@@ -0,0 +1,755 @@
 +// SPDX-License-Identifier: GPL-3.0-only
 +//! Ween OS: liquid glass and the way windows come and go.
 +
@@ -1447,7 +1681,7 @@ index 0000000..a84fef9
 +            element::{Element, Id, Kind, RenderElement, texture::TextureRenderElement},
 +            gles::{
 +                GlesError, GlesPixelProgram, GlesRenderer, GlesTexProgram, GlesTexture, Uniform,
-+                UniformName, UniformType,
++                UniformName, UniformType, UniformValue,
 +                element::{PixelShaderElement, TextureShaderElement},
 +            },
 +            glow::GlowRenderer,
@@ -1479,6 +1713,10 @@ index 0000000..a84fef9
 +    shell::element::{CosmicMapped, CosmicMappedRenderElement, window::CosmicWindowRenderElement},
 +    state::State,
 +};
++
++pub mod games;
++pub mod wobble;
++use wobble::Bend;
 +
 +static CONFIG: LazyLock<RwLock<WeenConfig>> = LazyLock::new(Default::default);
 +static CURSOR_THEME: RwLock<Option<String>> = RwLock::new(None);
@@ -1513,6 +1751,13 @@ index 0000000..a84fef9
 +    until.is_some()
 +}
 +
++/// Keeps the screen redrawing for a while.
++fn stay_busy(time: Duration) {
++    let until = Instant::now() + time;
++    let mut busy = BUSY_UNTIL.lock().unwrap();
++    *busy = Some(busy.map_or(until, |b| b.max(until)));
++}
++
 +pub struct WeenShaders {
 +    pub glass: GlesTexProgram,
 +    rim: GlesPixelProgram,
@@ -1536,6 +1781,9 @@ index 0000000..a84fef9
 +                    ("input_to_geo", Matrix3x3),
 +                    ("noise", _1f),
 +                    ("lens", _4f),
++                    ("bent", _1f),
++                    ("bend_x", Matrix4x4),
++                    ("bend_y", Matrix4x4),
 +                ]),
 +            )?,
 +            rim: renderer.compile_custom_pixel_shader(
@@ -1552,6 +1800,8 @@ index 0000000..a84fef9
 +                    ("style", _1f),
 +                    ("accent", _3f),
 +                    ("inset", _1f),
++                    ("bend_x", Matrix4x4),
++                    ("bend_y", Matrix4x4),
 +                ]),
 +            )?,
 +        })
@@ -1700,6 +1950,31 @@ index 0000000..a84fef9
 +        .then_some((part, filled * 100 >= area(&part) * 97))
 +}
 +
++/// A bar hides by moving its glass out of its surface. Tells how far the bright edge has to follow,
++/// or nothing when hardly any glass is left to have an edge.
++pub fn rim_shift(
++    region: &[Rectangle<i32, Logical>],
++    size: Size<f64, Logical>,
++) -> Option<Point<f64, Logical>> {
++    let Some(glass) = region.iter().copied().reduce(Rectangle::merge) else {
++        return Some(Point::default());
++    };
++    let whole = size.to_i32_round();
++    let seen = glass.intersection(Rectangle::from_size(whole))?;
++    let area = |size: Size<i32, Logical>| size.w as i64 * size.h as i64;
++    if area(seen.size) * 4 < area(whole) {
++        return None;
++    }
++    let below = whole.h - seen.loc.y - seen.size.h;
++    let wide = seen.size.w * 100 >= whole.w * 95;
++    let shift = match (seen.loc.y, below) {
++        (above, 0..=1) if wide && above > 1 => above,
++        (0..=1, below) if wide && below > 1 => -below,
++        _ => 0,
++    };
++    Some(Point::from((0., shift as f64)))
++}
++
 +struct Born(Instant);
 +
 +/// How far a menu or panel has opened: 0 is just born, 1 is settled.
@@ -1727,9 +2002,7 @@ index 0000000..a84fef9
 +        return 1.0;
 +    }
 +    // one frame past the end, so that the last picture is the settled one
-+    let until = born + time + Duration::from_millis(60);
-+    let mut busy = BUSY_UNTIL.lock().unwrap();
-+    *busy = Some(busy.map_or(until, |b| b.max(until)));
++    stay_busy(time.saturating_sub(born.elapsed()) + Duration::from_millis(60));
 +    spring(t)
 +}
 +
@@ -1756,6 +2029,21 @@ index 0000000..a84fef9
 +pub enum Style {
 +    Window(WindowEffect),
 +    Genie,
++    Wobble(Bend),
++}
++
++/// The matrices of a bent window for a shader.
++pub fn bend_uniforms(bend: Bend) -> [Uniform<'static>; 2] {
++    let matrix = |name, points| {
++        Uniform::new(
++            name,
++            UniformValue::Matrix4x4 {
++                matrices: vec![points],
++                transpose: false,
++            },
++        )
++    };
++    [matrix("bend_x", bend.x), matrix("bend_y", bend.y)]
 +}
 +
 +pub fn open_time() -> Duration {
@@ -1809,10 +2097,25 @@ index 0000000..a84fef9
 +        })
 +    }
 +
++    pub fn wobbling(bend: Bend) -> Self {
++        Self {
++            style: Style::Wobble(bend),
++            progress: 0.0,
++        }
++    }
++
++    fn bend(&self) -> Option<Bend> {
++        match self.style {
++            Style::Wobble(bend) => Some(bend),
++            _ => None,
++        }
++    }
++
 +    fn style_number(&self) -> f32 {
 +        match self.style {
 +            Style::Window(effect) => effect as u8 as f32,
 +            Style::Genie => 6.0,
++            Style::Wobble(_) => 7.0,
 +        }
 +    }
 +
@@ -1835,6 +2138,7 @@ index 0000000..a84fef9
 +                (rect, fade)
 +            }
 +            Style::Window(WindowEffect::Fade) => (window, fade),
++            Style::Wobble(_) => (window, 1.0),
 +            _ => (window, 1.0 - smooth(self.progress * 4.0)),
 +        }
 +    }
@@ -1951,7 +2255,9 @@ index 0000000..a84fef9
 +            )
 +        };
 +        let picture = grow(window, MARGIN);
-+        let area = grow(picture, 60).merge(target);
++        let bend = warp.bend();
++        let reach = bend.map_or(60, |bend| bend.reach() + 2);
++        let area = grow(picture, reach).merge(target);
 +        let inside = |rect: Rectangle<i32, Logical>| {
 +            [
 +                (rect.loc.x - area.loc.x) as f32,
@@ -1986,7 +2292,10 @@ index 0000000..a84fef9
 +                Uniform::new("style", warp.style_number()),
 +                Uniform::new("accent", [accent.red, accent.green, accent.blue]),
 +                Uniform::new("inset", MARGIN as f32),
-+            ],
++            ]
++            .into_iter()
++            .chain(bend_uniforms(bend.unwrap_or_default()))
++            .collect(),
 +        );
 +        let mut push = |elem: SurfaceRenderElement<R>| {
 +            push(CosmicMappedRenderElement::Window(elem.into()));
@@ -2004,6 +2313,7 @@ index 0000000..a84fef9
 +                self.radii,
 +                strength,
 +                alpha * left.clamp(0.0, 1.0),
++                bend,
 +            );
 +            if let Ok(Some(elem)) = glass {
 +                push(elem.into());
@@ -2093,6 +2403,320 @@ index 0000000..a84fef9
 +        assert!(matches!(glass_part(&with_menu, screen), Some((_, false))));
 +        assert_eq!(glass_part(&rounded, Size::from((800., 300.))), None);
 +        assert_eq!(glass_part(&[], screen), None);
++    }
++
++    #[test]
++    fn the_edge_of_the_glass_leaves_with_its_bar() {
++        let dock = Size::from((500., 56.));
++        let glass = |y, h| [Rectangle::new(Point::from((0, y)), Size::from((500, h)))];
++        assert_eq!(rim_shift(&glass(0, 56), dock), Some((0., 0.).into()));
++        assert_eq!(rim_shift(&glass(20, 56), dock), Some((0., 20.).into()));
++        assert_eq!(rim_shift(&glass(-20, 56), dock), Some((0., -20.).into()));
++        assert_eq!(rim_shift(&glass(52, 56), dock), None);
++        assert_eq!(rim_shift(&glass(80, 56), dock), None);
++        assert_eq!(rim_shift(&[], dock), Some((0., 0.).into()));
++    }
++}
+diff --git a/src/ween/games.rs b/src/ween/games.rs
+new file mode 100644
+index 0000000..7d69960
+--- /dev/null
++++ b/src/ween/games.rs
+@@ -0,0 +1,89 @@
++// SPDX-License-Identifier: GPL-3.0-only
++//! Notices when a game fills the screen and hands it to GameMode, which keeps the processor awake
++//! and lets the desktop rest until the game is over.
++
++use smithay::{reexports::wayland_server::Resource, wayland::seat::WaylandFocus};
++use std::{
++    collections::HashSet,
++    process::{Command, Stdio},
++    sync::Mutex,
++};
++
++use crate::{shell::CosmicSurface, state::Common};
++
++struct Seen;
++
++static GAMES: Mutex<Option<HashSet<u32>>> = Mutex::new(None);
++
++/// Steam, Wine and the other launchers leave a mark in the environment of what they start.
++fn is_game(app_id: &str, environment: &[u8]) -> bool {
++    const MARKS: [&[u8]; 6] = [
++        b"SteamGameId=",
++        b"WINEPREFIX=",
++        b"GAMEID=",
++        b"HEROIC_APP_NAME=",
++        b"LUTRIS_GAME_UUID=",
++        b"INST_MC_DIR=",
++    ];
++    let app_id = app_id.to_lowercase();
++    ["steam_app_", "minecraft", "gamescope"].iter().any(|name| app_id.starts_with(name))
++        || app_id.ends_with(".exe")
++        || environment
++            .split(|byte| *byte == 0)
++            .any(|entry| MARKS.iter().any(|mark| entry.starts_with(mark)))
++}
++
++fn pid(common: &Common, window: &CosmicSurface) -> Option<u32> {
++    if let Some(x11) = window.x11_surface() {
++        return x11.pid();
++    }
++    let client = window.wl_surface()?.client()?;
++    let credentials = client.get_credentials(&common.display_handle).ok()?;
++    u32::try_from(credentials.pid).ok()
++}
++
++pub fn look_for_games(common: &Common) {
++    if !super::config().games {
++        return;
++    }
++    let shell = common.shell.read();
++    let windows = shell
++        .workspaces
++        .spaces()
++        .flat_map(|space| space.get_fullscreen_surfaces())
++        .filter(|full| full.surface.user_data().insert_if_missing(|| Seen));
++    for full in windows {
++        let Some(pid) = pid(common, &full.surface) else { continue };
++        let app_id = full.surface.app_id();
++        std::thread::spawn(move || {
++            let environment = std::fs::read(format!("/proc/{pid}/environ")).unwrap_or_default();
++            if !is_game(&app_id, &environment)
++                || !GAMES.lock().unwrap().get_or_insert_default().insert(pid)
++            {
++                return;
++            }
++            // GameMode lets go of it by itself when the process is gone
++            let name = "com.feralinteractive.GameMode";
++            let _ = Command::new("busctl")
++                .args(["--user", "--quiet", "call", name, "/com/feralinteractive/GameMode", name])
++                .args(["RegisterGameByPID", "ii"])
++                .args([std::process::id(), pid].map(|id| id.to_string()))
++                .stdin(Stdio::null())
++                .status();
++        });
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    #[test]
++    fn games_are_told_from_other_programs() {
++        assert!(is_game("steam_app_1245620", b""));
++        assert!(is_game("FortniteClient-Win64-Shipping.exe", b""));
++        assert!(is_game("hl2_linux", b"HOME=/home/x\0SteamGameId=440\0LANG=hu"));
++        assert!(!is_game("prizma", b"HOME=/home/x\0XSteamGameId=440"));
++        assert!(!is_game("mpv", b""));
++    }
++}
+diff --git a/src/ween/wobble.rs b/src/ween/wobble.rs
+new file mode 100644
+index 0000000..c35314c
+--- /dev/null
++++ b/src/ween/wobble.rs
+@@ -0,0 +1,201 @@
++// SPDX-License-Identifier: GPL-3.0-only
++//! Windows made of jelly: sixteen points on springs, held where they were grabbed.
++
++use std::{
++    sync::Mutex,
++    time::{Duration, Instant},
++};
++
++use smithay::utils::{Logical, Point, Size};
++
++use crate::backend::render::wayland::blur_effect::BlurState;
++
++const N: usize = 4;
++/// Pull of the neighbours and of the resting place on a point, 1/s²
++const NEIGHBOUR: f32 = 620.0;
++const HOME: f32 = 26.0;
++/// Drag of the air, 1/s
++const FRICTION: f32 = 5.5;
++const STEP: f32 = 0.004;
++
++/// How far the points of the window are from where they belong, in logical pixels.
++/// The rows of the matrices run along the window's height.
++#[derive(Debug, Default, Clone, Copy, PartialEq)]
++pub struct Bend {
++    pub x: [f32; N * N],
++    pub y: [f32; N * N],
++}
++
++impl Bend {
++    /// The farthest any part of the window can be from its place.
++    pub fn reach(&self) -> i32 {
++        let far = self.x.iter().chain(&self.y).fold(0.0f32, |a, b| a.max(b.abs()));
++        far.ceil() as i32
++    }
++}
++
++#[derive(Debug)]
++struct Jelly {
++    at: Bend,
++    speed: Bend,
++    held: Option<usize>,
++    size: Size<i32, Logical>,
++    seen: Instant,
++}
++
++#[derive(Debug, Default)]
++pub struct Wobble {
++    jelly: Mutex<Option<Jelly>>,
++    pub blur: Mutex<BlurState>,
++}
++
++impl Wobble {
++    /// `at` is where the window was grabbed, relative to its corner.
++    pub fn grab(&self, at: Point<f64, Logical>, size: Size<i32, Logical>) {
++        if super::config().wobble <= 0.0 || size.w <= 0 || size.h <= 0 {
++            return;
++        }
++        let cell = |v: f64, full: i32| {
++            (v / full as f64 * (N - 1) as f64).round().clamp(0.0, (N - 1) as f64) as usize
++        };
++        let mut jelly = self.jelly.lock().unwrap();
++        let jelly = jelly.get_or_insert_with(|| Jelly {
++            at: Bend::default(),
++            speed: Bend::default(),
++            held: None,
++            size,
++            seen: Instant::now(),
++        });
++        jelly.size = size;
++        jelly.held = Some(cell(at.y, size.h) * N + cell(at.x, size.w));
++    }
++
++    /// The window has moved, its points are still where they were.
++    pub fn moved(&self, by: Point<f64, Logical>) {
++        if let Some(jelly) = self.jelly.lock().unwrap().as_mut() {
++            jelly.advance(jelly.seen.elapsed());
++            jelly.push(by.x as f32, by.y as f32);
++            super::stay_busy(Duration::from_millis(60));
++        }
++    }
++
++    pub fn release(&self) {
++        if let Some(jelly) = self.jelly.lock().unwrap().as_mut() {
++            jelly.held = None;
++        }
++    }
++
++    /// The shape right now, `None` when the window is at rest.
++    pub fn bend(&self) -> Option<Bend> {
++        let mut state = self.jelly.lock().unwrap();
++        let jelly = state.as_mut()?;
++        jelly.advance(jelly.seen.elapsed());
++        if jelly.resting() {
++            if jelly.held.is_none() {
++                *state = None;
++            }
++            return None;
++        }
++        // one frame past the end, so that the last picture is the settled one
++        super::stay_busy(Duration::from_millis(60));
++        Some(jelly.at)
++    }
++}
++
++impl Jelly {
++    fn push(&mut self, x: f32, y: f32) {
++        // further than this the picture would fold over itself
++        let limit = |v: f32, full: i32| {
++            let most = (full as f32 * 0.22).min(220.0);
++            v.clamp(-most, most)
++        };
++        for i in 0..N * N {
++            if self.held != Some(i) {
++                self.at.x[i] = limit(self.at.x[i] - x, self.size.w);
++                self.at.y[i] = limit(self.at.y[i] - y, self.size.h);
++            }
++        }
++    }
++
++    fn advance(&mut self, time: Duration) {
++        self.seen = Instant::now();
++        // a stalled screen must not turn into a long calculation
++        let steps = (time.as_secs_f32().min(0.25) / STEP).round() as usize;
++        // a softer jelly answers slower
++        let soft = 1.6 - super::config().wobble.clamp(0.0, 1.0);
++        for _ in 0..steps {
++            for (at, speed) in [
++                (&mut self.at.x, &mut self.speed.x),
++                (&mut self.at.y, &mut self.speed.y),
++            ] {
++                let before = *at;
++                for i in 0..N * N {
++                    if self.held == Some(i) {
++                        at[i] = 0.0;
++                        speed[i] = 0.0;
++                        continue;
++                    }
++                    let (row, col) = (i / N, i % N);
++                    let mut force = -HOME * before[i];
++                    let mut pull = |j: usize| force += NEIGHBOUR * (before[j] - before[i]);
++                    if col > 0 {
++                        pull(i - 1);
++                    }
++                    if col < N - 1 {
++                        pull(i + 1);
++                    }
++                    if row > 0 {
++                        pull(i - N);
++                    }
++                    if row < N - 1 {
++                        pull(i + N);
++                    }
++                    speed[i] += (force * soft - FRICTION * speed[i]) * STEP;
++                    at[i] += speed[i] * STEP;
++                }
++            }
++        }
++    }
++
++    fn resting(&self) -> bool {
++        self.at.reach() <= 1
++            && self
++                .speed
++                .x
++                .iter()
++                .chain(&self.speed.y)
++                .all(|v| v.abs() < 12.0)
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    #[test]
++    fn jelly_trails_swings_and_settles() {
++        let mut jelly = Jelly {
++            at: Bend::default(),
++            speed: Bend::default(),
++            held: Some(1),
++            size: Size::from((800, 600)),
++            seen: Instant::now(),
++        };
++        jelly.push(100.0, 0.0);
++        assert_eq!((jelly.at.x[1], jelly.at.x[15]), (0.0, -100.0));
++        let mut swung = false;
++        for _ in 0..10 {
++            jelly.advance(Duration::from_millis(16));
++            assert_eq!(jelly.at.x[1], 0.0);
++        }
++        jelly.held = None;
++        for _ in 0..400 {
++            jelly.advance(Duration::from_millis(16));
++            swung |= jelly.at.x[15] > 1.0;
++            assert!(jelly.at.reach() < 220);
++        }
++        assert!(swung && jelly.resting());
++        jelly.push(1e9, -1e9);
++        assert!(jelly.at.reach() <= 220);
 +    }
 +}
 diff --git a/src/xwayland.rs b/src/xwayland.rs

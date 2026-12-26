@@ -1,0 +1,8 @@
+// Whoever sits at the computer may let GameMode wake the processor, without joining a group first
+polkit.addRule(function (action, subject) {
+    if ((action.id == "com.feralinteractive.GameMode.governor-helper" ||
+         action.id == "com.feralinteractive.GameMode.procsys-helper") &&
+        subject.active && subject.local) {
+        return polkit.Result.YES;
+    }
+});

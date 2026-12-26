@@ -1,0 +1,29 @@
+#!/bin/bash
+# From the next start on the system is what it was before the last update.
+# Run while the saved state is running, it makes that one stay.
+set -eu
+. /usr/libexec/ween/slots
+[ -n "$other" ] || { echo "The disk is not divided the way Ween OS does it" >&2; exit 1; }
+open_disk
+trap close_disk EXIT
+
+if grep -q ween.saved /proc/cmdline; then target=$here rest=$other; else target=$other rest=$here; fi
+newest() {
+    for modules in "$top/$1"/usr/lib/modules/*/; do
+        kernel=$(basename "$modules")
+        [ ! -e "/boot/vmlinuz-$kernel" ] || echo "$kernel"
+    done | sort -V | tail -1
+}
+kernel=$(newest "$target")
+[ -n "$kernel" ] || { echo "There is no saved state" >&2; exit 1; }
+way_back "$rest" "$(newest "$rest")"
+for entry in $entries/*.conf; do
+    [ "$entry" != "$saved" ] || continue
+    sed -i "s/rootflags=subvol=[a-z]*/rootflags=subvol=$target/" "$entry"
+    # a kernel that only the other state knows would not find its drivers
+    version=$(sed -n 's/^version //p' "$entry")
+    case $version in *rescue*) continue ;; esac
+    [ -d "$top/$target/usr/lib/modules/$version" ] || rm -f "$entry"
+done
+grub2-editenv - set "saved_entry=$(basename "$(ls $entries/*-"$kernel".conf | head -1)" .conf)"
+rm -f /var/lib/ween/before "$top/$target/var/lib/ween/before"
