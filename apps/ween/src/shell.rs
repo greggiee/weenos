@@ -67,15 +67,18 @@ pub fn tell(word: &str) -> bool {
 pub fn open_menu() -> Result<(), String> {
     match Shell::load().opens {
         Opens::Search => system::start("cosmic-launcher", &[]),
-        Opens::Overview => system::start("cosmic-workspaces", &[]),
         Opens::Library => system::start("cosmic-app-library", &[]),
-        Opens::Start | Opens::Orbit if tell("menu") => {}
-        Opens::Start | Opens::Orbit => return run(true),
+        Opens::Start | Opens::Orbit | Opens::Overview if tell("menu") => {}
+        Opens::Start | Opens::Orbit | Opens::Overview => return run(true),
     }
     Ok(())
 }
 
 pub fn run(menu: bool) -> Result<(), String> {
+    if !menu {
+        // COSMIC's own settings may have changed it since
+        let _ = look::share_cursor();
+    }
     if !menu && !Shell::load().needed() {
         return Ok(());
     }
@@ -136,6 +139,8 @@ pub struct Desk {
     pub pinned: Vec<String>,
     pub track: Option<Track>,
     menu: Option<(window::Id, Opens)>,
+    /// The apps below the overview.
+    dash: Option<window::Id>,
     closed: Option<Instant>,
     pub query: String,
     pub hits: Vec<Hit>,
@@ -236,6 +241,32 @@ impl Desk {
                 ..common
             };
             self.layer(settings, 255)
+        } else if opens == Opens::Overview {
+            // the compositor spreads the windows out while a surface of this name is there
+            let search = SctkLayerSurfaceSettings {
+                size: Some((Some(widgets::SEARCH_WIDE), Some(widgets::SEARCH_TALL))),
+                anchor: Anchor::TOP,
+                margin: IcedMargin { top: 14, ..Default::default() },
+                namespace: "ween-overview".into(),
+                ..common.clone()
+            };
+            let dash = window::Id::unique();
+            self.dash = Some(dash);
+            let apps = SctkLayerSurfaceSettings {
+                id: dash,
+                size: Some((Some(widgets::dash_wide(self)), Some(widgets::DASH_TALL))),
+                anchor: Anchor::BOTTOM,
+                margin: IcedMargin { bottom: 16, ..Default::default() },
+                keyboard_interactivity: KeyboardInteractivity::None,
+                namespace: "ween-dash".into(),
+                ..common
+            };
+            let radius = theme::active().cosmic().radius_l()[0] as u32;
+            Task::batch([
+                self.layer(search, radius),
+                self.layer(apps, radius),
+                text_input::focus(cosmic::widget::Id::new(SEARCH)),
+            ])
         } else {
             let height = (self.screen.height.max(480.0) - 90.0).min(690.0) as u32;
             let edge = if look::bar_on_top() { Anchor::TOP } else { Anchor::BOTTOM };
@@ -262,10 +293,11 @@ impl Desk {
         self.ask = None;
         self.hits.clear();
         self.query.clear();
+        let dash = self.dash.take().map_or_else(Task::none, |id| action(destroy_layer_shell(id)));
         match self.menu.take() {
             Some((id, _)) => {
                 self.closed = Some(Instant::now());
-                action(destroy_layer_shell(id))
+                Task::batch([dash, action(destroy_layer_shell(id))])
             }
             None => Task::none(),
         }
@@ -402,6 +434,7 @@ impl Application for Desk {
             pinned: look::pinned(),
             track: None,
             menu: None,
+            dash: None,
             closed: None,
             query: String::new(),
             hits: Vec::new(),
@@ -552,7 +585,10 @@ impl Application for Desk {
                 if self.menu.is_some() {
                     return self.close_menu();
                 }
-                let opens = if self.shell.opens == Opens::Start { Opens::Start } else { Opens::Orbit };
+                let opens = match self.shell.opens {
+                    opens @ (Opens::Start | Opens::Overview) => opens,
+                    _ => Opens::Orbit,
+                };
                 let task = self.show_menu(opens);
                 self.listen();
                 return task;
@@ -575,9 +611,20 @@ impl Application for Desk {
                 if text.is_empty() {
                     self.hits.clear();
                 }
+                let grows = self.query.is_empty() != text.is_empty();
                 self.query = text.clone();
                 self.aside = None;
                 self.ask(Ask::Search(text));
+                if let Some((id, Opens::Overview)) = self.menu
+                    && grows
+                {
+                    let tall = if self.query.is_empty() { widgets::SEARCH_TALL } else { widgets::FOUND_TALL };
+                    return cosmic::iced::platform_specific::shell::commands::layer_surface::set_size(
+                        id,
+                        Some(widgets::SEARCH_WIDE),
+                        Some(tall),
+                    );
+                }
             }
             Message::First => {
                 if let Some(hit) = self.hits.first() {
@@ -672,7 +719,14 @@ impl Application for Desk {
         if let Some((menu, opens)) = self.menu
             && menu == id
         {
-            return if opens == Opens::Orbit { widgets::orbit(self) } else { widgets::start(self) };
+            return match opens {
+                Opens::Orbit => widgets::orbit(self),
+                Opens::Overview => widgets::search(self),
+                _ => widgets::start(self),
+            };
+        }
+        if self.dash == Some(id) {
+            return widgets::dash(self);
         }
         if self.drop == Some(id) {
             return widgets::drop(self);
@@ -697,7 +751,8 @@ impl Desk {
 fn heard(event: Event, status: event::Status, id: window::Id) -> Option<Message> {
     match event {
         Event::PlatformSpecific(PlatformSpecific::Wayland(event)) => match event {
-            Wayland::Layer(LayerEvent::Unfocused, _, id) => Some(Message::Unfocused(id)),
+            // the compositor asks to close when a window of the overview was chosen
+            Wayland::Layer(LayerEvent::Unfocused | LayerEvent::Done, _, id) => Some(Message::Unfocused(id)),
             Wayland::Output(event, output) => Some(Message::Output(event, output)),
             _ => None,
         },

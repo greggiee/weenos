@@ -1,28 +1,18 @@
-## Ween OS 1.1
+## Ween OS 1.2.0
 
-- Három fő mód: **Windows**, **GNOME** és a saját **Ween** kör, meg hét további elrendezés
-- **Ween Studio:** felvétel, élő adás és csevegés az OBS mintájára, a rendszer színeiben
-- Ami éppen szól, az látszik a tálcán, a Ween körben és widgeten is
-- Widgetek, hullámzó ablakok, és üveg helyett sima felületek, ha úgy tetszik
-- Teljes képernyős játék alatt a rendszer a játéknak adja a gépet
-- Frissítés előtt mentett állapot, amelyre egy kattintással vissza lehet térni
+Ez a frissítés a már telepített Ween OS 1.1-hez készült. A Ween Center **Frissítések** oldalán keress frissítést, telepítsd, majd indítsd újra a gépet. Az RPM-fájlokat a frissítő tölti le.
 
-A részletek a [README](https://github.com/greggiee/weenos/blob/ween-1.0/README.md)-ben vannak. A telepített 1.0 a Ween Center **Frissítések** oldaláról vált erre.
+### Asztal
 
-**Virtuális gépben:** töltsd le egy mappába az összes `WeenOS-…iso.part…` fájlt és a `start.sh`-t, majd:
+- A tálca összevonja az egymás után érkező beállításokat, és eldobja a már bezárt panelekhez tartozó változásokat. A felugró menüknél kevesebb művelet vár a grafikus vezérlőre.
+- A hullámzó ablak pontosabban követi az egeret. Az új rugómodell gyors irányváltásnál is korlátozza az alakváltozást.
+- Az **Animációk** oldalon a **Kímélő mód** kikapcsolja az elmosást, a hullámzást, valamint a nyitási és bezárási effekteket. Az **Effektek visszaállítása** visszahozza a korábbi beállításokat.
+- A GNOME-elrendezésben a Super megnyitja az ablakáttekintőt. A Ctrl+Shift+Esc a feladatkezelőt nyitja meg. A Ween Studio a teljes rendszerhang helyett egyetlen alkalmazás hangját is rögzítheti.
 
-```bash
-bash start.sh
-```
+### Windows-alkalmazások
 
-**Pendrive-hoz** előbb fűzd össze a részeket:
+Kattints duplán egy megbízható EXE-re. A **Futtatás most** elindítja a fájlt, a **Telepítés** a telepítő futtatása után a Windows Start menüjében létrejött új parancsikonokat is megkeresi. A **Hozzáadás a menühöz** a hordozható programot a jelenlegi helyén hagyja.
 
-```bash
-cat WeenOS-*.iso.part* > WeenOS.iso
-```
+Alkalmazásokhoz a Wine az alapértelmezett. Játékokhoz választható a Proton, amely az első indításkor további fájlokat tölthet le. A két környezet külön tárolja a beállításokat. A korábbi Proton-parancsikonok továbbra is az 1.1-ben használt mappára mutatnak.
 
-```bash
-sha256sum -c SHA256SUMS
-```
-
-Az `.rpm` fájlokat nem kell letölteni, azokat a telepített rendszerek frissítője használja.
+A Windows-programok hozzáférhetnek a saját fájljaidhoz. A kompatibilitás alkalmazásonként változik. Egyes játékok, illesztőprogramok és csalásvédelmi rendszerek külön támogatást igényelnek.

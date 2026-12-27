@@ -149,7 +149,7 @@ index 0000000..26ae902
 +    }
 +}
 diff --git a/data/keybindings.ron b/data/keybindings.ron
-index 6efd857..37a45c2 100644
+index 6efd857..1e45df2 100644
 --- a/data/keybindings.ron
 +++ b/data/keybindings.ron
 @@ -92,6 +92,9 @@
@@ -162,6 +162,20 @@ index 6efd857..37a45c2 100644
      (modifiers: [Super], key: "equal"): ZoomIn,
      (modifiers: [Super], key: "minus"): ZoomOut,
      (modifiers: [Super], key: "period"): ZoomIn,
+@@ -111,7 +114,12 @@
+     (modifiers: [Super], key: "Tab"): System(WindowSwitcher),
+     (modifiers: [Super, Shift], key: "Tab"): System(WindowSwitcherPrevious),
+ 
+-    (modifiers: [], key: "Print"): System(Screenshot),
++    (modifiers: [], key: "Print"): Spawn("ween shot"),
++    (modifiers: [Shift], key: "Print"): System(Screenshot),
++    (modifiers: [Super, Shift], key: "s"): System(Screenshot),
++    (modifiers: [], key: "F7"): Spawn("ween seek -10"),
++    (modifiers: [], key: "F8"): Spawn("ween seek 10"),
++    (modifiers: [Ctrl, Shift], key: "Escape"): Spawn("cosmic-monitor"),
+     (modifiers: [], key: "XF86AudioRaiseVolume"): System(VolumeRaise),
+     (modifiers: [], key: "XF86AudioLowerVolume"): System(VolumeLower),
+     (modifiers: [], key: "XF86AudioMute"): System(Mute),
 diff --git a/src/backend/kms/mod.rs b/src/backend/kms/mod.rs
 index df06dd6..af86041 100644
 --- a/src/backend/kms/mod.rs
@@ -195,6 +209,50 @@ index df06dd6..af86041 100644
  }
  
  fn init_udev(
+diff --git a/src/backend/kms/surface/mod.rs b/src/backend/kms/surface/mod.rs
+index cbc8938..796cea5 100644
+--- a/src/backend/kms/surface/mod.rs
++++ b/src/backend/kms/surface/mod.rs
+@@ -995,16 +995,29 @@ impl SurfaceThreadState {
+             return Ok(());
+         };
+ 
+-        let render_node = render_node_for_output(
+-            self.mirroring.as_ref().unwrap_or(&self.output),
+-            self.primary_node
+-                .read()
+-                .unwrap()
+-                .as_ref()
+-                .unwrap_or(&self.target_node),
+-            &self.target_node,
+-            &self.shell.read(),
+-        );
++        // A screen is drawn by the card it hangs on. Drawing it on another one and copying it over
++        // changes cards with every first and last window, and leaves no way to picture a window.
++        let able = self
++            .api
++            .single_renderer(&self.target_node)
++            .is_ok_and(|renderer| {
++                !Borrow::<GlesRenderer>::borrow(renderer.as_ref()).is_software()
++            });
++        let render_node = if able {
++            self.target_node
++        } else {
++            render_node_for_output(
++                self.mirroring.as_ref().unwrap_or(&self.output),
++                self.primary_node
++                    .read()
++                    .unwrap()
++                    .as_ref()
++                    .unwrap_or(&self.target_node),
++                &self.target_node,
++                &self.shell.read(),
++            )
++        };
++        crate::ween::COPIED.set(render_node != self.target_node);
+ 
+         // Acquiring a renderer can fail transiently when the underlying DRM
+         // device is lost (e.g. after a GPU reset).
 diff --git a/src/backend/render/cursor.rs b/src/backend/render/cursor.rs
 index 54b8c90..b282eba 100644
 --- a/src/backend/render/cursor.rs
@@ -211,7 +269,7 @@ index 54b8c90..b282eba 100644
      let size = size
          .filter(|s| *s > 0)
 diff --git a/src/backend/render/mod.rs b/src/backend/render/mod.rs
-index 9ad6158..6f1b074 100644
+index 9ad6158..4851bb9 100644
 --- a/src/backend/render/mod.rs
 +++ b/src/backend/render/mod.rs
 @@ -11,6 +11,8 @@ use std::{
@@ -313,7 +371,7 @@ index 9ad6158..6f1b074 100644
                                  .map(Into::into),
                          )
                      },
-@@ -913,6 +939,22 @@ where
+@@ -913,6 +939,33 @@ where
                      .map(|id| id.namespace_for_workspace(workspace_idx))
                      .unwrap_or(workspace_idx);
  
@@ -330,13 +388,24 @@ index 9ad6158..6f1b074 100644
 +                    1.
 +                };
 +                let area = padded.to_f64();
-+                let from = area.loc + area.size.downscale(2.).to_point();
-+                let grow = 0.9 + 0.1 * opened as f64;
++                let mut from = area.loc + area.size.downscale(2.).to_point();
++                let mut grow = 0.9 + 0.1 * opened as f64;
++                let mut radii = radii;
++                // the wallpaper and what lies on it step back into a card behind the overview
++                let back = workspace.floating_layer.flight.lock().unwrap().amount();
++                if back > 0. && matches!(layer.layer(), WlrLayer::Background | WlrLayer::Bottom) {
++                    let size = output.geometry().size.to_f64();
++                    from = Point::from((size.w / 2., size.h * 0.46));
++                    grow = 1. - 0.16 * back;
++                    if layer.layer() == WlrLayer::Background {
++                        radii = [(36. * back) as u8; 4];
++                    }
++                }
 +
                  push_render_elements_from_surface_tree(
                      renderer,
                      layer.wl_surface(),
-@@ -922,7 +964,7 @@ where
+@@ -922,7 +975,7 @@ where
                          .to_physical_precise_round(scale),
                      geometry.to_f64(),
                      Scale::from(scale),
@@ -345,7 +414,7 @@ index 9ad6158..6f1b074 100644
                      false,
                      radii,
                      padded.to_f64(),
-@@ -930,7 +972,11 @@ where
+@@ -930,7 +983,11 @@ where
                      FRAME_TIME_FILTER,
                      &mut |elem| {
                          elements.extend(
@@ -1009,7 +1078,7 @@ index c2b7d4e..684796d 100644
                                  && should_clip
                                  && ClippedSurfaceRenderElement::will_clip(
 diff --git a/src/config/mod.rs b/src/config/mod.rs
-index 4d47576..243354f 100644
+index 4d47576..8ec2486 100644
 --- a/src/config/mod.rs
 +++ b/src/config/mod.rs
 @@ -192,6 +192,9 @@ impl Config {
@@ -1037,7 +1106,7 @@ index 4d47576..243354f 100644
              "cursor_shake_to_find" => {
                  let new = get_config::<bool>(&config, "cursor_shake_to_find");
                  state.common.config.cosmic_conf.cursor_shake_to_find = new;
-@@ -1006,6 +1017,12 @@ fn config_changed(config: cosmic_config::Config, keys: Vec<String>, state: &mut
+@@ -1006,6 +1017,14 @@ fn config_changed(config: cosmic_config::Config, keys: Vec<String>, state: &mut
                      crate::backend::render::cursor::reload_cursors(state);
                  }
              }
@@ -1045,13 +1114,61 @@ index 4d47576..243354f 100644
 +                let new = get_config::<Option<String>>(&config, "cursor_theme");
 +                state.common.config.cosmic_conf.cursor_theme = new.clone();
 +                crate::ween::set_cursor_theme(new);
++                // X11 programs hear about it together with the scale
++                state.common.xwayland_scale = None;
 +                crate::backend::render::cursor::reload_cursors(state);
 +            }
              "cursor_hide" => {
                  let new = get_config::<CursorHideConfig>(&config, "cursor_hide");
                  if new != state.common.config.cosmic_conf.cursor_hide {
+diff --git a/src/input/mod.rs b/src/input/mod.rs
+index 496fa07..d67260d 100644
+--- a/src/input/mod.rs
++++ b/src/input/mod.rs
+@@ -901,6 +901,15 @@ impl State {
+ 
+                         let global_position =
+                             seat.get_pointer().unwrap().current_location().as_global();
++                        if crate::ween::overview::is_open() {
++                            let left = event.button()
++                                == Some(smithay::backend::input::MouseButton::Left);
++                            if self.overview_clicked(&seat, &output, global_position, serial, left)
++                            {
++                                seat.supressed_buttons().add(&backend_id, button);
++                                return;
++                            }
++                        }
+                         let under = {
+                             let shell = self.common.shell.read();
+                             State::element_under(global_position, &output, &shell, &seat)
+@@ -2821,7 +2830,7 @@ impl State {
+             .zip(previous_idx)
+             .map(|((w, start), idx)| (w.handle, idx, start));
+         let workspace = (workspace.handle, idx);
+-        let element_filter = if workspace_overview_is_open(output) {
++        let element_filter = if workspace_overview_is_open(output) || crate::ween::overview::is_open() {
+             ElementFilter::LayerShellOnly
+         } else {
+             ElementFilter::All
+@@ -2950,12 +2959,15 @@ impl State {
+             .map(|((w, start), idx)| (w.handle, idx, start));
+         let workspace = (workspace.handle, idx);
+ 
+-        let element_filter = if workspace_overview_is_open(output) {
++        let element_filter = if workspace_overview_is_open(output) || crate::ween::overview::is_open() {
+             ElementFilter::LayerShellOnly
+         } else {
+             ElementFilter::All
+         };
+ 
++        if crate::ween::overview::is_open() {
++            crate::ween::overview::hover(shell, output, global_pos);
++        }
+         let relative_pos = global_pos.to_local(output);
+         let output_geo = output.geometry();
+         let overview = shell.overview_mode().0;
 diff --git a/src/lib.rs b/src/lib.rs
-index f88cf75..b2a8078 100644
+index f88cf75..6014236 100644
 --- a/src/lib.rs
 +++ b/src/lib.rs
 @@ -53,6 +53,7 @@ pub mod systemd;
@@ -1062,6 +1179,14 @@ index f88cf75..b2a8078 100644
  pub mod xwayland;
  
  #[cfg(feature = "profile-with-tracy")]
+@@ -215,6 +216,7 @@ pub fn run(hooks: crate::hooks::Hooks) -> Result<(), Box<dyn Error>> {
+         }
+ 
+         refresh(state);
++        ween::overview::watch(state);
+ 
+         {
+             let shell = state.common.shell.read();
 diff --git a/src/shell/element/mod.rs b/src/shell/element/mod.rs
 index c7e799b..1b96aaa 100644
 --- a/src/shell/element/mod.rs
@@ -1104,7 +1229,7 @@ index 8dfefcc..d7f16f4 100644
                          .to_physical_precise_round(scale);
                      let mut geometry = popup.geometry().to_f64();
 diff --git a/src/shell/grabs/moving.rs b/src/shell/grabs/moving.rs
-index d8b2dde..4a9d284 100644
+index d8b2dde..716ad38 100644
 --- a/src/shell/grabs/moving.rs
 +++ b/src/shell/grabs/moving.rs
 @@ -12,6 +12,7 @@ use crate::{
@@ -1121,7 +1246,7 @@ index d8b2dde..4a9d284 100644
  
 -        if self.indicator_thickness > 0 {
 +        let bend = (scale == 1.0)
-+            .then(|| self.window.wobble.bend())
++            .then(|| self.window.wobble.bend(window_geo.size))
 +            .flatten();
 +
 +        if self.indicator_thickness > 0 && bend.is_none() {
@@ -1200,7 +1325,7 @@ index d8b2dde..4a9d284 100644
          let cursor_output = self.cursor_output.clone();
  
 diff --git a/src/shell/layout/floating/mod.rs b/src/shell/layout/floating/mod.rs
-index da54445..7ff36f8 100644
+index da54445..4311239 100644
 --- a/src/shell/layout/floating/mod.rs
 +++ b/src/shell/layout/floating/mod.rs
 @@ -2,7 +2,10 @@
@@ -1251,11 +1376,12 @@ index da54445..7ff36f8 100644
  const SHAKE_ANIMATION_DURATION: Duration = Duration::from_millis(320);
  const SHAKE_AMPLITUDE: f32 = 10.0;
  
-@@ -63,14 +68,29 @@ pub struct FloatingLayout {
+@@ -63,14 +68,30 @@ pub struct FloatingLayout {
      last_output_size: Size<i32, Local>,
      spawn_order: Vec<CosmicMapped>,
      animations: HashMap<CosmicMapped, Animation>,
 +    closing: Vec<Closing>,
++    pub(crate) flight: Mutex<ween::overview::Flight>,
      hovered_stack: Option<(CosmicMapped, Rectangle<i32, Local>)>,
      dirty: AtomicBool,
      pub theme: cosmic::Theme,
@@ -1281,7 +1407,7 @@ index da54445..7ff36f8 100644
      Tiled {
          start: Instant,
          previous_geometry: Rectangle<i32, Local>,
-@@ -79,11 +99,13 @@ enum Animation {
+@@ -79,11 +100,13 @@ enum Animation {
          start: Instant,
          previous_geometry: Rectangle<i32, Local>,
          target_geometry: Rectangle<i32, Local>,
@@ -1295,7 +1421,7 @@ index da54445..7ff36f8 100644
      },
      Shake {
          start: Instant,
-@@ -94,6 +116,7 @@ enum Animation {
+@@ -94,6 +117,7 @@ enum Animation {
  impl Animation {
      fn start(&self) -> &Instant {
          match self {
@@ -1303,7 +1429,7 @@ index da54445..7ff36f8 100644
              Animation::Tiled { start, .. } => start,
              Animation::Minimize { start, .. } => start,
              Animation::Unminimize { start, .. } => start,
-@@ -103,21 +126,21 @@ impl Animation {
+@@ -103,21 +127,21 @@ impl Animation {
  
      fn alpha(&self) -> f32 {
          match self {
@@ -1330,7 +1456,7 @@ index da54445..7ff36f8 100644
                  (percentage * 2.0).min(1.0)
              }
          }
-@@ -134,7 +157,7 @@ impl Animation {
+@@ -134,7 +158,7 @@ impl Animation {
              Animation::Unminimize {
                  previous_geometry, ..
              } => previous_geometry,
@@ -1339,7 +1465,7 @@ index da54445..7ff36f8 100644
          }
      }
  
-@@ -146,6 +169,7 @@ impl Animation {
+@@ -146,6 +170,7 @@ impl Animation {
          gaps: (i32, i32),
      ) -> Rectangle<i32, Local> {
          let (duration, target_rect) = match self {
@@ -1347,7 +1473,7 @@ index da54445..7ff36f8 100644
              Animation::Shake { start, geometry } => {
                  let progress = Instant::now()
                      .duration_since(*start)
-@@ -166,7 +190,7 @@ impl Animation {
+@@ -166,7 +191,7 @@ impl Animation {
              }
              | Animation::Unminimize {
                  target_geometry, ..
@@ -1356,7 +1482,7 @@ index da54445..7ff36f8 100644
              Animation::Tiled { .. } => {
                  let target_geometry = if let Some(target_rect) =
                      tiled_state.map(|state| state.relative_geometry(output_geometry, gaps))
-@@ -175,7 +199,7 @@ impl Animation {
+@@ -175,7 +200,7 @@ impl Animation {
                  } else {
                      current_geometry
                  };
@@ -1365,7 +1491,7 @@ index da54445..7ff36f8 100644
              }
          };
          let previous_rect = *self.previous_geometry();
-@@ -184,14 +208,63 @@ impl Animation {
+@@ -184,14 +209,63 @@ impl Animation {
          let progress =
              now.duration_since(start).min(duration).as_secs_f64() / duration.as_secs_f64();
  
@@ -1436,7 +1562,7 @@ index da54445..7ff36f8 100644
  }
  
  #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-@@ -410,6 +483,7 @@ impl FloatingLayout {
+@@ -410,6 +484,7 @@ impl FloatingLayout {
                          *target_geometry = geometry;
                      }
                      Animation::Minimize { .. }
@@ -1444,7 +1570,7 @@ index da54445..7ff36f8 100644
                      | Animation::Tiled { .. }
                      | Animation::Shake { .. } => {}
                  }
-@@ -704,6 +778,7 @@ impl FloatingLayout {
+@@ -704,6 +779,7 @@ impl FloatingLayout {
                  start: Instant::now(),
                  previous_geometry: from,
                  target_geometry,
@@ -1452,7 +1578,7 @@ index da54445..7ff36f8 100644
              },
          );
      }
-@@ -729,6 +804,7 @@ impl FloatingLayout {
+@@ -729,6 +805,7 @@ impl FloatingLayout {
                          mapped_geometry
                      },
                      target_geometry: to,
@@ -1460,7 +1586,7 @@ index da54445..7ff36f8 100644
                  },
              );
          }
-@@ -1455,24 +1531,54 @@ impl FloatingLayout {
+@@ -1455,24 +1532,54 @@ impl FloatingLayout {
      }
  
      pub fn animations_going(&self) -> bool {
@@ -1488,10 +1614,10 @@ index da54445..7ff36f8 100644
          });
 -        if self.animations.is_empty() != was_empty {
 +        if (self.animations.is_empty() && self.closing.is_empty()) != was_empty {
-+            self.dirty.store(true, Ordering::SeqCst);
-+        }
-+    }
-+
+             self.dirty.store(true, Ordering::SeqCst);
+         }
+     }
+ 
 +    /// A window that has just been mapped for the first time.
 +    pub fn welcome(&mut self, mapped: &CosmicMapped) {
 +        if let Some(geometry) = self.element_geometry(mapped) {
@@ -1503,10 +1629,10 @@ index da54445..7ff36f8 100644
 +                    blur: Default::default(),
 +                },
 +            );
-             self.dirty.store(true, Ordering::SeqCst);
-         }
-     }
- 
++            self.dirty.store(true, Ordering::SeqCst);
++        }
++    }
++
 +    pub fn wave_off(&mut self, picture: Picture, geometry: Rectangle<i32, Local>) {
 +        self.closing.push(Closing {
 +            start: Instant::now(),
@@ -1520,10 +1646,22 @@ index da54445..7ff36f8 100644
      pub fn shake(&mut self, mapped: &CosmicMapped) {
          if mapped.is_maximized(true) || mapped.is_fullscreen(true) {
              return;
-@@ -1574,6 +1680,23 @@ impl FloatingLayout {
+@@ -1573,6 +1680,34 @@ impl FloatingLayout {
+         };
          let output_scale = output.current_scale().fractional_scale();
          let mut lower_elements = SmallVec::<[_; 4]>::new_const();
- 
++        // shortcut: tiled and full screen windows do not take part, for that their layouts need the same
++        let flown = self.flight.lock().unwrap().step(
++            self.space
++                .elements()
++                .filter_map(|elem| {
++                    let home = self.space.element_geometry(elem)?.as_local();
++                    Some((elem.clone(), home))
++                })
++                .collect(),
++            output_geometry.as_local(),
++        );
++
 +        for closing in self.closing.iter().rev() {
 +            if let Some(warp) = Warp::closing(closing.start) {
 +                let geometry = closing.geometry.as_logical();
@@ -1540,11 +1678,10 @@ index da54445..7ff36f8 100644
 +                );
 +            }
 +        }
-+
+ 
          for elem in self
              .animations
-             .iter()
-@@ -1581,6 +1704,44 @@ impl FloatingLayout {
+@@ -1581,6 +1716,44 @@ impl FloatingLayout {
              .map(|(elem, _)| elem)
              .chain(self.space.elements().rev())
          {
@@ -1569,7 +1706,7 @@ index da54445..7ff36f8 100644
 +
 +            if !self.animations.contains_key(elem)
 +                && let Some(place) = current
-+                && let Some(bend) = elem.wobble.bend()
++                && let Some(bend) = elem.wobble.bend(place.as_logical().size)
 +                && let Some(picture) = Picture::take(renderer, elem, output_scale)
 +            {
 +                picture.push(
@@ -1589,6 +1726,41 @@ index da54445..7ff36f8 100644
              let (mut geometry, alpha) = self
                  .animations
                  .get(elem)
+@@ -1588,8 +1761,10 @@ impl FloatingLayout {
+                 .unwrap_or_else(|| (self.space.element_geometry(elem).unwrap().as_local(), alpha));
+             let render_location = geometry.loc - elem.geometry().loc.as_local();
+ 
+-            let maybe_map = if let Some(anim) = self.animations.get(elem) {
+-                let original_geo = anim.previous_geometry();
++            let place = flown.iter().find(|(window, _)| window == elem);
++            let original = if let Some((_, place)) = place {
++                Some(std::mem::replace(&mut geometry, *place))
++            } else if let Some(anim) = self.animations.get(elem) {
+                 geometry = anim.geometry(
+                     output_geometry,
+                     self.space
+@@ -1599,7 +1774,11 @@ impl FloatingLayout {
+                     elem.floating_tiled.lock().unwrap().as_ref(),
+                     self.gaps(),
+                 );
+-
++                Some(*anim.previous_geometry())
++            } else {
++                None
++            };
++            let maybe_map = if let Some(original_geo) = original {
+                 let buffer_size = elem.geometry().size;
+                 let scale = Scale {
+                     x: geometry.size.w as f64 / buffer_size.w as f64,
+@@ -1653,7 +1832,7 @@ impl FloatingLayout {
+                 None
+             };
+ 
+-            if focused == Some(elem) && !elem.is_maximized(false) {
++            if focused == Some(elem) && !elem.is_maximized(false) && place.is_none() {
+                 let active_window_hint = crate::theme::active_window_hint(theme);
+                 let radius = elem.corner_radius(geometry.size.as_logical(), indicator_thickness);
+ 
 diff --git a/src/shell/mod.rs b/src/shell/mod.rs
 index be53df4..e3429c8 100644
 --- a/src/shell/mod.rs
@@ -1672,15 +1844,16 @@ index 186306d..e90e8a0 100644
                  xdg_popup.send_popup_done();
 diff --git a/src/ween.rs b/src/ween.rs
 new file mode 100644
-index 0000000..882afd3
+index 0000000..431f1c9
 --- /dev/null
 +++ b/src/ween.rs
-@@ -0,0 +1,755 @@
+@@ -0,0 +1,763 @@
 +// SPDX-License-Identifier: GPL-3.0-only
 +//! Ween OS: liquid glass and the way windows come and go.
 +
 +use std::{
 +    borrow::{Borrow, BorrowMut},
++    cell::Cell,
 +    sync::{LazyLock, Mutex, RwLock},
 +    time::{Duration, Instant},
 +};
@@ -1729,6 +1902,7 @@ index 0000000..882afd3
 +};
 +
 +pub mod games;
++pub mod overview;
 +pub mod wobble;
 +use wobble::Bend;
 +
@@ -1754,6 +1928,12 @@ index 0000000..882afd3
 +
 +pub fn set_cursor_theme(name: Option<String>) {
 +    *CURSOR_THEME.write().unwrap() = name;
++}
++
++thread_local! {
++    /// This thread draws on one card and shows on another. The texture of a picture would be made
++    /// on the second one, where the first cannot read it.
++    pub static COPIED: Cell<bool> = const { Cell::new(false) };
 +}
 +
 +/// A menu or panel is still springing open.
@@ -2175,6 +2355,9 @@ index 0000000..882afd3
 +        CosmicMappedRenderElement<R>: RenderElement<R>,
 +        CosmicWindowRenderElement<R>: RenderElement<R>,
 +    {
++        if COPIED.get() {
++            return None;
++        }
 +        let geometry = window.geometry();
 +        let location = (Point::<i32, Logical>::from((MARGIN, MARGIN)) - geometry.loc)
 +            .to_physical_precise_round(scale);
@@ -2370,11 +2553,8 @@ index 0000000..882afd3
 +        let scale = output.current_scale().fractional_scale();
 +        let picture = match self
 +            .backend
-+            // without a graphics card only the device of the screen shares its pictures with it
-+            .offscreen_renderer(|kms| {
-+                let primary = *kms.primary_node.read().unwrap();
-+                primary.or_else(|| kms.target_node_for_output(&output))
-+            })
++            // the one that draws the screen
++            .offscreen_renderer(|kms| kms.target_node_for_output(&output))
 +        {
 +            Ok(RendererRef::Glow(renderer)) => Picture::take(renderer, &window, scale),
 +            Ok(RendererRef::GlMulti(mut renderer)) => Picture::take(&mut renderer, &window, scale),
@@ -2526,14 +2706,366 @@ index 0000000..7d69960
 +        assert!(!is_game("mpv", b""));
 +    }
 +}
+diff --git a/src/ween/overview.rs b/src/ween/overview.rs
+new file mode 100644
+index 0000000..80e03d3
+--- /dev/null
++++ b/src/ween/overview.rs
+@@ -0,0 +1,345 @@
++// SPDX-License-Identifier: GPL-3.0-only
++//! The overview: the windows of a screen float from their places to where all of them can be seen,
++//! and back. It is open as long as the desktop shows its search field.
++
++use std::{
++    sync::{
++        Mutex,
++        atomic::{AtomicBool, Ordering},
++    },
++    time::{Duration, Instant},
++};
++
++use smithay::{
++    backend::renderer::utils::with_renderer_surface_state,
++    desktop::layer_map_for_output,
++    output::Output,
++    utils::{Point, Rectangle, Serial, Size},
++    wayland::{
++        compositor::get_role, seat::WaylandFocus, shell::wlr_layer::Layer,
++        shell::xdg::XDG_POPUP_ROLE,
++    },
++};
++
++use smithay::input::Seat;
++
++use crate::{
++    shell::{Shell, element::CosmicMapped, focus::target::KeyboardFocusTarget},
++    state::State,
++    utils::prelude::*,
++};
++
++const SEARCH: &str = "ween-overview";
++/// Kept free above for the search field and below for the apps, logical px.
++const TOP: f64 = 104.;
++const BOTTOM: f64 = 128.;
++const GAP: f64 = 36.;
++/// How fast a spring without any overshoot pulls, 1/s. It is there after about 7 / SPEED.
++const SPEED: f64 = 19.;
++
++static OPEN: AtomicBool = AtomicBool::new(false);
++static HOVERED: Mutex<Option<CosmicMapped>> = Mutex::new(None);
++
++type Place = [f64; 4];
++
++pub fn is_open() -> bool {
++    OPEN.load(Ordering::Relaxed)
++}
++
++fn place(rect: Rectangle<i32, Local>) -> Place {
++    [rect.loc.x, rect.loc.y, rect.size.w, rect.size.h].map(f64::from)
++}
++
++/// A critically damped spring, exact for steps of any length.
++#[derive(Debug, Default, Clone, Copy)]
++struct Spring {
++    at: f64,
++    speed: f64,
++}
++
++impl Spring {
++    fn step(&mut self, goal: f64, time: f64) {
++        let away = self.at - goal;
++        let pull = (self.speed + SPEED * away) * time;
++        let left = (-SPEED * time).exp();
++        self.at = goal + (away + pull) * left;
++        self.speed = (self.speed - SPEED * pull) * left;
++    }
++
++    fn rests(&self, goal: f64, near: f64) -> bool {
++        (self.at - goal).abs() < near && self.speed.abs() < near * SPEED
++    }
++}
++
++/// Where the windows of one workspace are on their way.
++#[derive(Debug, Default)]
++pub struct Flight {
++    windows: Vec<(CosmicMapped, [Spring; 4])>,
++    amount: Spring,
++    last: Option<Instant>,
++}
++
++impl Flight {
++    /// 0 is the desktop as usual, 1 the open overview.
++    pub fn amount(&self) -> f64 {
++        self.amount.at.clamp(0., 1.)
++    }
++
++    fn rect(springs: &[Spring; 4]) -> Rectangle<i32, Local> {
++        let [x, y, w, h] = springs.map(|spring| spring.at.round() as i32);
++        Rectangle::new(Point::from((x, y)), Size::from((w.max(1), h.max(1))))
++    }
++
++    /// Moves on to now. Says where to draw each window, or nothing while all of them are at home.
++    pub fn step(
++        &mut self,
++        windows: Vec<(CosmicMapped, Rectangle<i32, Local>)>,
++        screen: Rectangle<i32, Local>,
++    ) -> Vec<(CosmicMapped, Rectangle<i32, Local>)> {
++        let open = is_open();
++        let goal = if open { 1. } else { 0. };
++        if !open && self.amount.at == 0. {
++            return Vec::new();
++        }
++        let now = Instant::now();
++        let time = self
++            .last
++            .replace(now)
++            .map_or(0., |last| now.duration_since(last).as_secs_f64())
++            .min(0.05);
++        self.amount.step(goal, time);
++        let mut rests = self.amount.rests(goal, 0.002);
++
++        let homes: Vec<Place> = windows.iter().map(|(_, home)| place(*home)).collect();
++        let goals = if open {
++            slots(&homes, place(screen))
++        } else {
++            homes.clone()
++        };
++        let hovered = HOVERED.lock().unwrap().clone();
++        self.windows = windows
++            .into_iter()
++            .zip(homes)
++            .zip(goals)
++            .map(|(((window, _), home), mut goal)| {
++                let mut springs = self
++                    .windows
++                    .iter()
++                    .find(|(known, _)| *known == window)
++                    .map(|(_, springs)| *springs)
++                    .unwrap_or(home.map(|at| Spring { at, speed: 0. }));
++                if open && hovered.as_ref() == Some(&window) {
++                    let more = [goal[2] * 0.03, goal[3] * 0.03];
++                    goal = [
++                        goal[0] - more[0] / 2.,
++                        goal[1] - more[1] / 2.,
++                        goal[2] + more[0],
++                        goal[3] + more[1],
++                    ];
++                }
++                for (spring, goal) in springs.iter_mut().zip(goal) {
++                    spring.step(goal, time);
++                    rests &= spring.rests(goal, 0.4);
++                }
++                (window, springs)
++            })
++            .collect();
++
++        if !rests {
++            super::stay_busy(Duration::from_millis(60));
++        } else if !open {
++            *self = Self::default();
++            return Vec::new();
++        }
++        self.windows
++            .iter()
++            .map(|(window, springs)| (window.clone(), Self::rect(springs)))
++            .collect()
++    }
++
++    fn under(&self, at: Point<f64, Local>) -> Option<CosmicMapped> {
++        self.windows
++            .iter()
++            .find(|(_, springs)| Self::rect(springs).to_f64().contains(at))
++            .map(|(window, _)| window.clone())
++    }
++}
++
++/// Puts the windows in rows, as large as possible, near to where they are on the desktop.
++fn slots(windows: &[Place], screen: Place) -> Vec<Place> {
++    const LARGEST: f64 = 0.72;
++    let area = [
++        screen[0] + screen[2] * 0.06,
++        screen[1] + TOP,
++        screen[2] * 0.88,
++        (screen[3] - TOP - BOTTOM).max(100.),
++    ];
++    let middle = |index: usize, axis: usize| windows[index][axis] + windows[index][axis + 2] / 2.;
++    let mut order: Vec<usize> = (0..windows.len()).collect();
++    order.sort_by(|a, b| middle(*a, 1).total_cmp(&middle(*b, 1)));
++
++    let arrange = |rows: usize| {
++        let mut left = &order[..];
++        let rows: Vec<Vec<usize>> = (0..rows)
++            .map(|row| {
++                let (now, later) = left.split_at(left.len().div_ceil(rows - row));
++                left = later;
++                let mut now = now.to_vec();
++                now.sort_by(|a, b| middle(*a, 0).total_cmp(&middle(*b, 0)));
++                now
++            })
++            .collect();
++        let tall = |row: &Vec<usize>| row.iter().map(|i| windows[*i][3]).fold(1., f64::max);
++        let wide = |row: &Vec<usize>| row.iter().map(|i| windows[*i][2]).sum::<f64>().max(1.);
++        let heights = (area[3] - GAP * (rows.len() - 1) as f64) / rows.iter().map(tall).sum::<f64>();
++        let scale = rows
++            .iter()
++            .map(|row| (area[2] - GAP * (row.len() - 1) as f64) / wide(row))
++            .fold(heights, f64::min)
++            .clamp(0.02, LARGEST);
++        (scale, rows)
++    };
++    let Some((scale, rows)) = (1..=windows.len())
++        .map(arrange)
++        .reduce(|best, next| if next.0 > best.0 + 0.001 { next } else { best })
++    else {
++        return Vec::new();
++    };
++
++    let mut places = vec![[0.; 4]; windows.len()];
++    let heights: Vec<f64> = rows
++        .iter()
++        .map(|row| row.iter().map(|i| windows[*i][3] * scale).fold(0., f64::max))
++        .collect();
++    let used = heights.iter().sum::<f64>() + GAP * (rows.len() - 1) as f64;
++    let mut y = area[1] + (area[3] - used) / 2.;
++    for (row, height) in rows.iter().zip(heights) {
++        let used = row.iter().map(|i| windows[*i][2] * scale).sum::<f64>()
++            + GAP * (row.len() - 1) as f64;
++        let mut x = area[0] + (area[2] - used) / 2.;
++        for i in row {
++            let (w, h) = (windows[*i][2] * scale, windows[*i][3] * scale);
++            places[*i] = [x, y + (height - h) / 2., w, h];
++            x += w + GAP;
++        }
++        y += height + GAP;
++    }
++    places
++}
++
++/// Notices when the search field of the overview comes and goes.
++pub fn watch(state: &State) {
++    let open = state.common.shell.read().outputs().any(|output| {
++        layer_map_for_output(output).layers().any(|layer| {
++            layer.namespace() == SEARCH
++                && with_renderer_surface_state(layer.wl_surface(), |s| s.buffer().is_some())
++                    .unwrap_or(false)
++        })
++    });
++    if OPEN.swap(open, Ordering::Relaxed) != open {
++        *HOVERED.lock().unwrap() = None;
++        super::stay_busy(Duration::from_millis(100));
++    }
++}
++
++fn window_under(shell: &Shell, output: &Output, at: Point<f64, Global>) -> Option<CosmicMapped> {
++    let space = shell.active_space(output)?;
++    space
++        .floating_layer
++        .flight
++        .lock()
++        .unwrap()
++        .under(at.to_local(output))
++}
++
++/// The pointer has moved: the window below it comes a little closer.
++pub fn hover(shell: &Shell, output: &Output, at: Point<f64, Global>) {
++    let under = window_under(shell, output, at);
++    let mut hovered = HOVERED.lock().unwrap();
++    if *hovered != under {
++        *hovered = under;
++        super::stay_busy(Duration::from_millis(60));
++    }
++}
++
++impl State {
++    /// A click while the overview is open. False when it is meant for a bar, a menu or the search.
++    pub fn overview_clicked(
++        &mut self,
++        seat: &Seat<State>,
++        output: &Output,
++        at: Point<f64, Global>,
++        serial: Serial,
++        left: bool,
++    ) -> bool {
++        let pointer = seat.get_pointer().unwrap();
++        let on_menu = pointer
++            .current_focus()
++            .and_then(|focus| focus.wl_surface().map(|s| get_role(&s) == Some(XDG_POPUP_ROLE)))
++            .unwrap_or(false);
++        let on_layer = {
++            let map = layer_map_for_output(output);
++            let at = at.to_local(output).as_logical();
++            [Layer::Overlay, Layer::Top]
++                .into_iter()
++                .any(|layer| map.layer_under(layer, at).is_some())
++        };
++        if on_menu || on_layer || pointer.is_grabbed() {
++            return false;
++        }
++        let window = window_under(&self.common.shell.read(), output, at);
++        if left {
++            if let Some(window) = window {
++                let target = KeyboardFocusTarget::Element(window);
++                Shell::set_focus(self, Some(&target), seat, Some(serial), false);
++            }
++            for output in self.common.shell.read().outputs() {
++                for layer in layer_map_for_output(output).layers() {
++                    if layer.namespace() == SEARCH {
++                        layer.layer_surface().send_close();
++                    }
++                }
++            }
++        }
++        true
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    #[test]
++    fn slots_keep_their_shape_and_do_not_touch() {
++        let screen = [0., 0., 1920., 1080.];
++        for count in 0..12 {
++            let windows: Vec<Place> = (0..count)
++                .map(|i| {
++                    let i = i as f64;
++                    [i * 90., i * 40., 500. + i * 120., 900. - i * 50.]
++                })
++                .collect();
++            let places = slots(&windows, screen);
++            assert_eq!(places.len(), count);
++            for (index, [x, y, w, h]) in places.iter().copied().enumerate() {
++                assert!(x >= 0. && x + w <= 1920. && y >= TOP - 1. && y + h <= 1080. - BOTTOM + 1.);
++                let shape = windows[index][2] / windows[index][3];
++                assert!((w / h - shape).abs() < 0.01);
++                for [x2, y2, w2, h2] in places[..index].iter().copied() {
++                    assert!(x + w <= x2 || x2 + w2 <= x || y + h <= y2 || y2 + h2 <= y);
++                }
++            }
++        }
++    }
++
++    #[test]
++    fn a_spring_arrives_without_overshoot() {
++        let mut spring = Spring::default();
++        for _ in 0..100 {
++            let before = spring.at;
++            spring.step(1., 0.005);
++            assert!(spring.at >= before && spring.at <= 1.0);
++        }
++        assert!(spring.rests(1., 0.01));
++    }
++}
 diff --git a/src/ween/wobble.rs b/src/ween/wobble.rs
 new file mode 100644
-index 0000000..c35314c
+index 0000000..604c354
 --- /dev/null
 +++ b/src/ween/wobble.rs
-@@ -0,0 +1,201 @@
+@@ -0,0 +1,228 @@
 +// SPDX-License-Identifier: GPL-3.0-only
-+//! Windows made of jelly: sixteen points on springs, held where they were grabbed.
++//! A damped spring drives a quadratic surface pinned at the actual grab point.
++//! Glass and window sample the same bicubic control net, in logical pixels.
 +
 +use std::{
 +    sync::Mutex,
@@ -2544,161 +3076,154 @@ index 0000000..c35314c
 +
 +use crate::backend::render::wayland::blur_effect::BlurState;
 +
-+const N: usize = 4;
-+/// Pull of the neighbours and of the resting place on a point, 1/s²
-+const NEIGHBOUR: f32 = 620.0;
-+const HOME: f32 = 26.0;
-+/// Drag of the air, 1/s
-+const FRICTION: f32 = 5.5;
-+const STEP: f32 = 0.004;
-+
-+/// How far the points of the window are from where they belong, in logical pixels.
-+/// The rows of the matrices run along the window's height.
 +#[derive(Debug, Default, Clone, Copy, PartialEq)]
 +pub struct Bend {
-+    pub x: [f32; N * N],
-+    pub y: [f32; N * N],
++    pub x: [f32; 16],
++    pub y: [f32; 16],
 +}
 +
 +impl Bend {
-+    /// The farthest any part of the window can be from its place.
 +    pub fn reach(&self) -> i32 {
-+        let far = self.x.iter().chain(&self.y).fold(0.0f32, |a, b| a.max(b.abs()));
-+        far.ceil() as i32
++        self.x.iter().chain(&self.y).fold(0.0f32, |a, b| a.max(b.abs())).ceil() as i32
++    }
++}
++
++#[derive(Debug, Default, Clone, Copy)]
++struct Axis {
++    lag: f64,
++    velocity: f64,
++}
++
++impl Axis {
++    // Limit the derivative of the normalised displacement to 4 * .09 < 1 on
++    // both axes. The inverse iteration in glass.frag and warp.frag converges
++    // even on narrow dialogs, diagonal flicks and reversals at a screen edge.
++    fn limit(&mut self, length: i32) {
++        let max = (length as f64 * 0.09).min(96.);
++        if self.lag.abs() > max {
++            self.lag = self.lag.clamp(-max, max);
++            if self.velocity * self.lag > 0. {
++                self.velocity = 0.;
++            }
++        }
++    }
++
++    fn advance(&mut self, dt: f64, omega: f64) {
++        // Exact solution, including sub-millisecond input and fractional frames.
++        let drag = 0.56 * omega;
++        let freq = (omega * omega - drag * drag).sqrt();
++        let decay = (-drag * dt).exp();
++        let (sin, cos) = (freq * dt).sin_cos();
++        let x = self.lag;
++        let v = self.velocity;
++        self.lag = decay * (x * cos + (v + drag * x) * sin / freq);
++        self.velocity = decay * (v * cos - (drag * v + omega * omega * x) * sin / freq);
 +    }
 +}
 +
 +#[derive(Debug)]
-+struct Jelly {
-+    at: Bend,
-+    speed: Bend,
-+    held: Option<usize>,
++struct Motion {
++    axes: [Axis; 2],
++    weights: [f32; 16],
 +    size: Size<i32, Logical>,
++    held: bool,
 +    seen: Instant,
++}
++
++impl Motion {
++    fn new(at: Point<f64, Logical>, size: Size<i32, Logical>) -> Self {
++        // Cubic Bernstein coefficients of (t - a)^2. The sampled offset at
++        // the cursor is exactly zero, including between control points.
++        let curve = |v: f64, length: i32| {
++            let a = (v / length as f64).clamp(0., 1.);
++            [a*a, a*a-2.*a/3., a*a-4.*a/3.+1./3., (1.-a)*(1.-a)]
++        };
++        let x = curve(at.x, size.w);
++        let y = curve(at.y, size.h);
++        let weights = std::array::from_fn(|i| (x[i % 4] + y[i / 4]) as f32);
++        Self {
++            axes: [Axis::default(); 2],
++            weights,
++            size,
++            held: true,
++            seen: Instant::now(),
++        }
++    }
++
++    fn step(&mut self, dt: Duration, by: Point<f64, Logical>, softness: f32) {
++        let soft = softness.clamp(0., 1.) as f64;
++        for ((axis, delta), length) in self.axes.iter_mut().zip([by.x, by.y]).zip([self.size.w, self.size.h]) {
++            if dt > Duration::from_millis(450) || !delta.is_finite() {
++                *axis = Axis::default();
++            } else {
++                axis.advance(dt.as_secs_f64(), 32. - 16. * soft);
++            }
++            if self.held && delta.is_finite() {
++                axis.lag -= delta * (0.12 + 0.36 * soft);
++            }
++            axis.limit(length);
++        }
++    }
++
++    fn update(&mut self, by: Point<f64, Logical>, softness: f32) {
++        let now = Instant::now();
++        self.step(now.duration_since(self.seen), by, softness);
++        self.seen = now;
++    }
++
++    fn bend(&self) -> Option<Bend> {
++        if self.axes.iter().all(|a| a.lag.abs() < 0.18 && a.velocity.abs() < 3.) {
++            return None;
++        }
++        Some(Bend {
++            x: self.weights.map(|w| w * self.axes[0].lag as f32),
++            y: self.weights.map(|w| w * self.axes[1].lag as f32),
++        })
++    }
 +}
 +
 +#[derive(Debug, Default)]
 +pub struct Wobble {
-+    jelly: Mutex<Option<Jelly>>,
++    motion: Mutex<Option<Motion>>,
 +    pub blur: Mutex<BlurState>,
 +}
 +
 +impl Wobble {
-+    /// `at` is where the window was grabbed, relative to its corner.
 +    pub fn grab(&self, at: Point<f64, Logical>, size: Size<i32, Logical>) {
-+        if super::config().wobble <= 0.0 || size.w <= 0 || size.h <= 0 {
-+            return;
-+        }
-+        let cell = |v: f64, full: i32| {
-+            (v / full as f64 * (N - 1) as f64).round().clamp(0.0, (N - 1) as f64) as usize
-+        };
-+        let mut jelly = self.jelly.lock().unwrap();
-+        let jelly = jelly.get_or_insert_with(|| Jelly {
-+            at: Bend::default(),
-+            speed: Bend::default(),
-+            held: None,
-+            size,
-+            seen: Instant::now(),
-+        });
-+        jelly.size = size;
-+        jelly.held = Some(cell(at.y, size.h) * N + cell(at.x, size.w));
++        *self.motion.lock().unwrap() = (super::config().wobble > 0.
++            && size.w > 0 && size.h > 0 && at.x.is_finite() && at.y.is_finite())
++            .then(|| Motion::new(at, size));
 +    }
 +
-+    /// The window has moved, its points are still where they were.
 +    pub fn moved(&self, by: Point<f64, Logical>) {
-+        if let Some(jelly) = self.jelly.lock().unwrap().as_mut() {
-+            jelly.advance(jelly.seen.elapsed());
-+            jelly.push(by.x as f32, by.y as f32);
++        if let Some(motion) = self.motion.lock().unwrap().as_mut() {
++            motion.update(by, super::config().wobble);
 +            super::stay_busy(Duration::from_millis(60));
 +        }
 +    }
 +
 +    pub fn release(&self) {
-+        if let Some(jelly) = self.jelly.lock().unwrap().as_mut() {
-+            jelly.held = None;
++        if let Some(motion) = self.motion.lock().unwrap().as_mut() {
++            motion.held = false;
 +        }
 +    }
 +
-+    /// The shape right now, `None` when the window is at rest.
-+    pub fn bend(&self) -> Option<Bend> {
-+        let mut state = self.jelly.lock().unwrap();
-+        let jelly = state.as_mut()?;
-+        jelly.advance(jelly.seen.elapsed());
-+        if jelly.resting() {
-+            if jelly.held.is_none() {
-+                *state = None;
-+            }
++    pub fn bend(&self, size: Size<i32, Logical>) -> Option<Bend> {
++        let mut state = self.motion.lock().unwrap();
++        let motion = state.as_mut()?;
++        let softness = super::config().wobble;
++        if softness <= 0. || motion.size != size {
++            *state = None;
 +            return None;
 +        }
-+        // one frame past the end, so that the last picture is the settled one
-+        super::stay_busy(Duration::from_millis(60));
-+        Some(jelly.at)
-+    }
-+}
-+
-+impl Jelly {
-+    fn push(&mut self, x: f32, y: f32) {
-+        // further than this the picture would fold over itself
-+        let limit = |v: f32, full: i32| {
-+            let most = (full as f32 * 0.22).min(220.0);
-+            v.clamp(-most, most)
-+        };
-+        for i in 0..N * N {
-+            if self.held != Some(i) {
-+                self.at.x[i] = limit(self.at.x[i] - x, self.size.w);
-+                self.at.y[i] = limit(self.at.y[i] - y, self.size.h);
-+            }
++        motion.update((0., 0.).into(), softness);
++        let bend = motion.bend();
++        if bend.is_some() {
++            super::stay_busy(Duration::from_millis(60));
++        } else if !motion.held {
++            *state = None;
 +        }
-+    }
-+
-+    fn advance(&mut self, time: Duration) {
-+        self.seen = Instant::now();
-+        // a stalled screen must not turn into a long calculation
-+        let steps = (time.as_secs_f32().min(0.25) / STEP).round() as usize;
-+        // a softer jelly answers slower
-+        let soft = 1.6 - super::config().wobble.clamp(0.0, 1.0);
-+        for _ in 0..steps {
-+            for (at, speed) in [
-+                (&mut self.at.x, &mut self.speed.x),
-+                (&mut self.at.y, &mut self.speed.y),
-+            ] {
-+                let before = *at;
-+                for i in 0..N * N {
-+                    if self.held == Some(i) {
-+                        at[i] = 0.0;
-+                        speed[i] = 0.0;
-+                        continue;
-+                    }
-+                    let (row, col) = (i / N, i % N);
-+                    let mut force = -HOME * before[i];
-+                    let mut pull = |j: usize| force += NEIGHBOUR * (before[j] - before[i]);
-+                    if col > 0 {
-+                        pull(i - 1);
-+                    }
-+                    if col < N - 1 {
-+                        pull(i + 1);
-+                    }
-+                    if row > 0 {
-+                        pull(i - N);
-+                    }
-+                    if row < N - 1 {
-+                        pull(i + N);
-+                    }
-+                    speed[i] += (force * soft - FRICTION * speed[i]) * STEP;
-+                    at[i] += speed[i] * STEP;
-+                }
-+            }
-+        }
-+    }
-+
-+    fn resting(&self) -> bool {
-+        self.at.reach() <= 1
-+            && self
-+                .speed
-+                .x
-+                .iter()
-+                .chain(&self.speed.y)
-+                .all(|v| v.abs() < 12.0)
++        bend
 +    }
 +}
 +
@@ -2706,38 +3231,168 @@ index 0000000..c35314c
 +mod tests {
 +    use super::*;
 +
++    fn motion() -> Motion {
++        Motion::new((220., 42.).into(), (800, 600).into())
++    }
++
 +    #[test]
-+    fn jelly_trails_swings_and_settles() {
-+        let mut jelly = Jelly {
-+            at: Bend::default(),
-+            speed: Bend::default(),
-+            held: Some(1),
-+            size: Size::from((800, 600)),
-+            seen: Instant::now(),
++    fn high_polling_rate_matches_a_single_frame() {
++        let mut a = motion();
++        a.step(Duration::ZERO, (100., 0.).into(), 0.6);
++        let mut b = a.axes[0];
++        for _ in 0..128 {
++            a.step(Duration::from_micros(125), (0., 0.).into(), 0.6);
++        }
++        b.advance(0.016, 32. - 16. * 0.6f32 as f64);
++        assert!((a.axes[0].lag - b.lag).abs() < 1e-8);
++        assert!(a.axes[0].velocity > 0.);
++    }
++
++    #[test]
++    fn grab_point_stays_under_cursor() {
++        let basis = |t: f32| {
++            let s = 1. - t;
++            [s*s*s, 3.*s*s*t, 3.*s*t*t, t*t*t]
 +        };
-+        jelly.push(100.0, 0.0);
-+        assert_eq!((jelly.at.x[1], jelly.at.x[15]), (0.0, -100.0));
++        let mut m = motion();
++        m.step(Duration::ZERO, (100., 60.).into(), 0.8);
++        let (u, v) = (basis(220./800.), basis(42./600.));
++        let b = m.bend().unwrap();
++        for points in [b.x, b.y] {
++            let at: f32 = (0..16).map(|i| points[i] * u[i%4] * v[i/4]).sum();
++            assert!(at.abs() < 0.001);
++            assert!(points[15] < -1.);
++        }
++    }
++
++    #[test]
++    fn reversals_are_bounded_and_release_settles() {
++        let mut m = motion();
++        for delta in [1e9, -1e9, 1e9] {
++            m.step(Duration::from_millis(8), (delta, -delta).into(), 1.);
++            let b = m.bend().unwrap();
++            assert!(b.reach() <= 144);
++        }
++        m.held = false;
 +        let mut swung = false;
-+        for _ in 0..10 {
-+            jelly.advance(Duration::from_millis(16));
-+            assert_eq!(jelly.at.x[1], 0.0);
++        for _ in 0..120 {
++            m.step(Duration::from_millis(8), (0., 0.).into(), 1.);
++            swung |= m.axes[0].lag > 1.;
 +        }
-+        jelly.held = None;
-+        for _ in 0..400 {
-+            jelly.advance(Duration::from_millis(16));
-+            swung |= jelly.at.x[15] > 1.0;
-+            assert!(jelly.at.reach() < 220);
-+        }
-+        assert!(swung && jelly.resting());
-+        jelly.push(1e9, -1e9);
-+        assert!(jelly.at.reach() <= 220);
++        assert!(swung && m.bend().is_none());
++    }
++
++    #[test]
++    fn suspended_frames_and_invalid_motion_do_not_linger() {
++        let mut m = motion();
++        m.step(Duration::ZERO, (80., f64::NAN).into(), 0.5);
++        assert!(m.bend().unwrap().y.iter().all(|&y| y == 0.));
++        m.step(Duration::from_secs(8), (0., 0.).into(), 0.5);
++        assert!(m.bend().is_none());
 +    }
 +}
 diff --git a/src/xwayland.rs b/src/xwayland.rs
-index b977d99..7dcb492 100644
+index b977d99..011a437 100644
 --- a/src/xwayland.rs
 +++ b/src/xwayland.rs
-@@ -885,6 +885,9 @@ impl XwmHandler for State {
+@@ -1,6 +1,5 @@
+ use std::{
+     ffi::OsString,
+-    io::Write,
+     os::unix::io::OwnedFd,
+     process::Stdio,
+     sync::mpsc::{self, Receiver, Sender},
+@@ -77,36 +76,37 @@ pub struct XWaylandState {
+ 
+ fn xrdb_thread(rx: Receiver<(String, u32)>, display: u32) {
+     while let Ok((cursor_theme, cursor_size)) = rx.recv() {
+-        if let Ok(mut child) = std::process::Command::new("xrdb")
+-            .arg("-merge")
+-            .env("DISPLAY", format!(":{}", display))
+-            .stdin(Stdio::piped())
+-            .spawn()
+-        {
+-            let resources = format!(
+-                "Xcursor.theme: {}\nXcursor.size: {}\n",
+-                cursor_theme, cursor_size,
+-            );
+-            if let Some(mut stdin) = child.stdin.take()
+-                && let Err(err) = stdin.write_all(resources.as_bytes())
+-            {
+-                warn!("Failed to update xresources: {}", err);
+-            }
+-            match child.wait() {
+-                Ok(code) if code.success() => {}
+-                Ok(code) => {
+-                    warn!("xrdb failed with code: {}", code);
+-                }
+-                Err(err) => {
+-                    warn!("Failed to wait for child: {}", err);
+-                }
+-            }
+-        } else {
+-            warn!("`xrdb` not found, cannot update Xresources.");
++        if let Err(err) = set_resources(&cursor_theme, cursor_size, display) {
++            warn!("Failed to update xresources: {}", err);
+         }
+     }
+ }
+ 
++/// What `xrdb -merge` does, without needing it and a C preprocessor.
++fn set_resources(theme: &str, size: u32, display: u32) -> Result<(), Box<dyn std::error::Error>> {
++    use smithay::reexports::x11rb::{
++        self,
++        connection::Connection,
++        protocol::xproto::{AtomEnum, ConnectionExt as _, PropMode},
++        wrapper::ConnectionExt as _,
++    };
++    let (conn, screen) = x11rb::connect(Some(&format!(":{display}")))?;
++    let root = conn.setup().roots[screen].root;
++    let (name, kind) = (AtomEnum::RESOURCE_MANAGER, AtomEnum::STRING);
++    let old = conn
++        .get_property(false, root, name, kind, 0, u32::MAX / 4)?
++        .reply()?;
++    let mut text: String = String::from_utf8_lossy(&old.value)
++        .lines()
++        .filter(|line| !line.starts_with("Xcursor."))
++        .map(|line| format!("{line}\n"))
++        .collect();
++    text += &format!("Xcursor.theme:\t{theme}\nXcursor.size:\t{size}\n");
++    conn.change_property8(PropMode::REPLACE, root, name, kind, text.as_bytes())?
++        .check()?;
++    Ok(())
++}
++
+ impl State {
+     pub fn launch_xwayland(&mut self, render_node: Option<DrmNode>) {
+         if self.common.xwayland_state.is_some() {
+@@ -660,7 +660,7 @@ impl Common {
+                 }
+             }
+         };
+-        let (_, cursor_size) = load_cursor_env(self.config.cosmic_conf.cursor_size);
++        let (cursor_theme, cursor_size) = load_cursor_env(self.config.cosmic_conf.cursor_size);
+ 
+         // compare with current scale
+         if let Some(xwayland) = self.xwayland_state.as_mut() {
+@@ -692,6 +692,7 @@ impl Common {
+                                 "Gdk/WindowScalingFactor".into(),
+                                 (new_scale.floor() as i32).into(),
+                             ),
++                            ("Gtk/CursorThemeName".into(), cursor_theme.clone().into()),
+                             (
+                                 "Gtk/CursorThemeSize".into(),
+                                 ((new_scale * cursor_size as f64).round() as i32).into(),
+@@ -715,7 +716,7 @@ impl Common {
+             if xwayland
+                 .xrdb_thread
+                 .send((
+-                    cosmic::icon_theme::default(),
++                    cursor_theme.clone(),
+                     (new_scale * cursor_size as f64).round() as u32,
+                 ))
+                 .is_err()
+@@ -885,6 +886,9 @@ impl XwmHandler for State {
      }
  
      fn unmapped_window(&mut self, _xwm: XwmId, window: X11Surface) {

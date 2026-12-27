@@ -389,7 +389,13 @@ pub fn fit(item: &mut Item, shape: f32, new: bool) {
     let room = if new { item.w } else { 1.0 };
     let high = item.h.min(room / shape);
     (item.w, item.h) = (high * shape, high);
-    (item.x, item.y) = (middle.0 - item.w / 2.0, middle.1 - item.h / 2.0);
+    (item.x, item.y) = (keep(middle.0 - item.w / 2.0, item.w), keep(middle.1 - item.h / 2.0, item.h));
+}
+
+/// What is smaller than the picture stays inside of it, what is larger keeps covering it.
+pub fn keep(start: f32, size: f32) -> f32 {
+    let end = 1.0 - size;
+    start.clamp(end.min(0.0), end.max(0.0))
 }
 
 /// Stream keys are passwords: they have their own file that only its owner can read.
@@ -481,7 +487,8 @@ pub fn moment(change: Change, from: &Scene, to: &Scene, t: f32) -> Vec<Placed> {
 pub fn snap(start: f32, size: f32, lines: &[f32], reach: f32) -> (f32, Option<f32>) {
     let mut best: Option<(f32, f32)> = None;
     for part in [0.0, size / 2.0, size] {
-        for line in lines {
+        // the middle of something belongs to the middle of the picture, not to an edge
+        for line in lines.iter().filter(|line| part != size / 2.0 || **line == 0.5) {
             let off = line - (start + part);
             if off.abs() < best.map_or(reach, |(off, _)| f32::abs(off)) {
                 best = Some((off, *line));
@@ -535,6 +542,13 @@ mod tests {
         assert_eq!(snap(0.01, 0.3, &[0.0, 0.5, 1.0], 0.02), (0.0, Some(0.0)));
         assert_eq!(snap(0.36, 0.3, &[0.0, 0.5, 1.0], 0.02).1, Some(0.5));
         assert_eq!(snap(0.2, 0.1, &[0.0, 0.5, 1.0], 0.02), (0.2, None));
+        assert_eq!(snap(0.2, 0.1, &[0.25, 1.0], 0.02), (0.2, None));
+    }
+
+    #[test]
+    fn nothing_hangs_over_the_edge() {
+        assert_eq!((keep(-0.2, 0.3), keep(0.9, 0.5), keep(0.3, 0.3)), (0.0, 0.5, 0.3));
+        assert_eq!((keep(0.3, 1.0), keep(0.1, 1.5), keep(-0.7, 1.5)), (0.0, 0.0, -0.5));
     }
 
     #[test]

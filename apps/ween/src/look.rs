@@ -332,6 +332,36 @@ impl Glass {
         glass
     }
 
+    /// Save a single restore point, including the two theme values not stored in the compositor.
+    pub fn reduced(on: bool) -> Result<()> {
+        let backup = "before-reduced";
+        let current = Self::load();
+        let next = if on {
+            if remembered(backup).is_none_or(|v| v.is_empty()) {
+                remember(backup, &ron::to_string(&(current, current.blur, current.clear))?)?;
+            }
+            Self {
+                open: Effect::None,
+                close: Effect::None,
+                minimize: Minimize::Zoom,
+                wobble: 0.,
+                popups: false,
+                games: current.games,
+                ..GLASSES[6].1
+            }
+        } else {
+            let Some(saved) = remembered(backup).filter(|s| !s.is_empty()) else { return Ok(()) };
+            let (glass, blur, clear): (Glass, u8, f32) = ron::from_str(&saved)?;
+            Self { blur, clear, ..glass }
+        };
+        next.save()?;
+        next.save_theme()?;
+        if !on {
+            remember(backup, "")?;
+        }
+        Ok(())
+    }
+
     /// Without blur and clearness every surface is plain and nothing is computed for it.
     fn cover(&self, b: &mut ThemeBuilder) {
         let glass = self.blur > 0 || self.clear > 0.0;
@@ -398,10 +428,28 @@ pub fn cursor() -> (String, u32) {
 pub fn set_cursor(name: &str, size: u32) -> Result<()> {
     put(COMP, "cursor_theme", &ron::to_string(&Some(name))?)?;
     put(COMP, "cursor_size", &format!("Some({size})"))?;
-    // apps that draw their own pointer follow the GNOME setting
-    for (key, value) in [("cursor-theme", name), ("cursor-size", &size.to_string())] {
+    share_cursor()?;
+    Ok(())
+}
+
+/// A quick move is no reason for the pointer to grow.
+pub fn keep_cursor_still() -> io::Result<()> {
+    put(COMP, "cursor_shake_to_find", "false")
+}
+
+/// Apps that draw their own pointer must find the chosen one too, or it turns black above them.
+pub fn share_cursor() -> io::Result<()> {
+    let (name, size) = cursor();
+    let index = format!("[Icon Theme]\nName=Default\nInherits={name}\n");
+    // the first place is for X11, the second one is what Flatpak shows to its apps
+    for icons in [".icons", ".local/share/icons"] {
+        let folder = crate::home().join(icons).join("default");
+        fs::create_dir_all(&folder)?;
+        fs::write(folder.join("index.theme"), &index)?;
+    }
+    for (key, value) in [("cursor-theme", name), ("cursor-size", size.to_string())] {
         let _ = std::process::Command::new("gsettings")
-            .args(["set", "org.gnome.desktop.interface", key, value])
+            .args(["set", "org.gnome.desktop.interface", key, &value])
             .status();
     }
     Ok(())
@@ -554,7 +602,7 @@ impl Shell {
 
     /// Whether anything has to run for it.
     pub fn needed(&self) -> bool {
-        self.drop || !self.widgets.is_empty() || matches!(self.opens, Opens::Start | Opens::Orbit)
+        self.drop || !self.widgets.is_empty() || matches!(self.opens, Opens::Start | Opens::Orbit | Opens::Overview)
     }
 }
 
@@ -723,18 +771,18 @@ pub static LAYOUTS: &[Layout] = &[
     Layout {
         id: "gnome",
         name: "GNOME",
-        about: "A bar on top, the Super key shows every window, the dock waits below",
+        about: "A bar on top, the Super key shows every window, a search and your apps",
         panel: Bar {
             edge: Edge::Top,
             floating: false,
             wide: true,
             size: "XS",
             hides: false,
-            start: &["PanelWorkspacesButton"],
+            start: &[START, "PanelWorkspacesButton"],
             center: &["AppletTime"],
             end: STATUS,
         },
-        dock: Some(Bar { center: &["AppList", "AppletMinimize", "PanelAppButton"], size: "M", hides: true, ..DOCK }),
+        dock: None,
         opens: Opens::Overview,
         icons: false,
         drop: false,
@@ -952,6 +1000,13 @@ mod tests {
         let glass = Glass { speed: 1.5, wobble: 0.6, open: Effect::Tilt, blur: 9, clear: 0.25, ..GLASSES[1].1 };
         glass.save().unwrap();
         glass.save_theme().unwrap();
+        assert_eq!(Glass::load(), glass);
+        Glass::reduced(true).unwrap();
+        Glass::reduced(true).unwrap();
+        let lean = Glass::load();
+        assert_eq!((lean.open, lean.close, lean.wobble, lean.blur, lean.clear), (Effect::None, Effect::None, 0., 0, 0.));
+        assert!(!lean.popups && lean.games == glass.games);
+        Glass::reduced(false).unwrap();
         assert_eq!(Glass::load(), glass);
         assert_eq!(remembered("layout").as_deref(), Some("console"));
         assert!(is_dark() && !Shell::load().needed());

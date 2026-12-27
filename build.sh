@@ -19,16 +19,28 @@ podman image exists ween-builder || podman build -t ween-builder os/builder
 
 apps() {
     while read -r name repo commit args; do
-        dir=$cache/src/$name
-        if [ ! -d "$dir" ]; then
-            git clone -q "$repo" "$dir"
-            git -C "$dir" checkout -q "$commit"
-            git -C "$dir" apply "$here/patches/$name.patch"
-            rm -f "$dir"/rust-toolchain{,.toml}
+        # Keep the upstream checkout (which may contain edits) intact. A new
+        # patch gets a fresh source directory even on a warm build machine.
+        mirror=$cache/src/$name
+        [ -d "$mirror/.git" ] || git clone -q "$repo" "$mirror"
+        git -C "$mirror" cat-file -e "$commit^{commit}" 2>/dev/null || git -C "$mirror" fetch -q origin "$commit"
+        patch=$here/patches/$name.patch
+        revision=$name-$commit-$(git hash-object "$patch")
+        mkdir -p "$cache/patched"
+        dir=$cache/patched/$revision
+        if [ ! -e "$dir/.applied" ]; then
+            temp=$(mktemp -d "$cache/patched/build.XXXXXX")
+            git clone -q --no-checkout --no-hardlinks "$mirror" "$temp"
+            git -C "$temp" -c advice.detachedHead=false checkout -q "$commit"
+            git -C "$temp" apply --whitespace=error "$patch"
+            rm -f "$temp"/rust-toolchain{,.toml}
+            touch "$temp/.applied"
+            mv -T "$temp" "$dir"
         fi
-        box -w "/c/src/$name" -e "CARGO_TARGET_DIR=/c/target/$name" ween-builder cargo build --release $args
+        box -w "/c/patched/$revision" -e "CARGO_TARGET_DIR=/c/target/$name" ween-builder cargo build --locked --release $args
+        ln -sfn "$revision" "$cache/patched/$name"
     done < patches/sources
-    box -w /w/apps/ween -e CARGO_TARGET_DIR=/c/target/ween -e RUSTFLAGS=-Clink-arg=-fuse-ld=mold ween-builder cargo build --release
+    box -w /w/apps/ween -e CARGO_TARGET_DIR=/c/target/ween -e RUSTFLAGS=-Clink-arg=-fuse-ld=mold ween-builder cargo build --locked --release
 }
 
 art() {
@@ -45,6 +57,13 @@ signing_key() {
 }
 
 rpms() {
+    while read -r name repo commit args; do
+        revision=$name-$commit-$(git hash-object "patches/$name.patch")
+        if [ "$(readlink "$cache/patched/$name" || true)" != "$revision" ]; then
+            echo "Rebuild $name with ./build.sh apps before packaging." >&2
+            exit 1
+        fi
+    done < patches/sources
     signing_key
     if [ ! -e "$cache/umu-run" ]; then
         curl -fL "https://github.com/Open-Wine-Components/umu-launcher/releases/download/$umu/umu-launcher-$umu-zipapp.tar" \

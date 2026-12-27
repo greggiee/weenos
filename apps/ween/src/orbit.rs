@@ -51,7 +51,7 @@ pub static RESTING: AtomicBool = AtomicBool::new(false);
 /// The next frame of something that follows the sound, lazier while it is quiet.
 fn dance<M>(now: Instant) -> Action<M> {
     let sound = player::sound().iter().any(|level| *level > 0.005);
-    beat(now, if RESTING.load(Relaxed) { 64 } else if sound { 2 } else { 16 })
+    beat(now, if RESTING.load(Relaxed) { 64 } else if sound { 3 } else { 16 })
 }
 
 #[derive(Clone, Debug)]

@@ -24,6 +24,9 @@ for tool in qt5ct qt6ct; do
     printf '[Desktop Entry]\nType=Application\nName=%s\nExec=%s\nNoDisplay=true\n' $tool $tool \
         > /usr/local/share/applications/$tool.desktop
 done
+# X11 programs without a setting of their own would show a black pointer
+pointer=/usr/share/icons/default/index.theme
+[ ! -e $pointer ] || sed -i 's|^Inherits=.*|Inherits=Ween-Glass|' $pointer
 # programs look in /usr/local/share before /usr/share
 if [ -d /usr/share/cosmic ]; then
     rm -rf /usr/local/share/cosmic.new

@@ -4,7 +4,7 @@ set -euo pipefail
 stage=/tmp/stage
 mkdir -p $stage/usr/{bin,share/{ween,backgrounds,icons,cosmic,applications,metainfo,plymouth/themes/ween}}
 cp -a /w/os/overlay/. $stage/
-src=/c/src
+src=/c/patched
 for rpm in /c/fedora/*.x86_64.rpm; do bsdtar -xf $rpm -C $stage --exclude ./usr/lib/.build-id; done
 for app in cosmic-comp cosmic-panel cosmic-term cosmic-store cosmic-files cosmic-greeter; do
     install -m755 /c/target/$app/release/$app $stage/usr/bin/

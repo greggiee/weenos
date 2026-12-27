@@ -164,6 +164,7 @@ pub enum Message {
     Side(Side),
     Drawer(Option<Drawer>),
     Found(Found),
+    Programs(Vec<String>),
     Encoders(HashMap<Codec, Option<&'static str>>),
     Awake(Option<zbus::Connection>),
     Shown(cosmic::iced::window::Id),
@@ -644,6 +645,10 @@ impl Studio {
                 tasks.push(in_background(move || project.save(), |_| Message::Nothing));
             }
         }
+        // a program shall come into the list as soon as it plays
+        if self.ticks % 4 == 0 && matches!(self.drawer, Some(Drawer::Add | Drawer::Sounds)) {
+            tasks.push(in_background(engine::programs, Message::Programs));
+        }
         // what was pulled out may have been plugged in again
         if self.ticks % 10 == 0 {
             let project = &self.project;
@@ -820,6 +825,12 @@ impl Application for Studio {
             Message::Engine(Event::Broken(err)) => self.failed(err),
             Message::Tick => return self.tick(),
             Message::Edit(name, act) => {
+                if name == "place"
+                    && self.last != name
+                    && let Some(engine) = &self.engine
+                {
+                    engine.hurry(true);
+                }
                 let old = self.project.clone();
                 (act.0)(&mut self.project);
                 self.project.tidy();
@@ -832,7 +843,12 @@ impl Application for Studio {
                 }
                 return self.follow(&old);
             }
-            Message::Settled => self.last = "",
+            Message::Settled => {
+                self.last = "";
+                if let Some(engine) = &self.engine {
+                    engine.hurry(false);
+                }
+            }
             Message::Undo | Message::Redo => {
                 let back = matches!(message, Message::Undo);
                 let (from, to) = if back { (&mut self.undo, &mut self.redo) } else { (&mut self.redo, &mut self.undo) };
@@ -856,8 +872,8 @@ impl Application for Studio {
                 if let Some(id) = self.selected {
                     return self.update(edit("nudge", move |project| {
                         for item in project.scene_mut().items.iter_mut().filter(|item| item.source == id && !item.locked) {
-                            item.x += x;
-                            item.y += y;
+                            item.x = project::keep(item.x + x, item.w);
+                            item.y = project::keep(item.y + y, item.h);
                         }
                     }));
                 }
@@ -1014,6 +1030,7 @@ impl Application for Studio {
                 }
             }
             Message::Found(found) => self.found = found,
+            Message::Programs(programs) => self.found.programs = programs,
             Message::Encoders(encoders) => self.encoders = encoders,
             Message::Awake(held) => self.awake = held,
             Message::Open(path) => parts::start("xdg-open", &[&path.to_string_lossy()]),
@@ -1062,12 +1079,13 @@ impl Application for Studio {
 
 fn shortcut(key: &keyboard::Key, modifiers: keyboard::Modifiers) -> Option<Message> {
     use keyboard::{Key, key::Named};
-    let step = if modifiers.shift() { 0.02 } else { 0.002 };
+    // one pixel of a picture in Full HD, or ten
+    let (across, down) = if modifiers.shift() { (10.0 / 1920.0, 10.0 / 1080.0) } else { (1.0 / 1920.0, 1.0 / 1080.0) };
     Some(match key.as_ref() {
-        Key::Named(Named::ArrowLeft) => Message::Nudge(-step, 0.0),
-        Key::Named(Named::ArrowRight) => Message::Nudge(step, 0.0),
-        Key::Named(Named::ArrowUp) => Message::Nudge(0.0, -step),
-        Key::Named(Named::ArrowDown) => Message::Nudge(0.0, step),
+        Key::Named(Named::ArrowLeft) => Message::Nudge(-across, 0.0),
+        Key::Named(Named::ArrowRight) => Message::Nudge(across, 0.0),
+        Key::Named(Named::ArrowUp) => Message::Nudge(0.0, -down),
+        Key::Named(Named::ArrowDown) => Message::Nudge(0.0, down),
         Key::Named(Named::Escape) => Message::Select(None),
         Key::Named(Named::Delete | Named::Backspace) => Message::Do("delete"),
         Key::Character("z" | "Z") if modifiers.command() && modifiers.shift() => Message::Redo,

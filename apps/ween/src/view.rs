@@ -15,7 +15,7 @@ use cosmic::{
 
 use crate::{
     Center, Job, Message, Page,
-    install::Kind,
+    install::{Engine, Kind},
     look::{self, Glass, Icons, KINDS, LAYOUTS, LOOKS, Look, Minimize, OPENS},
     paint::{Desk, Show, Stage, color},
     parts::{card, tile, tiles, title},
@@ -529,6 +529,12 @@ fn motion(app: &Center) -> View<'_> {
     };
     widget::column::with_children(vec![
         title(t("Animations"), t("How windows come and go")),
+        settings::section().add(
+            settings::item::builder(t("Reduced effects"))
+                .description(t("Pause blur, wobble and opening effects. Your settings are saved."))
+                .control(button::standard(if app.can_restore { t("Restore effects") } else { t("Reduce effects") })
+                    .on_press_maybe(app.job.is_none().then_some(Message::ReduceEffects(!app.can_restore)))),
+        ).into(),
         speeds.into(),
         text::title4(t("Opening")).into(),
         pick(now.open, |glass, open| Glass { open, ..glass }),
@@ -605,7 +611,7 @@ fn games(app: &Center) -> View<'_> {
             t("Windows games run through Proton"),
             button::suggested(t("Open")).on_press(Message::Start("steam", &[])).into(),
         ))
-        .add(row("Epic Games", t("Fortnite and everything else from Epic, straight from Epic"), epic))
+        .add(row("Epic Games", t("Open the Epic Games Launcher"), epic))
         .add(row(
             "Ween Store",
             t("Heroic, Lutris, Minecraft and thousands more"),
@@ -613,8 +619,8 @@ fn games(app: &Center) -> View<'_> {
         ))
         .add(row(
             ".exe",
-            t("Double-click any Windows program, it just starts"),
-            button::standard(t("Choose a file")).on_press(Message::Choose).into(),
+            t("Open an EXE or MSI with Wine or Proton"),
+            button::standard(t("Choose a file")).on_press_maybe(app.job.is_none().then_some(Message::Choose)).into(),
         ));
     let now = app.glass;
     let speed = settings::section()
@@ -663,7 +669,7 @@ fn kind_text(kind: Kind) -> &'static str {
         Kind::AppImage | Kind::App => t("This is an app. It gets its own icon among the others."),
         Kind::Rpm => t("This is a system package. Your password is needed."),
         Kind::Flatpak => t("This is a Flatpak app."),
-        Kind::Windows => t("This is a Windows program. It will run through Proton."),
+        Kind::Windows => t("Windows program"),
         Kind::Fonts => t("These are fonts."),
         Kind::Icons => t("This is an icon or pointer theme."),
         Kind::Source => t("This is source code, not a finished app. It can only be unpacked."),
@@ -679,31 +685,54 @@ fn apps(app: &Center) -> View<'_> {
             None => icon::from_name("application-x-executable").size(72).icon(),
         };
         let unpacks = matches!(found.kind, Kind::Source | Kind::Files);
-        let mut buttons = vec![
-            button::suggested(t(if unpacks { "Unpack" } else { "Install" }))
-                .on_press_maybe(free.then_some(Message::Install))
-                .into(),
-        ];
-        if !app.single {
-            buttons.push(button::standard(t("Another file")).on_press(Message::Choose).into());
+        let mut actions = widget::row::with_capacity(2).spacing(10);
+        if found.direct_exe() {
+            actions = actions.push(button::suggested(t("Run now")).on_press_maybe(free.then_some(Message::RunOnce)));
         }
-        widget::column::with_children(vec![
+        let label = t(if unpacks { "Unpack" } else { "Install" });
+        let install = if found.direct_exe() { button::standard(label) } else { button::suggested(label) };
+        let mut column = widget::column::with_children(vec![
             picture.into(),
             text::title2(found.name.clone()).into(),
-            text::body(kind_text(found.kind)).into(),
             text::caption(format!(
                 "{} · {:.1} MB",
                 found.file.file_name().unwrap_or_default().to_string_lossy(),
                 found.size as f64 / 1e6
             ))
             .into(),
-            text::caption(t("Only install what you trust: an app can reach your files.")).into(),
-            widget::row::with_children(buttons).spacing(10).into(),
         ])
         .spacing(12)
         .align_x(Alignment::Center)
-        .width(Length::Fill)
-        .into()
+        .width(Length::Fill);
+        if found.kind == Kind::Windows {
+            let engine = |choice, label| {
+                let button = if app.engine == choice { button::suggested(label) } else { button::standard(label) };
+                button.on_press_maybe(free.then_some(Message::Engine(choice)))
+            };
+            column = column
+                .push(widget::row::with_capacity(2).spacing(8)
+                    .push(engine(Engine::Wine, "Wine"))
+                    .push(engine(Engine::Proton, "Proton")))
+                .push(text::caption(if app.engine == Engine::Proton {
+                    t("For games. The first launch needs an internet connection.")
+                } else {
+                    t("For Windows apps and installers. Some programs may not work.")
+                }));
+        } else {
+            column = column.push(text::body(kind_text(found.kind)));
+        }
+        column = column
+            .push(text::caption(t("Only install what you trust: an app can reach your files.")))
+            .push(actions.push(install.on_press_maybe(free.then_some(Message::Install))));
+        if found.direct_exe() {
+            column = column
+                .push(button::standard(t("Add to menu")).on_press_maybe(free.then_some(Message::PinWindows)))
+                .push(text::caption(t("The shortcut points to this file. Keep the folder in place.")));
+        }
+        if !app.single {
+            column = column.push(button::standard(t("Another file")).on_press_maybe(free.then_some(Message::Choose)));
+        }
+        column.into()
     } else if let Some(done) = &app.done {
         let mut column = vec![
             icon::from_name("emblem-ok-symbolic").size(64).into(),

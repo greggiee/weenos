@@ -57,6 +57,7 @@ cosmic-settings
 cosmic-store
 cosmic-term
 cosmic-screenshot
+cosmic-monitor
 cosmic-launcher
 cosmic-app-library
 cosmic-workspaces

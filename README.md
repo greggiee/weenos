@@ -4,6 +4,18 @@ Játékra szánt Linux, amely úgy néz ki és úgy viselkedik, ahogy szeretnéd
 
 ![A Ween mód: minden app egyetlen körben, közepén a zenével](docs/desktop.jpg)
 
+## Frissítés 1.1-ről
+
+Az 1.2-es változat csomagfrissítés. Az aláírt csomagok megjelenése után nyisd meg a **Ween Center → Frissítések** oldalt, keress frissítést, majd a telepítés után indítsd újra a gépet. A forráskód közzététele önmagában még nem frissíti a gépet. A [kiadási megjegyzések](docs/release.md) leírják az újdonságokat.
+
+Ha a gép akadozik, az **Animációk → Kímélő mód** ideiglenesen leveszi a terhelés egy részét a grafikus vezérlőről. Terminálból ugyanezt a `ween effects low` kapcsolja be, a `ween effects restore` pedig visszatölti az előző értékeket.
+
+## Windows-programok
+
+Dupla kattintás után az EXE-fájloknál választható a **Futtatás most**, a **Telepítés** és a **Hozzáadás a menühöz**. Az utóbbi az eredeti fájlra mutató parancsikont készít. A telepítőket MSI-formátumban is meg lehet nyitni. Csak megbízható programot indíts el, mert a saját fájljaidhoz is hozzáférhet.
+
+A Wine környezete a `~/.local/share/ween/wine`, a Protoné továbbra is a `~/.local/share/ween/windows` mappa. Egy adott program telepítése és indítása során használd ugyanazt a motort. Az alkalmazásmenübe felvett parancsikon megjegyzi a választást. Egy parancsikon eltávolítása a Windows-program saját fájljait meghagyja.
+
 ## Kipróbálás virtuális gépben
 
 1. A [kiadások](https://github.com/greggiee/weenos/releases/latest) közül töltsd le egy mappába az összes `WeenOS-…iso…` fájlt és a `start.sh`-t.
@@ -48,7 +60,7 @@ A fájlok és a programok beállításai megmaradnak, magukat a programokat visz
 
 | | |
 | --- | --- |
-| **Három fő mód** | **Windows:** tálca, Start menü a Super billentyűre, ikonok az asztalon. **GNOME:** felső sáv, dokk és áttekintés. **Ween:** egyetlen kör a képernyő alján, amelyből minden app kinyílik. Van még hét további elrendezés, és utána minden sáv szabadon áthelyezhető. |
+| **Három fő mód** | **Windows:** tálca, Start menü a Super billentyűre, ikonok az asztalon. **GNOME:** felső sáv, a Super billentyűre pedig az összes ablak a helyére úszik, fölöttük a kereső, alattuk az alkalmazásaid. **Ween:** egyetlen kör a képernyő alján, amelyből minden app kinyílik. Van még hét további elrendezés, és utána minden sáv szabadon áthelyezhető. |
 | **Ami éppen szól** | A Spotify, a böngésző vagy bármelyik lejátszó borítója és hangja ott él a tálcán, a Ween körben és a widgeten, vezérlőgombokkal. |
 | **Widgetek** | Óra, időjárás, naptár, zene, táncoló hangsávok és gépterhelés az asztalon, két méretben, oda húzva, ahová szeretnéd. |
 | **Felületek** | Folyékony üveg, tiszta üveg vagy teljesen sima felület. Az üveg fénytörése, pereme, színszóródása, telítettsége és szemcséje külön csúszkán állítható. |
@@ -58,7 +70,8 @@ A fájlok és a programok beállításai megmaradnak, magukat a programokat visz
 | **Bármit megnyit** | Dupla kattintás egy `tar.gz`, `zip`, `deb`, `rpm`, `AppImage`, `flatpak` vagy `exe` fájlra: a rendszer megnézi, mi van benne, és egy gombbal telepíti. |
 | **Ween Store** | A Flathub teljes kínálata: több ezer program és játék, kategóriákban, kereshetően. |
 | **Ween Terminal** | Mozgó fények, sikló kurzor, szikrák. Mindegyik kikapcsolható. |
-| **Játékok** | Steam és GameMode előre telepítve. A rendszer észreveszi a teljes képernyős játékot, és addig neki adja a gépet: a processzor teljes sebességre vált, az asztal mozgó elemei szünetelnek. Az Epic Games Launchert (Fortnite) a Ween Center tölti le az Epictől. |
+| **Billentyűk** | **Print Screen:** képernyőkép a Képek mappába és a vágólapra (Shifttel kijelölhető a terület). **F7 / F8:** 10 másodperc vissza vagy előre bármelyik lejátszóban, a YouTube-on is. **Ctrl+Shift+Esc:** feladatkezelő. |
+| **Játékok** | Steam és GameMode előre telepítve. A rendszer észreveszi a teljes képernyős játékot, és addig neki adja a gépet: a processzor teljes sebességre vált, az asztal mozgó elemei szünetelnek. Az Epic Games Launchert a Ween Centerből lehet telepíteni. |
 | **Illesztőprogramok** | AMD és Intel azonnal megy, ahogy a legtöbb Wi-Fi adapter is. Az NVIDIA zárt drivere egy kattintás a Ween Centerben. |
 | **Prizma** | Ez az alapértelmezett böngésző. |
 | **Frissítés** | A rendszer magától keresi az új változatot, szól, ha talált, és egy kattintással telepíti. Előtte elmenti a mostani állapotot, így egy rosszul sikerült frissítés a Ween Centerből vagy az indítómenüből visszavonható. |
@@ -71,7 +84,8 @@ Az OBS-hez hasonló felvevő és streamelő program, a rendszer részeként. Át
 
 ![Ween Studio felvétel közben](docs/studio.jpg)
 
-- **Jelenetek és források:** képernyő, ablak, kamera, kép, videó, szöveg, színes háttér, Twitch-csevegés. Mindegyik a képen húzható, méretezhető, kerekíthető, keretezhető és színezhető, a zöld háttér eltüntethető.
+- **Jelenetek és források:** képernyő, ablak, kamera, kép, videó, szöveg, színes háttér, Twitch-csevegés. Mindegyik a képen húzható, méretezhető, kerekíthető, keretezhető és színezhető, a zöld háttér eltüntethető. Húzás közben a szélekhez és a középvonalhoz tapadnak, és nem lógnak ki a képből (a Shift elengedi őket).
+- **Hangok:** a gép teljes hangja, mikrofonok, vagy egyetlen program hangja, külön hangerővel.
 - **Felvétel** H.264, HEVC vagy AV1 formátumban, a videokártya kódolójával, akár külön hangsávokkal. Egyszerre készülhet mellé álló, 9:16-os változat is.
 - **Élő adás** Twitchre, YouTube-ra, Kickre, Facebookra vagy saját szerverre, akár több helyre egyszerre. Ha megszakad a kapcsolat, magától visszatér.
 - **Utolsó pillanatok megőrzése:** egy gombnyomással elmenti, ami az előbb történt.
@@ -81,9 +95,9 @@ Az OBS-ből ezek hiányoznak: böngészőforrás, virtuális kamera, SRT, valami
 
 ## Amit érdemes tudni
 
-- **Fortnite virtuális gépben nem indul**, mert az Easy Anti-Cheat nem engedi. Igazi gépen a Fedora aláírt kernele fut, az Epic által kért beállításokkal.
+- **Fortnite és más online játékok** esetén az indító működése önmagában nem igazolja, hogy a játék és a csalásvédelem is működik. Ezt a verziót Fortnite-tal nem teszteltük.
 - **NVIDIA kártyával** a zárt drivert a gép saját kulcsa írja alá, amelyet az első újraindításkor jóvá kell hagyni (a jelszó `ween`). Hogy az Easy Anti-Cheat ezt minden esetben elfogadja-e, azt még senki sem próbálta ki Ween OS-en.
-- A rendszert QEMU-ban teszteltük, a Studio motorját igazi AMD kártyán is. A Fedora lecserélését a Fedora felosztását utánzó virtuális gépen próbáltuk ki. Igazi gépre telepítve még nem próbáltuk a rendszert.
+- A rendszert QEMU-ban teszteltük, a Studio motorját igazi AMD kártyán is. A Fedora lecserélését a Fedora felosztását utánzó virtuális gépen próbáltuk ki. Igazi gépre telepítve eddig egyetlen AMD-s gépen futott, két monitorral.
 
 ## Építés forrásból
 
@@ -103,15 +117,9 @@ Az eredmény az `out/` mappába kerül. Egy-egy lépés külön is futtatható, 
 | `os` | Csomagok, rendszerkép, ISO, frissítések |
 | `vm` | A virtuális gépes indító |
 
-A javításokat két parancs küldi ki, és minden telepített Ween OS magától megtalálja őket:
+### Kiadás a karbantartó gépéről
 
-```bash
-./build.sh rpms
-```
-
-```bash
-os/publish.sh v1.1.0
-```
+A kiadó a teljes forrásból a `./build.sh apps art rpms` és az `os/publish.sh v1.2.0` parancsokkal készíthet frissítést. Az előkészített helyi RPM-ekhez az `os/finish-update.sh` ellenőrzi a fájlokat és a GitHubon lévő forrásverziót, majd a meglévő kiadói kulccsal aláírja a csomagokat. A kiadási parancsokat csak a karbantartó futtatja.
 
 ## Licenc
 

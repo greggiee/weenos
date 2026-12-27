@@ -12,12 +12,12 @@ use canvas::{Fill, Frame, Geometry, Path, Program, Stroke, Text, gradient::Linea
 
 use crate::{
     Message, edit,
-    project::{Item, Kind, Project, snap},
+    project::{Item, Kind, Project, keep, snap},
 };
 
 const HANDLE: f32 = 7.0;
 /// Things that are nearer than this many pixels stick to each other.
-const REACH: f32 = 8.0;
+const REACH: f32 = 12.0;
 
 pub struct Stage<'a> {
     pub project: &'a Project,
@@ -75,17 +75,55 @@ fn corners(at: Rectangle) -> [(Point, bool, bool); 4] {
     ]
 }
 
-/// The new place of something whose corner is pulled by so much; the other corner stays.
-fn pull(old: Item, (right, bottom): (bool, bool), (x, y): (f32, f32), free: bool) -> Item {
-    let wish = |size: f32, by: f32, far: bool| (size + if far { by } else { -by }).max(0.02);
-    let (mut w, mut h) = (wish(old.w, x, right), wish(old.h, y, bottom));
+type Lines = (Vec<f32>, Vec<f32>);
+
+/// The new place of something whose corner is pulled by so much; the other corner stays. The pulled
+/// one sticks to lines that are near and stops at the edge of the picture.
+fn pull(
+    old: Item,
+    (right, bottom): (bool, bool),
+    by: (f32, f32),
+    free: bool,
+    lines: &Lines,
+    reach: (f32, f32),
+) -> (Item, (Option<f32>, Option<f32>)) {
+    let way = |far: bool| if far { 1.0 } else { -1.0 };
+    let wish = |size: f32, by: f32, far: bool| (size + by * way(far)).max(0.02);
+    let (mut w, mut h) = (wish(old.w, by.0, right), wish(old.h, by.1, bottom));
     if !free {
         let scale = (w / old.w).max(h / old.h);
         (w, h) = (old.w * scale, old.h * scale);
     }
-    let x = if right { old.x } else { old.x + old.w - w };
-    let y = if bottom { old.y } else { old.y + old.h - h };
-    Item { x, y, w, h, ..old }
+    let anchor = (if right { old.x } else { old.x + old.w }, if bottom { old.y } else { old.y + old.h });
+    // the length up to the nearest line, and how far that line is, 1 is just out of reach
+    let near = |start: f32, size: f32, far: bool, lines: &[f32], reach: f32| {
+        let tries = lines.iter().map(|line| (line, (line - start) * way(far)));
+        let tries = tries.filter(|(_, long)| *long >= 0.02).map(|(line, long)| (*line, long, (long - size).abs() / reach));
+        tries.filter(|(.., off)| *off < 1.0).min_by(|a, b| a.2.total_cmp(&b.2))
+    };
+    let across = near(anchor.0, w, right, &lines.0, reach.0);
+    let down = near(anchor.1, h, bottom, &lines.1, reach.1);
+    let room = |start: f32, far: bool| (if far { 1.0 - start } else { start }).max(0.02);
+    let room = (room(anchor.0, right), room(anchor.1, bottom));
+    if free {
+        w = across.map_or(w, |(_, long, _)| long).min(room.0);
+        h = down.map_or(h, |(_, long, _)| long).min(room.1);
+    } else {
+        // only one side can stick to its line, the other follows
+        let scale = match (across, down) {
+            (Some(x), Some(y)) if y.2 < x.2 => y.1 / old.h,
+            (Some(x), _) => x.1 / old.w,
+            (None, Some(y)) => y.1 / old.h,
+            (None, None) => w / old.w,
+        };
+        let scale = scale.min(room.0 / old.w).min(room.1 / old.h);
+        (w, h) = (old.w * scale, old.h * scale);
+    }
+    let x = if right { old.x } else { anchor.0 - w };
+    let y = if bottom { old.y } else { anchor.1 - h };
+    let end = (anchor.0 + w * way(right), anchor.1 + h * way(bottom));
+    let met = |lines: &[f32], end: f32| lines.iter().copied().find(|line| (line - end).abs() < 0.0005);
+    (Item { x, y, w, h, ..old }, (met(&lines.0, end.0), met(&lines.1, end.1)))
 }
 
 impl Stage<'_> {
@@ -102,14 +140,15 @@ impl Stage<'_> {
             }
         }
         let inside = |item: &&Item| item.shown && !item.locked && on_screen(item, all).contains(at);
-        // what is chosen already can be moved even if something else covers it
+        let front = self.project.scene().items.iter().rev().find(inside)?;
+        // what is chosen already can be moved even if something larger covers it
         let chosen = self.selected.and_then(|id| self.item(id)).filter(inside);
-        let item = chosen.or_else(|| self.project.scene().items.iter().rev().find(inside))?;
+        let item = chosen.filter(|item| item.w * item.h <= front.w * front.h).unwrap_or(front);
         Some((Grab::Move, *item))
     }
 
     /// Every line that something may stick to.
-    fn lines(&self, but: u32) -> (Vec<f32>, Vec<f32>) {
+    fn lines(&self, but: u32) -> Lines {
         let (mut across, mut down) = (vec![0.0, 0.5, 1.0], vec![0.0, 0.5, 1.0]);
         for item in self.project.scene().items.iter().filter(|item| item.shown && item.source != but) {
             across.extend([item.x, item.x + item.w]);
@@ -160,12 +199,14 @@ impl Program<Message, Theme, Renderer> for Stage<'_> {
                         hand.lines = (None, None);
                         if !hand.shift {
                             let (across, down) = self.lines(item.source);
-                            (item.x, hand.lines.0) = snap(item.x, item.w, &across, REACH / all.width);
-                            (item.y, hand.lines.1) = snap(item.y, item.h, &down, REACH / all.height);
+                            (item.x, hand.lines.0) = snap(keep(item.x, item.w), item.w, &across, REACH / all.width);
+                            (item.y, hand.lines.1) = snap(keep(item.y, item.h), item.h, &down, REACH / all.height);
                         }
                     }
                     Grab::Corner(right, bottom) => {
-                        item = pull(item, (right, bottom), by, hand.shift && held.letters.is_none());
+                        let free = hand.shift && held.letters.is_none();
+                        let reach = (REACH / all.width, REACH / all.height);
+                        (item, hand.lines) = pull(item, (right, bottom), by, free, &self.lines(item.source), reach);
                     }
                 }
                 // a text is written larger instead of being stretched
@@ -329,6 +370,7 @@ mod tests {
     fn corners_are_pulled() {
         let near = |a: f32, b: f32| assert!((a - b).abs() < 0.0001, "{a} {b}");
         let old = Item { x: 0.2, y: 0.2, w: 0.4, h: 0.2, ..Default::default() };
+        let pull = |old, corner, by, free| super::pull(old, corner, by, free, &Lines::default(), (0.01, 0.01)).0;
         let new = pull(old, (true, true), (0.2, 0.0), false);
         near(new.w, 0.6);
         near(new.h, 0.3);
@@ -339,6 +381,17 @@ mod tests {
         near(new.x + new.w, 0.6);
         near(new.y + new.h, 0.4);
         assert!(pull(old, (true, true), (-9.0, -9.0), true).w > 0.0);
+        // it keeps its shape and does not leave the picture
+        let new = pull(old, (true, true), (5.0, 0.0), false);
+        near(new.x + new.w, 1.0);
+        near(new.w / new.h, 2.0);
+        // a corner that comes near to a line sticks to it
+        let lines = (vec![0.0, 0.5, 1.0], vec![0.0, 0.5, 1.0]);
+        let (new, met) = super::pull(old, (true, true), (0.205, 0.0), false, &(vec![0.8], vec![]), (0.01, 0.01));
+        near(new.x + new.w, 0.8);
+        assert_eq!(met, (Some(0.8), None));
+        let (new, met) = super::pull(old, (false, false), (-0.195, -0.193), true, &lines, (0.01, 0.01));
+        assert_eq!((new.x, new.y, met), (0.0, 0.0, (Some(0.0), Some(0.0))));
     }
 
     #[test]

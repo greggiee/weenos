@@ -233,6 +233,15 @@ pub async fn command(player: String, what: &'static str) {
     }
 }
 
+/// Forward or, below zero, back in whatever plays.
+pub async fn seek(seconds: i64) -> zbus::Result<()> {
+    let bus = Connection::session().await?;
+    if let Some(track) = current(&bus).await? {
+        bus.call_method(Some(track.player.as_str()), PATH, Some(PLAYER), "Seek", &(seconds * 1_000_000)).await?;
+    }
+    Ok(())
+}
+
 // ---------------------------------------------------------------- the sound
 
 pub const BANDS: usize = 24;

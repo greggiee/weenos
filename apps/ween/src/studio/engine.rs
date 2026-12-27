@@ -22,7 +22,7 @@ use super::{
     project::{Change, Codec, Effects, From, Kind, Placed, Project, Scene, Settings, Sound, moment, placed, wide},
 };
 
-pub const VIEW: (u32, u32) = (960, 540);
+pub const VIEW: (u32, u32) = (1280, 720);
 
 pub type Result<T> = std::result::Result<T, String>;
 
@@ -57,6 +57,8 @@ pub struct Engine {
     sounds: gst::Element,
     seen: HashMap<u32, Branch>,
     heard: HashMap<u32, Branch>,
+    /// How single programs are heard
+    ears: HashMap<u32, Ear>,
     pads: Arc<Mutex<HashMap<u32, gst::Pad>>>,
     /// Screens that the portal has opened: file and node
     screens: HashMap<u32, (OwnedFd, u32)>,
@@ -218,7 +220,7 @@ impl Engine {
              ! video/x-raw(memory:GLMemory),format=RGBA,width={width},height={height},framerate={fps}/1 \
              ! tee name=pictures allow-not-linked=true \
              pictures. ! queue leaky=downstream max-size-buffers=2 \
-             ! videorate drop-only=true max-rate=30 ! glcolorscale \
+             ! videorate name=pace drop-only=true max-rate=30 ! glcolorscale \
              ! video/x-raw(memory:GLMemory),width={view_width},height={view_height},pixel-aspect-ratio=1/1 \
              ! gldownload ! video/x-raw,format=RGBA ! appsink name=view sync=false async=false max-buffers=1 drop=true \
              gltestsrc is-live=true pattern=black ! video/x-raw(memory:GLMemory),width=16,height=16,framerate={fps}/1 \
@@ -282,6 +284,7 @@ impl Engine {
             sounds,
             seen: HashMap::new(),
             heard: HashMap::new(),
+            ears: HashMap::new(),
             pads: Arc::default(),
             screens: HashMap::new(),
             encoders: HashMap::new(),
@@ -314,6 +317,7 @@ impl Engine {
     }
 
     fn drop_sound(&mut self, id: u32) {
+        self.ears.remove(&id);
         if let Some(branch) = self.heard.remove(&id) {
             // its track goes on in silence, and hears it again when it comes back
             for encoder in self.encoders.values() {
@@ -526,16 +530,17 @@ impl Engine {
     }
 
     fn add_sound(&mut self, sound: &Sound, made: String) -> Result<()> {
-        let from = match &sound.from {
-            From::Program(_) => make("pipewiresrc")?,
-            _ => make("pulsesrc")?,
-        };
+        let from = make("pulsesrc")?;
         set(&from, &[("provide-clock", "false"), ("do-timestamp", "true"), ("client-name", "Ween Studio")]);
         match &sound.from {
             From::Desktop => from.set_property("device", "@DEFAULT_MONITOR@"),
             From::Microphone(name) if name.is_empty() => from.set_property("device", "@DEFAULT_SOURCE@"),
             From::Microphone(name) => from.set_property("device", name),
-            From::Program(name) => from.set_property("target-object", name),
+            From::Program(name) => {
+                self.ears.remove(&sound.id);
+                self.ears.insert(sound.id, Ear::new(name, sound.id)?);
+                from.set_property("device", format!("{}.monitor", ear(sound.id)));
+            }
         }
         let end = self.sound_end(sound.id)?;
         let whole = gst::Bin::with_name(&format!("part-{}", sound.id));
@@ -597,6 +602,13 @@ impl Engine {
         let caps = shader.static_pad("sink")?.current_caps()?;
         let shape = caps.structure(0)?;
         Some((shape.get("width").ok()?, shape.get("height").ok()?))
+    }
+
+    /// Something is being moved with the mouse: the picture on the screen has to keep up with it.
+    pub fn hurry(&self, on: bool) {
+        if let Some(pace) = self.pipeline.by_name("pace") {
+            pace.set_property("max-rate", if on { 60 } else { 30 });
+        }
     }
 
     pub fn place(&self, scene: &Scene) {
@@ -826,12 +838,14 @@ fn put(pads: &Mutex<HashMap<u32, gst::Pad>>, places: &[Placed], (width, height):
             continue;
         };
         let place = &places[at];
+        // the ends are rounded, not the lengths: otherwise a line of one pixel may stay free at the edge
         let pixels = |part: f32, all: f32| (part * all).round() as i32;
+        let (x, y) = (pixels(place.x, width), pixels(place.y, height));
         pad.set_properties(&[
-            ("xpos", &pixels(place.x, width)),
-            ("ypos", &pixels(place.y, height)),
-            ("width", &pixels(place.w, width).max(1)),
-            ("height", &pixels(place.h, height).max(1)),
+            ("xpos", &x),
+            ("ypos", &y),
+            ("width", &(pixels(place.x + place.w, width) - x).max(1)),
+            ("height", &(pixels(place.y + place.h, height) - y).max(1)),
             ("zorder", &(at as u32 + 1)),
             ("alpha", &(place.alpha.clamp(0.0, 1.0) as f64)),
         ]);
@@ -957,19 +971,94 @@ fn tune(encoder: &gst::Element, name: &str, purpose: Use, settings: &Settings) {
     }
 }
 
-/// Programs that play something now, by the name that they have in the mixer of the system.
+/// What plays something now: the names of its program, the one for people first, and its number.
+fn playing(dump: &[u8]) -> Vec<([String; 2], u64)> {
+    let all: Vec<serde_json::Value> = serde_json::from_slice(dump).unwrap_or_default();
+    all.iter()
+        .filter_map(|thing| {
+            let about = &thing["info"]["props"];
+            let word = |key: &str| about[key].as_str().unwrap_or_default().to_string();
+            if word("media.class") != "Stream/Output/Audio" || word("application.name") == "Ween Studio" {
+                return None;
+            }
+            let (node, file) = (word("node.name"), word("application.process.binary"));
+            // every app made with Chromium calls itself like that
+            let name = if node.starts_with("Chromium") && !file.is_empty() { file } else { node.clone() };
+            Some(([name, node], thing["id"].as_u64()?))
+        })
+        .collect()
+}
+
+fn run(program: &str, arguments: &[&str]) -> Vec<u8> {
+    let output = std::process::Command::new(program).args(arguments).stderr(std::process::Stdio::null()).output();
+    output.map(|output| output.stdout).unwrap_or_default()
+}
+
+/// Programs that play something now.
 pub fn programs() -> Vec<String> {
-    let dump = std::process::Command::new("pw-dump").output().map(|output| output.stdout).unwrap_or_default();
-    let all: Vec<serde_json::Value> = serde_json::from_slice(&dump).unwrap_or_default();
-    let mut names: Vec<String> = all
-        .iter()
-        .map(|thing| &thing["info"]["props"])
-        .filter(|about| about["media.class"] == "Stream/Output/Audio" && about["application.name"] != "Ween Studio")
-        .filter_map(|about| about["node.name"].as_str().map(String::from))
-        .collect();
+    let mut names: Vec<String> = playing(&run("pw-dump", &[])).into_iter().map(|([name, _], _)| name).collect();
     names.sort();
     names.dedup();
     names
+}
+
+fn ear(id: u32) -> String {
+    format!("ween-studio-{id}")
+}
+
+/// A silent loudspeaker that gets a copy of everything one program plays, whenever it plays.
+struct Ear {
+    module: String,
+    watch: std::process::Child,
+}
+
+impl Ear {
+    fn new(program: &str, id: u32) -> Result<Self> {
+        let name = ear(id);
+        let ours = format!("sink_name={name} ");
+        // one that an accident has left behind
+        for line in String::from_utf8_lossy(&run("pactl", &["list", "short", "modules"])).lines() {
+            if format!("{line} ").contains(&ours)
+                && let Some(module) = line.split_whitespace().next()
+            {
+                run("pactl", &["unload-module", module]);
+            }
+        }
+        let about = "sink_properties=device.description=Ween-Studio";
+        let module = run("pactl", &["load-module", "module-null-sink", ours.trim(), about]);
+        let module = String::from_utf8_lossy(&module).trim().to_string();
+        if module.is_empty() {
+            return Err("module-null-sink".into());
+        }
+        // it writes a line whenever something begins to play
+        let watch = std::process::Command::new("pw-link").arg("-om").stdout(std::process::Stdio::piped()).spawn();
+        let mut watch = match watch {
+            Ok(watch) => watch,
+            Err(err) => {
+                run("pactl", &["unload-module", &module]);
+                return Err(wrong(err));
+            }
+        };
+        let (lines, program) = (watch.stdout.take().ok_or("pw-link")?, program.to_string());
+        std::thread::spawn(move || {
+            let lines = std::io::BufRead::lines(std::io::BufReader::new(lines)).map_while(|line| line.ok());
+            // left and right come together, one look is enough
+            for _ in lines.filter(|line| line.starts_with('+') && !line.ends_with("FR")) {
+                for (_, stream) in playing(&run("pw-dump", &[])).iter().filter(|(names, _)| names.contains(&program)) {
+                    run("pw-link", &[&stream.to_string(), &name]);
+                }
+            }
+        });
+        Ok(Self { module, watch })
+    }
+}
+
+impl Drop for Ear {
+    fn drop(&mut self) {
+        let _ = self.watch.kill();
+        let _ = self.watch.wait();
+        run("pactl", &["unload-module", &self.module]);
+    }
 }
 
 /// Cameras and microphones that are plugged in: name for people, name for the computer.

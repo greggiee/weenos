@@ -27,7 +27,7 @@ use cosmic::{
 };
 
 use crate::{
-    install::{Done, Found, Installed},
+    install::{Done, Engine, Found, Installed},
     look::{Glass, Icons, Kind, Layout, Look, Opens, Shell, Widget},
     system::{Card, Update},
     text::t,
@@ -41,20 +41,25 @@ fn main() -> ExitCode {
     let arguments: Vec<String> = std::env::args().skip(1).collect();
     let words: Vec<&str> = arguments.iter().map(String::as_str).collect();
     let result = match words[..] {
-        [] => window(Page::Home, None),
+        [] => window(Page::Home, None, None),
         ["open", file] => {
             let file = file.strip_prefix("file://").unwrap_or(file);
-            window(Page::Apps, Some(file.into()))
+            window(Page::Apps, Some(file.into()), None)
         }
         ["page", name] => match PAGES.iter().find(|page| page.id() == name) {
-            Some(page) => window(*page, None),
+            Some(page) => window(*page, None, None),
             None => Err(format!("{name}: no such page")),
         },
-        ["run", program] => {
-            let program = PathBuf::from(program);
-            let folder = program.parent().map(PathBuf::from);
-            let status = install::proton(&program, folder.as_deref()).status();
-            status.map(drop).map_err(|err| err.to_string())
+        // Ween Store sends everybody here who wants the Epic Games Launcher
+        ["epic"] => window(Page::Games, None, None),
+        // Original shortcuts from 1.1 always use Proton.
+        [verb @ ("run" | "wine"), program] => {
+            let engine = if verb == "wine" { Engine::Wine } else { Engine::Proton };
+            let result = engine.run(std::path::Path::new(program));
+            if let Err(message) = &result {
+                system::start("notify-send", &["-a", "Ween OS", "--", t("Windows program failed"), message]);
+            }
+            result
         }
         ["shell"] => shell::run(false),
         ["menu"] => shell::open_menu(),
@@ -63,6 +68,11 @@ fn main() -> ExitCode {
             shell::tell(word);
             Ok(())
         }
+        ["shot"] => shot(),
+        ["seek", seconds] => seconds.parse().map_err(|_| format!("{seconds}: not a number")).and_then(|seconds| {
+            let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build();
+            runtime.map_err(|err| err.to_string())?.block_on(player::seek(seconds)).map_err(|err| err.to_string())
+        }),
         ["playing"] => {
             system::draw_with(true);
             cosmic::applet::run::<applet::Playing>(()).map_err(|err| err.to_string())
@@ -75,12 +85,13 @@ fn main() -> ExitCode {
             Some(layout) => look::apply_layout(layout).map(|()| look::fill_desktop()).map_err(|err| err.to_string()),
             None => Err(format!("{id}: no such layout")),
         },
+        ["effects", mode @ ("low" | "restore")] => Glass::reduced(mode == "low").map_err(|err| err.to_string()),
         ["defaults"] => defaults().map_err(|err| err.to_string()),
         ["notify"] => {
             notify();
             Ok(())
         }
-        _ => Err("ween [open FILE | page NAME | run PROGRAM.exe | look NAME | layout NAME | menu]".into()),
+        _ => Err("ween [open FILE | page NAME | wine PROGRAM.exe | run GAME.exe | effects low|restore | look NAME | layout NAME | menu | shot | seek SECONDS]".into()),
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,
@@ -97,7 +108,36 @@ fn defaults() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     Glass::default().save()?;
     look::apply_look(&look::LOOKS[0])?;
     look::set_cursor(look::CURSORS[0].0, 28)?;
+    look::keep_cursor_still()?;
     look::set_apps()?;
+    Ok(())
+}
+
+/// A picture of the whole screen: into a file, onto the clipboard, and a note about it.
+fn shot() -> Result<(), String> {
+    let run = |program: &str, arguments: &[&str]| {
+        std::process::Command::new(program).args(arguments).output().map_err(|err| format!("{program}: {err}"))
+    };
+    // the portal would ask for permission the first time, and wait for the answer
+    let store = "org.freedesktop.impl.portal.PermissionStore";
+    let place = "/org/freedesktop/impl/portal/PermissionStore";
+    run("busctl", &["--user", "call", store, place, store, "SetPermission", "sbssas", "screenshot", "true", "screenshot", "", "1", "yes"])?;
+    let pictures = run("xdg-user-dir", &["PICTURES"])?;
+    let folder = PathBuf::from(String::from_utf8_lossy(&pictures.stdout).trim()).join("Screenshots");
+    std::fs::create_dir_all(&folder).map_err(|err| err.to_string())?;
+    let taken = run("cosmic-screenshot", &["--interactive=false", "--notify=false", "--save-dir", &folder.to_string_lossy()])?;
+    let file = String::from_utf8_lossy(&taken.stdout).trim().to_string();
+    let picture = std::fs::File::open(&file).map_err(|err| format!("{file}: {err} {}", String::from_utf8_lossy(&taken.stderr)))?;
+    std::process::Command::new("wl-copy")
+        .args(["--type", "image/png"])
+        .stdin(picture)
+        .status()
+        .map_err(|err| err.to_string())?;
+    let name = file.rsplit('/').next().unwrap_or(&file);
+    let answer = run("notify-send", &["-a", "Ween OS", "-i", &file, "-t", "6000", "-A", &format!("open={}", t("Show")), t("Screenshot saved and copied"), name])?;
+    if answer.stdout.starts_with(b"open") {
+        system::start("xdg-open", &[&file]);
+    }
     Ok(())
 }
 
@@ -128,13 +168,13 @@ fn notify() {
     }
 }
 
-fn window(page: Page, file: Option<PathBuf>) -> Result<(), String> {
+fn window(page: Page, file: Option<PathBuf>, first: Option<Message>) -> Result<(), String> {
     let size = if file.is_some() { Size::new(620., 520.) } else { Size::new(1120., 760.) };
     let settings = Settings::default().size(size).size_limits(
         cosmic::iced::Limits::NONE.min_width(380.).min_height(360.),
     );
     system::draw_with(false);
-    cosmic::app::run::<Center>(settings, (page, file)).map_err(|err| err.to_string())
+    cosmic::app::run::<Center>(settings, (page, file, first)).map_err(|err| err.to_string())
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -221,6 +261,8 @@ impl Page {
 pub enum Job {
     Look,
     Install,
+    Windows,
+    Effects,
     Epic,
     Update,
     Check,
@@ -245,12 +287,16 @@ pub enum Message {
     /// Light changes at once, the theme when the slider is let go.
     Glass(Glass),
     GlassTheme,
+    ReduceEffects(bool),
     GlassPreset(Glass),
     Cursor(String, u32),
     Choose,
     Chosen(Option<PathBuf>),
     Recognised(Result<Found, String>),
     Install,
+    Engine(Engine),
+    RunOnce,
+    PinWindows,
     Installed(Result<Done, String>),
     Remove(usize),
     Open(PathBuf),
@@ -274,8 +320,10 @@ pub struct Center {
     pub shell: Shell,
     pub icons: Icons,
     pub glass: Glass,
+    pub can_restore: bool,
     pub cursor: (String, u32),
     pub found: Option<Found>,
+    pub engine: Engine,
     pub done: Option<Done>,
     pub installed: Vec<Installed>,
     pub cards: Vec<Card>,
@@ -347,7 +395,7 @@ impl Center {
 
 impl Application for Center {
     type Executor = executor::Default;
-    type Flags = (Page, Option<PathBuf>);
+    type Flags = (Page, Option<PathBuf>, Option<Message>);
     type Message = Message;
     const APP_ID: &'static str = "org.weenos.Center";
 
@@ -359,7 +407,7 @@ impl Application for Center {
         &mut self.core
     }
 
-    fn init(mut core: Core, (page, file): Self::Flags) -> (Self, Task<Message>) {
+    fn init(mut core: Core, (page, file, first): Self::Flags) -> (Self, Task<Message>) {
         let mut nav = nav_bar::Model::default();
         for entry in PAGES {
             nav.insert()
@@ -382,8 +430,10 @@ impl Application for Center {
             shell: Shell::load(),
             icons: Icons::load(),
             glass: Glass::load(),
+            can_restore: look::remembered("before-reduced").is_some_and(|s| !s.is_empty()),
             cursor: look::cursor(),
             found: None,
+            engine: Engine::Wine,
             done: None,
             installed: install::installed(),
             cards: system::cards(),
@@ -394,7 +444,11 @@ impl Application for Center {
             now,
         };
         let title = app.name_window();
-        let first = file.map_or_else(Task::none, |file| app.recognise(file));
+        let first = match (file, first) {
+            (Some(file), _) => app.recognise(file),
+            (None, Some(message)) => app.update(message),
+            (None, None) => Task::none(),
+        };
         (app, Task::batch([title, first]))
     }
 
@@ -496,6 +550,9 @@ impl Application for Center {
                 self.glass = glass;
                 return self.update(Message::GlassTheme);
             }
+            Message::ReduceEffects(on) => {
+                return self.work(Job::Effects, move || Glass::reduced(on).map_err(|e| e.to_string()));
+            }
             Message::GlassTheme => {
                 let glass = self.glass;
                 return self.work(Job::Look, move || {
@@ -515,8 +572,9 @@ impl Application for Center {
                 });
             }
             Message::Chosen(file) => {
-                if let Some(file) = file {
-                    return self.recognise(file);
+                if let Some(file) = file.filter(|_| self.job.is_none()) {
+                    let page = self.update(Message::Go(Page::Apps));
+                    return Task::batch([page, self.recognise(file)]);
                 }
             }
             Message::Recognised(result) => {
@@ -526,11 +584,28 @@ impl Application for Center {
                     Err(err) => self.failed(err),
                 }
             }
-            Message::Install => {
-                if let Some(found) = self.found.clone() {
+            Message::Engine(engine) => {
+                if self.job.is_none() {
+                    self.engine = engine;
+                }
+            }
+            Message::RunOnce => {
+                if let Some(found) = self.found.as_ref().filter(|f| f.direct_exe() && self.job.is_none()) {
+                    let file = found.file.clone();
+                    let engine = self.engine;
+                    return self.work(Job::Windows, move || engine.run(&file));
+                }
+            }
+            Message::Install | Message::PinWindows => {
+                if let Some(found) = self.found.clone().filter(|_| self.job.is_none()) {
+                    let pin = matches!(message, Message::PinWindows);
+                    let engine = self.engine;
                     self.job = Some(Job::Install);
                     self.note = None;
-                    return in_background(move || install::install(&found), Message::Installed);
+                    return in_background(move || {
+                        if pin { install::pin_windows(&found, engine) }
+                        else { install::install_with(&found, engine) }
+                    }, Message::Installed);
                 }
             }
             Message::Installed(result) => {
@@ -563,6 +638,10 @@ impl Application for Center {
             Message::Epic => return self.work(Job::Epic, system::install_epic),
             Message::Finished(job, result) => {
                 self.job = None;
+                if job == Job::Effects {
+                    self.glass = Glass::load();
+                    self.can_restore = look::remembered("before-reduced").is_some_and(|s| !s.is_empty());
+                }
                 match (job, result) {
                     (_, Err(err)) => self.failed(err),
                     (Job::Update | Job::Nvidia | Job::Undo, Ok(())) => {
@@ -572,11 +651,10 @@ impl Application for Center {
                     (Job::Check, Ok(())) => self.updates = system::updates(),
                     (Job::Epic, Ok(())) => self.installed = install::installed(),
                     (Job::Firmware, Ok(())) => self.note = Some((true, t("Done.").into())),
-                    (Job::Look | Job::Install, Ok(())) => {}
+                    (Job::Look | Job::Install | Job::Windows | Job::Effects, Ok(())) => {}
                 }
             }
             Message::Dismiss => {
-                self.job = None;
                 self.note = None;
             }
             Message::Tick => self.now = Instant::now(),
@@ -604,6 +682,7 @@ mod tests {
     fn every_used_text_is_translated() {
         let sources = [
             include_str!("main.rs"),
+            include_str!("install.rs"),
             include_str!("view.rs"),
             include_str!("widgets.rs"),
             include_str!("applet.rs"),

@@ -1,15 +1,457 @@
+diff --git a/cosmic-panel-bin/src/config_watching.rs b/cosmic-panel-bin/src/config_watching.rs
+index d5b715b..40ce8f7 100644
+--- a/cosmic-panel-bin/src/config_watching.rs
++++ b/cosmic-panel-bin/src/config_watching.rs
+@@ -1,4 +1,7 @@
++use std::cell::RefCell;
+ use std::collections::HashMap;
++use std::rc::Rc;
++use std::time::Duration;
+ 
+ use crate::xdg_shell_wrapper::shared_state::GlobalState;
+ use anyhow::anyhow;
+@@ -7,6 +10,7 @@ use cosmic::theme;
+ use cosmic_panel_config::{CosmicPanelConfig, CosmicPanelContainerConfig};
+ use cosmic_theme::{Theme, ThemeMode};
+ use notify::RecommendedWatcher;
++use smithay::reexports::calloop::timer::{TimeoutAction, Timer};
+ use smithay::reexports::calloop::{LoopHandle, channel};
+ use tracing::{error, info};
+ 
+@@ -101,9 +105,14 @@ pub fn watch_config(
+     config: &CosmicPanelContainerConfig,
+     handle: LoopHandle<GlobalState>,
+ ) -> Result<HashMap<String, RecommendedWatcher>, Box<dyn std::error::Error>> {
+-    let (entries_tx, entries_rx) = channel::sync_channel::<ConfigUpdate>(30);
++    let (entries_tx, entries_rx) = channel::channel::<ConfigUpdate>();
+ 
+     let entries_tx_clone = entries_tx.clone();
++    // Another layout of the desktop writes a dozen keys, and each of them would start every applet
++    // anew. What arrives together is applied together.
++    // Removing a watcher can join its worker. Never block that worker on a full channel.
++    let pending = Rc::new(RefCell::new(HashMap::<String, CosmicPanelConfig>::new()));
++    let timers = handle.clone();
+ 
+     handle.insert_source(entries_rx, move |event, _, state| {
+         match event {
+@@ -176,20 +185,44 @@ pub fn watch_config(
+                     .map(|c| c.name.clone())
+                     .collect::<Vec<String>>();
+                 for entry in to_remove {
++                    pending.borrow_mut().remove(&entry);
+                     state.space.remove_space(entry);
+                 }
+             },
+             channel::Event::Msg(ConfigUpdate::EntryChanged(config)) => {
+-                state.space.update_space(
+-                    config,
+-                    &state.client_state.compositor_state,
+-                    state.client_state.fractional_scaling_manager.as_ref(),
+-                    state.client_state.viewporter_state.as_ref(),
+-                    &mut state.client_state.layer_state,
+-                    &state.client_state.queue_handle,
+-                    None,
+-                    state.client_state.overlap_notify.clone(),
+-                );
++                // A notification may still be queued after that bar was removed.
++                if !state.space.watchers.contains_key(&config.name) {
++                    return;
++                }
++                let timer_runs = !pending.borrow().is_empty();
++                pending.borrow_mut().insert(config.name.clone(), config);
++                if timer_runs {
++                    return;
++                }
++                let apply = |state: &mut GlobalState, changes: HashMap<String, CosmicPanelConfig>| {
++                    for config in changes.into_values() {
++                        state.space.update_space(
++                            config,
++                            &state.client_state.compositor_state,
++                            state.client_state.fractional_scaling_manager.as_ref(),
++                            state.client_state.viewporter_state.as_ref(),
++                            &mut state.client_state.layer_state,
++                            &state.client_state.queue_handle,
++                            None,
++                            state.client_state.overlap_notify.clone(),
++                        );
++                    }
++                };
++                let batch = pending.clone();
++                let timer = Timer::from_duration(Duration::from_millis(120));
++                let added = timers.insert_source(timer, move |_, _, state| {
++                    apply(state, batch.take());
++                    TimeoutAction::Drop
++                });
++                if let Err(err) = added {
++                    error!("Applying layout immediately: {err:?}");
++                    apply(state, pending.take());
++                }
+             },
+             channel::Event::Closed => {},
+         };
+diff --git a/cosmic-panel-bin/src/main.rs b/cosmic-panel-bin/src/main.rs
+index 8b0923d..5861630 100644
+--- a/cosmic-panel-bin/src/main.rs
++++ b/cosmic-panel-bin/src/main.rs
+@@ -145,7 +145,7 @@ fn main() -> Result<()> {
+             |_, _, state: &mut GlobalState| {
+                 tracing::trace!("Updating hidden applets");
+ 
+-                state.space.update_hidden_applet_frame();
++                state.space.update_hidden_applet_frame(state.start_time.elapsed());
+                 calloop::timer::TimeoutAction::ToDuration(Duration::from_secs(1))
+             },
+         )
+diff --git a/cosmic-panel-bin/src/space/layout.rs b/cosmic-panel-bin/src/space/layout.rs
+index afc1ff1..fafb24e 100644
+--- a/cosmic-panel-bin/src/space/layout.rs
++++ b/cosmic-panel-bin/src/space/layout.rs
+@@ -1806,7 +1806,7 @@ impl PanelSpace {
+     }
+ 
+     /// Send frame callback to hidden applets
+-    pub fn update_hidden_applet_frame(&mut self) {
++    pub fn update_hidden_applet_frame(&self, time: Duration) {
+         let Some(output) = self.output.as_ref().map(|o| o.1.clone()) else {
+             return;
+         };
+@@ -1819,12 +1819,10 @@ impl PanelSpace {
+         {
+             let output_clone = output.clone();
+             if let PopupMappedInternal::Window(w) = w {
+-                w.send_frame(&output, Duration::from_secs(1), None, |_, _| {
++                w.send_frame(&output, time, None, |_, _| {
+                     Some(output_clone.clone())
+                 });
+                 w.refresh();
+-                self.is_dirty = true;
+-                self.needs_layout = true;
+             }
+         }
+     }
+diff --git a/cosmic-panel-bin/src/space/mod.rs b/cosmic-panel-bin/src/space/mod.rs
+index 7ec56f2..9a49bd6 100644
+--- a/cosmic-panel-bin/src/space/mod.rs
++++ b/cosmic-panel-bin/src/space/mod.rs
+@@ -11,6 +11,7 @@ pub mod spacer;
+ mod wrapper_space;
+ 
+ pub(crate) use panel_space::{AppletMsg, PanelColors, PanelSharedState, PanelSpace};
++pub(crate) use render::draw_to;
+ pub(crate) use spacer::Spacer;
+ 
+ #[derive(Debug)]
 diff --git a/cosmic-panel-bin/src/space/render.rs b/cosmic-panel-bin/src/space/render.rs
-index 38e3e62..2c68fbf 100644
+index 38e3e62..bab3673 100644
 --- a/cosmic-panel-bin/src/space/render.rs
 +++ b/cosmic-panel-bin/src/space/render.rs
-@@ -136,7 +136,9 @@ impl PanelSpace {
+@@ -1,4 +1,5 @@
+ use std::collections::HashSet;
++use std::sync::OnceLock;
+ use std::time::Duration;
+ 
+ use crate::iced::elements::{CosmicMappedInternal, PanelSpaceElement, PopupMappedInternal};
+@@ -11,6 +12,8 @@ use itertools::Itertools;
+ use crate::xdg_shell_wrapper::shared_state::GlobalState;
+ use cosmic_panel_config::PanelAnchor;
+ use sctk::shell::WaylandSurface;
++use smithay::backend::egl::ffi::egl::SwapInterval;
++use smithay::backend::egl::{EGLDevice, EGLSurface, MakeCurrentError};
+ use smithay::backend::renderer::damage::OutputDamageTracker;
+ use smithay::backend::renderer::element::memory::MemoryRenderBufferRenderElement;
+ use smithay::backend::renderer::element::surface::{
+@@ -93,6 +96,35 @@ impl RenderElement<GlesRenderer> for PanelRenderElement {
+     }
+ }
+ 
++/// Draws to this surface from now on. The interval belongs to the surface and is 1 for a new one:
++/// the swap then waits until the compositor shows the last picture, which never happens once a
++/// popup is hidden, and the whole panel stands still.
++pub(crate) fn draw_to(
++    renderer: &GlesRenderer,
++    surface: &EGLSurface,
++) -> Result<usize, MakeCurrentError> {
++    let egl = renderer.egl_context();
++    unsafe {
++        egl.make_current_with_surface(surface)?;
++        SwapInterval(egl.display().get_display_handle().handle, 0);
++    }
++    Ok(if trusts_age(renderer) {
++        surface.buffer_age().unwrap_or_default() as usize
++    } else {
++        0
++    })
++}
++
++/// With software rendering a new buffer can claim an age while it still holds whatever was in that
++/// memory, which showed up as noise around the panel.
++fn trusts_age(renderer: &GlesRenderer) -> bool {
++    static TRUST: OnceLock<bool> = OnceLock::new();
++    *TRUST.get_or_init(|| {
++        EGLDevice::device_for_display(renderer.egl_context().display())
++            .is_ok_and(|device| !device.is_software())
++    })
++}
++
+ impl PanelSpace {
+     pub(crate) fn render(
+         &mut self,
+@@ -134,9 +166,8 @@ impl PanelSpace {
+                 Some(r) => r,
+                 None => return Ok(()),
              };
-             let egl_surface = self.egl_surface.as_mut().unwrap();
-             _ = unsafe { renderer.egl_context().make_current_with_surface(egl_surface) };
+-            let egl_surface = self.egl_surface.as_mut().unwrap();
+-            _ = unsafe { renderer.egl_context().make_current_with_surface(egl_surface) };
 -            let age = egl_surface.buffer_age().unwrap_or_default() as usize;
-+            // Always the whole strip: with software rendering a new buffer can claim an age while it
-+            // still holds whatever was in that memory, which showed up as noise around the panel.
-+            let age = 0;
++            let Some(egl_surface) = self.egl_surface.as_mut() else { return Ok(()) };
++            let age = draw_to(renderer, egl_surface)?;
              let mut f = renderer.bind(egl_surface)?;
              // if not visible, just clear and exit early
              let not_visible = self.config.autohide_enabled()
+@@ -149,17 +180,15 @@ impl PanelSpace {
+                     anyhow::bail!("Failed to clear panel.");
+                 };
+ 
+-                _ = frame.clear(
++                frame.clear(
+                     Color32F::new(0.0, 0.0, 0.0, 0.0),
+                     &[Rectangle::new((0, 0).into(), dim)],
+-                );
+-                if let Ok(sync_point) = frame.finish() {
+-                    if let Err(err) = sync_point.wait() {
+-                        tracing::error!("Error waiting for sync point: {:?}", err);
+-                    }
+-                    drop(f);
+-                    egl_surface.swap_buffers(None)?;
+-                }
++                )?;
++                // Swap on this same EGL surface orders the clear. Waiting for the
++                // GPU on the event loop here also stalled unrelated panels.
++                let _sync = frame.finish()?;
++                drop(f);
++                egl_surface.swap_buffers(None)?;
+                 let wl_surface = self.layer.as_ref().unwrap().wl_surface();
+                 wl_surface.frame(qh, wl_surface.clone());
+                 wl_surface.commit();
+@@ -278,12 +307,13 @@ impl PanelSpace {
+                     elements.extend(bg);
+                 };
+ 
+-                let _res =
++                let res =
+                     my_renderer.render_output(renderer, &mut f, age, &elements, clear_color)?;
+                 drop(f);
+-                // let mut dmg = res.damage.cloned();
+-
+-                egl_surface.swap_buffers(None)?;
++                // only what changed, the compositor blurs what is behind it again
++                if let Some(mut dmg) = res.damage.cloned() {
++                    egl_surface.swap_buffers(Some(&mut dmg))?;
++                }
+ 
+                 for window in self.space.elements().filter_map(|w| {
+                     if let CosmicMappedInternal::Window(w) = w { Some(w) } else { None }
+@@ -326,16 +356,9 @@ impl PanelSpace {
+                 && p.popup.has_frame
+                 && !p.popup.pending_initial_commit
+         }) {
+-            if let Err(err) = unsafe {
+-                renderer
+-                    .egl_context()
+-                    .make_current_with_surface(p.popup.egl_surface.as_ref().unwrap())
+-            } {
+-                tracing::warn!("{:?}", err);
+-            }
+-            let age =
+-                p.popup.egl_surface.as_ref().unwrap().buffer_age().unwrap_or_default() as usize;
+-
++            let Ok(age) = draw_to(renderer, p.popup.egl_surface.as_ref().unwrap()) else {
++                continue;
++            };
+             let mut f = renderer.bind(p.popup.egl_surface.as_mut().unwrap())?;
+ 
+             let elements: Vec<WaylandSurfaceRenderElement<_>> = render_elements_from_surface_tree(
+@@ -354,9 +377,9 @@ impl PanelSpace {
+                 clear_color,
+             )?;
+             drop(f);
+-            let mut dmg = res.damage.cloned();
+-
+-            p.popup.egl_surface.as_ref().unwrap().swap_buffers(dmg.as_deref_mut())?;
++            if let Some(mut dmg) = res.damage.cloned() {
++                p.popup.egl_surface.as_ref().unwrap().swap_buffers(Some(&mut dmg))?;
++            }
+ 
+             if let Some(output) = popup_output.as_ref() {
+                 let primary_output = output.clone();
+@@ -382,11 +405,9 @@ impl PanelSpace {
+                 && subsurface.subsurface.c_surface.is_alive()
+                 && subsurface.subsurface.has_frame
+         }) {
+-            _ = unsafe {
+-                renderer.egl_context().make_current_with_surface(&subsurface.subsurface.egl_surface)
++            let Ok(age) = draw_to(renderer, &subsurface.subsurface.egl_surface) else {
++                continue;
+             };
+-            let age = subsurface.subsurface.egl_surface.buffer_age().unwrap_or_default() as usize;
+-
+             let mut f = renderer.bind(&mut subsurface.subsurface.egl_surface)?;
+ 
+             let mut loc = subsurface.subsurface.rectangle.loc;
+@@ -408,9 +429,9 @@ impl PanelSpace {
+                 clear_color,
+             )?;
+             drop(f);
+-            let mut dmg = res.damage.cloned();
+-
+-            subsurface.subsurface.egl_surface.swap_buffers(dmg.as_deref_mut())?;
++            if let Some(mut dmg) = res.damage.cloned() {
++                subsurface.subsurface.egl_surface.swap_buffers(Some(&mut dmg))?;
++            }
+ 
+             if let Some(output) = popup_output.as_ref() {
+                 let primary_output = output.clone();
+@@ -433,15 +454,14 @@ impl PanelSpace {
+         // render to overflow_popup
+         if let Some((p, section)) = self.overflow_popup.as_mut().filter(|(p, _)| {
+             p.dirty
++                && p.has_frame
+                 && p.egl_surface.is_some()
+                 && p.state.is_none()
+                 && p.c_popup.wl_surface().is_alive()
+         }) {
+-            _ = unsafe {
+-                renderer.egl_context().make_current_with_surface(p.egl_surface.as_ref().unwrap())
++            let Ok(age) = draw_to(renderer, p.egl_surface.as_ref().unwrap()) else {
++                return Ok(());
+             };
+-            let age = p.egl_surface.as_ref().unwrap().buffer_age().unwrap_or_default() as usize;
+-
+             let mut f = renderer.bind(p.egl_surface.as_mut().unwrap())?;
+             let space = match section {
+                 OverflowSection::Center => &self.overflow_center,
+@@ -526,17 +546,15 @@ impl PanelSpace {
+                 clear_color,
+             )?;
+             drop(f);
+-            let mut dmg = res.damage.cloned();
+-
+-            p.egl_surface.as_ref().unwrap().swap_buffers(dmg.as_deref_mut())?;
++            if let Some(mut dmg) = res.damage.cloned() {
++                p.egl_surface.as_ref().unwrap().swap_buffers(Some(&mut dmg))?;
++            }
+             let wl_surface = p.c_popup.wl_surface();
+             wl_surface.frame(qh, wl_surface.clone());
+             p.dirty = false;
++            p.has_frame = false;
+             wl_surface.commit();
+-        }
+-
+-        if self.overflow_popup.as_ref().is_some_and(|p| p.0.c_popup.wl_surface().is_alive()) {
+-            self.update_hidden_applet_frame();
++            self.update_hidden_applet_frame(Duration::from_millis(time as u64));
+         }
+ 
+         Ok(())
+diff --git a/cosmic-panel-bin/src/space/wrapper_space.rs b/cosmic-panel-bin/src/space/wrapper_space.rs
+index dcaf941..5f3e2b3 100644
+--- a/cosmic-panel-bin/src/space/wrapper_space.rs
++++ b/cosmic-panel-bin/src/space/wrapper_space.rs
+@@ -1659,6 +1659,10 @@ impl WrapperSpace for PanelSpace {
+             self.popups.iter_mut().find(|p| surface == p.popup.c_popup.wl_surface())
+         {
+             p.popup.has_frame = true;
++        } else if let Some((p, _)) =
++            self.overflow_popup.as_mut().filter(|(p, _)| surface == p.c_popup.wl_surface())
++        {
++            p.has_frame = true;
+         }
+     }
+ 
+diff --git a/cosmic-panel-bin/src/space_container/space_container.rs b/cosmic-panel-bin/src/space_container/space_container.rs
+index 29565ba..9cdb00c 100644
+--- a/cosmic-panel-bin/src/space_container/space_container.rs
++++ b/cosmic-panel-bin/src/space_container/space_container.rs
+@@ -1,3 +1,4 @@
++use std::time::Duration;
+ use std::cell::{Cell, RefCell};
+ use std::collections::HashMap;
+ use std::rc::Rc;
+@@ -587,9 +588,9 @@ impl SpaceContainer {
+         }
+     }
+ 
+-    pub fn update_hidden_applet_frame(&mut self) {
++    pub fn update_hidden_applet_frame(&mut self, time: Duration) {
+         for space in &mut self.space_list {
+-            space.update_hidden_applet_frame();
++            space.update_hidden_applet_frame(time);
+         }
+     }
+ 
+diff --git a/cosmic-panel-bin/src/xdg_shell_wrapper/client/state.rs b/cosmic-panel-bin/src/xdg_shell_wrapper/client/state.rs
+index 49f8918..bb0eac4 100644
+--- a/cosmic-panel-bin/src/xdg_shell_wrapper/client/state.rs
++++ b/cosmic-panel-bin/src/xdg_shell_wrapper/client/state.rs
+@@ -357,18 +357,22 @@ impl ClientState {
+                 SurfaceState::Waiting(..) => continue,
+                 SurfaceState::Dirty(generation) => generation,
+             };
+-            _ = unsafe { renderer.egl_context().make_current_with_surface(egl_surface) };
+-            let age = egl_surface.buffer_age().unwrap_or_default() as usize;
++            let Ok(age) = crate::space::draw_to(renderer, egl_surface) else {
++                continue;
++            };
+             let Ok(mut f) = renderer.bind(egl_surface) else {
+                 continue;
+             };
+             let elements: Vec<WaylandSurfaceRenderElement<GlesRenderer>> =
+                 s_layer.render_elements(renderer, (0, 0).into(), (*scale).into(), 1.0);
+-            dmg_tracked_renderer
+-                .render_output(renderer, &mut f, age, &elements, *clear_color)
+-                .unwrap();
++            let Ok(res) = dmg_tracked_renderer
++                .render_output(renderer, &mut f, age, &elements, *clear_color) else {
++                continue;
++            };
+             drop(f);
+-            egl_surface.swap_buffers(None).unwrap();
++            if res.damage.is_some() && egl_surface.swap_buffers(None).is_err() {
++                continue;
++            }
+             // FIXME: damage tracking issues on integrated graphics but not
+             // nvidia self.egl_surface
+             //     .as_ref()
+diff --git a/cosmic-panel-bin/src/xdg_shell_wrapper/shared_state.rs b/cosmic-panel-bin/src/xdg_shell_wrapper/shared_state.rs
+index 80584db..58bce3c 100644
+--- a/cosmic-panel-bin/src/xdg_shell_wrapper/shared_state.rs
++++ b/cosmic-panel-bin/src/xdg_shell_wrapper/shared_state.rs
+@@ -180,8 +180,9 @@ impl GlobalState {
+                 },
+             };
+             info!("draw_dnd_icon got renderer");
+-            _ = unsafe { renderer.egl_context().make_current_with_surface(egl_surface) };
+-            let age = egl_surface.buffer_age().unwrap_or_default() as usize;
++            let Ok(age) = crate::space::draw_to(renderer, egl_surface) else {
++                return;
++            };
+             let Ok(mut f) = renderer.bind(egl_surface) else {
+                 return;
+             };
+@@ -196,9 +197,14 @@ impl GlobalState {
+                     smithay::backend::renderer::element::Kind::Unspecified,
+                 );
+ 
+-            _ = output_tracker.render_output(renderer, &mut f, age, &elements, *clear_color);
++            let Ok(res) = output_tracker
++                .render_output(renderer, &mut f, age, &elements, *clear_color) else {
++                return;
++            };
+             drop(f);
+-            egl_surface.swap_buffers(None).unwrap();
++            if res.damage.is_some() && egl_surface.swap_buffers(None).is_err() {
++                return;
++            }
+             // FIXME: damage tracking issues on integrated graphics but not
+             // nvidia self.egl_surface
+             //     .as_ref()

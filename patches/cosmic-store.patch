@@ -927,7 +927,7 @@ index d1e8fc2..1d5189e 100644
                  widget::text::heading(&self.info.name)
                      .ellipsize(Ellipsize::End(EllipsizeHeightLimit::Lines(1)))
 diff --git a/src/update.rs b/src/update.rs
-index 503df95..d98997c 100644
+index 503df95..9530ea0 100644
 --- a/src/update.rs
 +++ b/src/update.rs
 @@ -60,6 +60,8 @@ impl App {
@@ -939,6 +939,25 @@ index 503df95..d98997c 100644
              Message::AppTheme(app_theme) => {
                  config_set!(app_theme, app_theme);
                  return self.update_config();
+@@ -434,6 +436,18 @@ impl App {
+                     self.open_desktop_id(desktop_id);
+                 }
+             }
++            // The launcher on Flathub is not from Epic: Fortnite does not start in its sandbox.
++            // Ween Center gets the real one.
++            Message::Operation(OperationKind::Install, _, package_id, _)
++                if package_id.normalized() == "com.epicgames.launcher" =>
++            {
++                match process::Command::new("ween").arg("epic").spawn() {
++                    Ok(mut child) => {
++                        std::thread::spawn(move || child.wait());
++                    }
++                    Err(err) => log::error!("failed to open Ween Center: {err}"),
++                }
++            }
+             Message::Operation(kind, backend_name, package_id, info) => {
+                 self.operation(Operation {
+                     kind,
 diff --git a/src/view.rs b/src/view.rs
 index 84f4620..3ce43b8 100644
 --- a/src/view.rs

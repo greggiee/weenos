@@ -1,7 +1,7 @@
 # Built by build.sh: the programs are already compiled, this only packs them.
 %global debug_package %{nil}
 %global _build_id_links none
-%global ween 1.1.0
+%global ween 1.2.0
 %global cosmic 1.12.0
 
 Name:           ween-os
@@ -12,9 +12,12 @@ License:        GPL-3.0-only
 URL:            https://github.com/greggiee/weenos
 BuildArch:      x86_64
 Requires:       cosmic-session cosmic-icon-theme bsdtar squashfs-tools binutils cabextract polkit
+Requires:       wine python3
 Requires:       flatpak dnf5 libnotify xdg-utils desktop-file-utils glib2 mokutil fwupd
 Requires:       plymouth-plugin-two-step
 Requires:       curl pipewire-utils wireplumber pop-launcher cosmic-applets
+# Print Screen and the task manager (Ctrl+Shift+Esc)
+Requires:       cosmic-screenshot wl-clipboard cosmic-monitor
 # Ween Studio
 Requires:       gstreamer1-plugins-base gstreamer1-plugins-good gstreamer1-plugins-bad-free pipewire-gstreamer /usr/bin/ffmpeg
 Recommends:     gstreamer1-plugins-ugly gstreamer1-plugins-bad-freeworld gstreamer1-plugin-openh264
@@ -39,10 +42,10 @@ The COSMIC compositor with the Ween OS patches.
 %package -n cosmic-panel
 Epoch:          1
 Version:        %{cosmic}
-Summary:        COSMIC panel that always paints its whole strip
+Summary:        COSMIC panel with non-blocking popup rendering
 
 %description -n cosmic-panel
-The COSMIC panel without the noise it shows under software rendering.
+The COSMIC panel coalesces layout changes and avoids waiting for hidden popups.
 
 %package -n cosmic-term
 Epoch:          1
@@ -117,6 +120,7 @@ if [ $1 -eq 1 ]; then
 fi
 # new in 1.1, also for those who come from 1.0
 systemctl --global enable ween-shell.service > /dev/null 2>&1 || :
+# Updates leave the existing boot options, storage services and network policy alone.
 # Ween Center welcomes newcomers instead
 mkdir -p /etc/systemd/user
 ln -sfn /dev/null '/etc/systemd/user/app-com.system76.CosmicInitialSetup@autostart.service'

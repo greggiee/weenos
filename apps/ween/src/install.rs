@@ -90,6 +90,13 @@ fn head(path: &Path) -> Vec<u8> {
     bytes
 }
 
+fn windows_header(path: &Path, bytes: &[u8]) -> bool {
+    if has_ending(path, &["msi"]) {
+        return bytes.starts_with(b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1");
+    }
+    has_ending(path, &["exe"]) && bytes.starts_with(b"MZ")
+}
+
 fn is_elf_program(path: &Path) -> bool {
     let bytes = head(path);
     // 2 is a plain executable, 3 a position independent one, which libraries are too
@@ -216,7 +223,10 @@ pub fn recognise(file: &Path) -> Result<Found> {
         }
     } else if has_ending(&file, &["flatpakref", "flatpak", "flatpakrepo"]) {
         found.kind = Kind::Flatpak;
-    } else if bytes.starts_with(b"MZ") || has_ending(&file, &["msi"]) {
+    } else if has_ending(&file, &["exe", "msi"]) {
+        if !windows_header(&file, &bytes) {
+            return Err(crate::text::t("This Windows file is incomplete or invalid.").into());
+        }
         found.kind = Kind::Windows;
     } else if has_ending(&file, &["ttf", "otf", "ttc"]) {
         found.kind = Kind::Fonts;
@@ -351,7 +361,7 @@ fn look_into_folder(found: &mut Found) -> Result<()> {
             packed.push(path.to_path_buf());
         } else if is_elf_program(path) {
             programs.push(path.to_path_buf());
-        } else if bytes.starts_with(b"MZ") && has_ending(path, &["exe"]) {
+        } else if windows_header(path, &bytes) && has_ending(path, &["exe"]) {
             exes.push(path.to_path_buf());
         }
         fonts += has_ending(path, &["ttf", "otf", "ttc"]) as usize;
@@ -463,6 +473,10 @@ pub fn forget(found: &Found) {
 }
 
 pub fn install(found: &Found) -> Result<Done> {
+    install_with(found, Engine::Wine)
+}
+
+pub fn install_with(found: &Found, engine: Engine) -> Result<Done> {
     let done = |opens| {
         Ok(Done {
             name: found.name.clone(),
@@ -504,7 +518,7 @@ pub fn install(found: &Found) -> Result<Done> {
             write_entry(&id, &found.name, &quote(&program), &folder, icon.as_deref())
                 .and_then(|entry| done(Some(entry)))
         }
-        Kind::Windows => install_windows(found, &id).and_then(done),
+        Kind::Windows => install_windows(found, &id, engine).and_then(done),
         Kind::Fonts => {
             let folder = data().join("fonts").join(&id);
             fs::create_dir_all(&folder).map_err(fail)?;
@@ -598,7 +612,7 @@ fn quote(path: &Path) -> String {
             '"' | '`' | '$' => text.extend(["\\\\", &c.to_string()]),
             '\\' => text.push_str("\\\\\\\\"),
             '%' => text.push_str("%%"),
-            '\n' => {}
+            '\n' | '\r' => {}
             c => text.push(c),
         }
     }
@@ -609,12 +623,16 @@ fn quote(path: &Path) -> String {
 fn write_entry(id: &str, name: &str, exec: &str, path: &Path, icon: Option<&Path>) -> Result<PathBuf> {
     let icon = icon.map_or("application-x-executable".into(), |icon| icon.to_string_lossy().into_owned());
     let line = |text: &str| text.replace(['\n', '\r'], " ");
+    if exec.contains(['\n', '\r']) || path.as_os_str().as_encoded_bytes().iter().any(|c| matches!(c, b'\r' | b'\n')) {
+        return Err("Invalid application path".into());
+    }
+    let urls = if exec.starts_with("ween run ") || exec.starts_with("ween wine ") { "" } else { " %U" };
     let entry = entries().join(format!("ween-{id}.desktop"));
     fs::create_dir_all(entries()).map_err(fail)?;
     fs::write(
         &entry,
         format!(
-            "[Desktop Entry]\nType=Application\nName={}\nExec={exec} %U\nPath={}\nIcon={}\n\
+            "[Desktop Entry]\nType=Application\nName={}\nExec={exec}{urls}\nPath={}\nIcon={}\n\
              Categories=Utility;\nX-Ween-Installed={id}\n",
             line(name),
             line(&path.to_string_lossy()),
@@ -627,60 +645,139 @@ fn write_entry(id: &str, name: &str, exec: &str, path: &Path, icon: Option<&Path
 
 // ---------------------------------------------------------------- Windows programs
 
-fn prefix() -> PathBuf {
-    data().join("ween/windows")
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Engine {
+    #[default]
+    Wine,
+    Proton,
 }
 
-pub fn proton(target: &Path, folder: Option<&Path>) -> Command {
-    let mut command = Command::new("umu-run");
-    crate::system::apart(&mut command)
-        .env("WINEPREFIX", prefix())
-        .env("GAMEID", "0")
-        .env("PROTONPATH", "UMU-Latest")
-        .env("PROTON_ENABLE_WAYLAND", "1");
-    if let Some(folder) = folder {
-        command.current_dir(folder);
+impl Engine {
+    fn prefix(self) -> PathBuf {
+        // Keep 1.1 games and their saves in the original Proton prefix.
+        data().join(match self {
+            Self::Wine => "ween/wine",
+            Self::Proton => "ween/windows",
+        })
     }
-    if has_ending(target, &["msi"]) {
-        command.args(["msiexec", "/i"]);
-    } else if has_ending(target, &["lnk"]) {
-        command.args(["start", "/wait", "/unix"]);
-    }
-    command.arg(target);
-    command
-}
 
-fn shortcuts() -> Vec<PathBuf> {
-    let mut list = Vec::new();
-    for place in ["ProgramData/Microsoft/Windows/Start Menu", "users"] {
-        walk(&prefix().join("drive_c").join(place), 9, &mut |path| {
-            let name = path.to_string_lossy().to_lowercase();
-            if has_ending(path, &["lnk"]) && !name.contains("uninstall") {
+    fn command(self, target: &Path) -> Command {
+        let mut cmd = Command::new(match self {
+            Self::Wine => "wine",
+            Self::Proton => "umu-run",
+        });
+        crate::system::apart(&mut cmd)
+            .env("WINEPREFIX", self.prefix())
+            .env_remove("WINEARCH")
+            .stdin(Stdio::null());
+        if let Some(folder) = target.parent() {
+            cmd.current_dir(folder);
+        }
+        match self {
+            Self::Wine => {
+                // Ween imports Start Menu links itself; avoid duplicate menu entries.
+                cmd.env("WINEDLLOVERRIDES", "winemenubuilder.exe=d");
+            }
+            Self::Proton => {
+                cmd.env("GAMEID", "0").env("PROTONPATH", "UMU-Latest");
+            }
+        }
+        if has_ending(target, &["msi"]) {
+            cmd.args(["msiexec.exe", "/i"]);
+        } else if has_ending(target, &["lnk"]) {
+            cmd.args(["start.exe", "/wait", "/unix"]);
+        }
+        cmd.arg(target);
+        cmd
+    }
+
+    pub fn run(self, file: &Path) -> Result<()> {
+        let file = file.canonicalize().map_err(fail)?;
+        if !file.is_file() || !has_ending(&file, &["exe", "msi", "lnk"]) {
+            return Err(format!("{}: EXE, MSI, LNK", file.display()));
+        }
+        fs::create_dir_all(self.prefix()).map_err(fail)?;
+        // A game can log for hours. Don't collect all output in the Center's memory.
+        let mut command = self.command(&file);
+        let name = command.get_program().to_string_lossy().into_owned();
+        let status = command.status().map_err(|err| format!("{name}: {err}"))?;
+        if status.success() {
+            Ok(())
+        } else {
+            Err(format!("{name} · {} · {status}", file.file_name().unwrap_or_default().to_string_lossy()))
+        }
+    }
+
+    fn exec(self, file: &Path) -> String {
+        let verb = if self == Self::Wine { "wine" } else { "run" };
+        format!("ween {verb} {}", quote(file))
+    }
+
+    fn shortcuts(self) -> Vec<PathBuf> {
+        let mut list = Vec::new();
+        let drive = self.prefix().join("drive_c");
+        let mut collect = |path: &Path| {
+            let name = path.file_stem().unwrap_or_default().to_string_lossy().to_lowercase();
+            if has_ending(path, &["lnk"]) && !name.contains("uninstall") && !name.starts_with("unins") {
                 list.push(path.to_path_buf());
             }
-        });
+        };
+        walk(&drive.join("ProgramData/Microsoft/Windows/Start Menu"), 8, &mut collect);
+        if let Ok(users) = fs::read_dir(drive.join("users")) {
+            for user in users.flatten().filter(|u| u.file_type().is_ok_and(|t| t.is_dir())) {
+                for place in ["AppData/Roaming/Microsoft/Windows/Start Menu", "Desktop"] {
+                    let dir = user.path().join(place);
+                    if dir.symlink_metadata().is_ok_and(|m| m.is_dir()) {
+                        walk(&dir, 8, &mut collect);
+                    }
+                }
+            }
+        }
+        list
     }
-    list
 }
 
-fn install_windows(found: &Found, id: &str) -> Result<Option<PathBuf>> {
-    fs::create_dir_all(prefix()).map_err(fail)?;
+impl Found {
+    pub fn direct_exe(&self) -> bool {
+        self.kind == Kind::Windows && self.unpacked.is_none() && has_ending(&self.file, &["exe"])
+    }
+}
+
+/// Portable programs often need DLLs next to the executable. Leave the whole
+/// directory in place and create a launcher without running an installer.
+pub fn pin_windows(found: &Found, engine: Engine) -> Result<Done> {
+    if !found.direct_exe() || !found.file.is_file() {
+        return Err(format!("{}: EXE", found.file.display()));
+    }
+    let folder = found.file.parent().ok_or("EXE")?;
+    let id = windows_id(&found.name, &found.file, engine);
+    let entry = write_entry(&id, &found.name, &engine.exec(&found.file), folder, None)?;
+    Ok(Done { name: found.name.clone(), opens: Some(entry) })
+}
+
+fn windows_id(name: &str, path: &Path, engine: Engine) -> String {
+    use std::hash::{DefaultHasher, Hash, Hasher};
+    let mut hash = DefaultHasher::new();
+    path.hash(&mut hash);
+    let engine = if engine == Engine::Wine { "wine" } else { "proton" };
+    format!("link-{engine}-{}-{:x}", id_of(name), hash.finish())
+}
+
+fn install_windows(found: &Found, id: &str, engine: Engine) -> Result<Option<PathBuf>> {
     if let (Some(unpacked), Some(program)) = (&found.unpacked, &found.program) {
-        // a game in an archive is already installed, it only needs a place
         let folder = fresh_app(id)?;
         fs::remove_dir(&folder).map_err(fail)?;
         fs::rename(unpacked, &folder).map_err(fail)?;
-        let exec = format!("ween run {}", quote(&folder.join(program)));
+        let exec = engine.exec(&folder.join(program));
         return write_entry(id, &found.name, &exec, &folder, None).map(Some);
     }
-    let before = shortcuts();
-    run(&mut proton(&found.file, found.file.parent()))?;
+    let before = engine.shortcuts();
+    engine.run(&found.file)?;
     let mut first = None;
-    for link in shortcuts().into_iter().filter(|link| !before.contains(link)) {
+    for link in engine.shortcuts().into_iter().filter(|link| !before.contains(link)) {
         let name = link.file_stem().unwrap_or_default().to_string_lossy().into_owned();
-        let id = id_of(&name);
-        let exec = format!("ween run {}", quote(&link));
-        let entry = write_entry(&id, &name, &exec, &prefix(), None)?;
+        let id = windows_id(&name, &link, engine);
+        let entry = write_entry(&id, &name, &engine.exec(&link), &engine.prefix(), None)?;
         first.get_or_insert(entry);
     }
     Ok(first)
@@ -732,6 +829,20 @@ mod tests {
         bytes[..4].copy_from_slice(b"\x7fELF");
         bytes[16] = kind;
         bytes
+    }
+
+    #[test]
+    fn windows_headers_and_arguments() {
+        let exe = Path::new("/My games/50% $ fun/game.EXE");
+        let msi = Path::new("/My apps/test.MSI");
+        let link = Path::new("/Game folder/test.lnk");
+        assert!(windows_header(exe, b"MZ.."));
+        assert!(!windows_header(exe, b"<html>not an app</html>"));
+        assert!(!windows_header(Path::new("x.dll"), b"MZ.."));
+        assert!(!windows_header(msi, b"wrong"));
+        assert!(windows_header(msi, b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"));
+        assert_ne!(windows_id("Game", exe, Engine::Wine), windows_id("Game", link, Engine::Wine));
+        assert_ne!(windows_id("Game", exe, Engine::Wine), windows_id("Game", exe, Engine::Proton));
     }
 
     #[test]
@@ -795,6 +906,34 @@ mod tests {
         let both = [("g/start.sh", b"#!/bin/sh".to_vec()), ("g/g.exe", b"MZ..".to_vec())];
         assert_eq!(pack("both.zip", &both).kind, Kind::Windows);
         assert_eq!(pack("photos.zip", &[("a.jpg", vec![1])]).kind, Kind::Files);
+        let exe = root.join("Portable demo 50%.EXE");
+        fs::write(&exe, b"MZ..").unwrap();
+        let demo = recognise(&exe).unwrap();
+        assert!(demo.direct_exe());
+        for (engine, command, verb) in [(Engine::Wine, "wine", "wine"), (Engine::Proton, "umu-run", "run")] {
+            let cmd = engine.command(&exe);
+            assert_eq!(cmd.get_program(), command);
+            assert_eq!(cmd.get_args().collect::<Vec<_>>(), vec![exe.as_os_str()]);
+            assert_eq!(cmd.get_current_dir(), Some(root.as_path()));
+            let link = root.join("My App.lnk");
+            let args = |file: &Path| engine.command(file).get_args().map(|arg| arg.to_owned()).collect::<Vec<_>>();
+            assert_eq!(args(&link)[..3], ["start.exe", "/wait", "/unix"]);
+            assert_eq!(args(&root.join("Setup.MSI"))[..2], ["msiexec.exe", "/i"]);
+            let entry = pin_windows(&demo, engine).unwrap().opens.unwrap();
+            let text = fs::read_to_string(&entry).unwrap();
+            assert!(text.contains(&format!("Exec=ween {verb} ")) && text.contains("50%%.EXE"));
+            run(Command::new("desktop-file-validate").arg(entry)).unwrap();
+            remove(&installed()[0]).unwrap();
+            assert!(exe.is_file() && installed().is_empty());
+        }
+        assert_ne!(Engine::Wine.prefix(), Engine::Proton.prefix());
+        assert!(Engine::Proton.prefix().ends_with("ween/windows"));
+        let start = Engine::Wine.prefix().join("drive_c/users/user/AppData/Roaming/Microsoft/Windows/Start Menu");
+        fs::create_dir_all(&start).unwrap();
+        fs::write(start.join("App.LNK"), b"").unwrap();
+        fs::write(start.join("Uninstall App.lnk"), b"").unwrap();
+        assert_eq!(Engine::Wine.shortcuts(), vec![start.join("App.LNK")]);
+        assert!(Engine::Proton.shortcuts().is_empty());
         fs::remove_dir_all(root).unwrap();
     }
 }

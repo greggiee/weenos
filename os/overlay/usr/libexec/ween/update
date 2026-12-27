@@ -22,6 +22,9 @@ if [ $waiting -eq 100 ]; then
     # other file systems cannot do this, they are updated all the same
     [ -z "$other" ] || save_state || true
     dnf -q -y upgrade < /dev/null
+elif [ "$waiting" -ne 0 ]; then
+    echo "DNF check-upgrade failed ($waiting)" >&2
+    exit "$waiting"
 fi
 [ -z "$(flatpak list --system --columns=application)" ] || flatpak update -y --noninteractive --system || true
 exec /usr/libexec/ween/check-updates

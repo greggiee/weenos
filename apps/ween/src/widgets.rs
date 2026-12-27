@@ -263,6 +263,47 @@ pub fn start(desk: &Desk) -> View<'_> {
     )
 }
 
+// ---------------------------------------------------------------- the overview
+
+pub const SEARCH_WIDE: u32 = 560;
+pub const SEARCH_TALL: u32 = 64;
+pub const FOUND_TALL: u32 = 520;
+pub const DASH_TALL: u32 = 84;
+const DASH_ICON: f32 = 48.0;
+const DASH_STEP: f32 = DASH_ICON + 16.0;
+
+pub fn search(desk: &Desk) -> View<'_> {
+    let mut parts = vec![text_input(desk)];
+    if !desk.query.is_empty() {
+        let list: Vec<_> = desk.hits.iter().take(12).map(found).collect();
+        parts.push(widget::scrollable(column(list).spacing(2)).height(Length::Fill).into());
+    }
+    pane(column(parts).spacing(12).padding(14), theme::active().cosmic().radius_l()[0], None)
+}
+
+fn dash_apps(desk: &Desk) -> impl Iterator<Item = &App> {
+    let room = (((desk.screen.width - 80.0) / DASH_STEP) as usize).clamp(3, 14) - 1;
+    desk.pinned.iter().filter_map(|id| desk.apps.iter().find(|app| app.id == *id)).take(room)
+}
+
+pub fn dash_wide(desk: &Desk) -> u32 {
+    ((dash_apps(desk).count() + 1) as f32 * DASH_STEP + 24.0) as u32
+}
+
+pub fn dash(desk: &Desk) -> View<'_> {
+    let tile = |picture: View<'static>, name: String, does: Message| -> View<'static> {
+        let button = button::custom(picture).padding(8).class(theme::Button::Icon).on_press(does);
+        tooltip(button, text::caption(name), tooltip::Position::Top).into()
+    };
+    let mut apps: Vec<View<'_>> = dash_apps(desk)
+        .map(|app| tile(app.picture.view(DASH_ICON), app.name.clone(), Message::Open(app.path.clone())))
+        .collect();
+    let all = icon::from_name("com.system76.CosmicAppLibrary").size(DASH_ICON as u16).icon();
+    apps.push(tile(all.into(), t("All apps").into(), Message::Run("cosmic-app-library", &[])));
+    let row = row(apps).align_y(Alignment::Center);
+    pane(container(row).center(Length::Fill), theme::active().cosmic().radius_l()[0], None)
+}
+
 fn text_input(desk: &Desk) -> View<'_> {
     widget::text_input::search_input(t("Search apps, files, windows, or type a sum"), &desk.query)
         .id(cosmic::widget::Id::new(SEARCH))

@@ -630,30 +630,41 @@ fn about<'a>(app: &'a Studio, source: &'a Source, item: &Item) -> View<'a> {
         _ => {}
     }
 
-    let fill = edit("", move |project| {
+    let fill = |whole: bool| edit("", move |project| {
         for item in project.scene_mut().items.iter_mut().filter(|item| item.source == id) {
-            // the largest size with the same shape
-            let scale = (1.0 / item.w).min(1.0 / item.h);
+            // the largest size with the same shape that is seen as a whole, or that leaves nothing free
+            let (across, down) = (1.0 / item.w, 1.0 / item.h);
+            let scale = if whole { across.min(down) } else { across.max(down) };
             (item.w, item.h) = (item.w * scale, item.h * scale);
             (item.x, item.y) = ((1.0 - item.w) / 2.0, (1.0 - item.h) / 2.0);
         }
     });
-    let middle = edit("", move |project| {
+    let to = |x: f32, y: f32| edit("", move |project| {
         for item in project.scene_mut().items.iter_mut().filter(|item| item.source == id) {
-            (item.x, item.y) = ((1.0 - item.w) / 2.0, (1.0 - item.h) / 2.0);
+            (item.x, item.y) = ((1.0 - item.w) * x, (1.0 - item.h) * y);
         }
     });
+    let arrows = [["↖", "↑", "↗"], ["←", "•", "→"], ["↙", "↓", "↘"]];
+    let grid = arrows.into_iter().zip([0.0, 0.5, 1.0]).map(|(line, y)| {
+        let line = line.into_iter().zip([0.0, 0.5, 1.0]).map(|(arrow, x)| {
+            let arrow = widget::container(text::body(arrow)).center_x(Length::Fill);
+            View::from(button::custom(arrow).padding(4).width(44).class(theme::Button::Standard).on_press(to(x, y)))
+        });
+        View::from(widget::row::with_children(line.collect::<Vec<_>>()).spacing(4))
+    });
+    let grid = widget::column::with_children(grid.collect::<Vec<_>>()).spacing(4);
     let items = &app.project.scene().items;
     let index = items.iter().position(|item| item.source == id).unwrap_or(0);
     let swap = |to: usize| edit("", move |project| project.scene_mut().items.swap(index, to));
     let mut places = vec![
-        button::standard(t("To the middle")).on_press(middle).into(),
         small("go-up-symbolic", t("Forward"), (index + 1 < items.len()).then(|| swap(index + 1))),
         small("go-down-symbolic", t("Backward"), (index > 0).then(|| swap(index.wrapping_sub(1)))),
     ];
     if !matches!(source.kind, Kind::Text { .. }) {
-        places.insert(0, button::standard(t("Large")).on_press(fill).into());
+        places.insert(0, button::standard(t("Large")).on_press(fill(true)).into());
+        places.insert(1, button::standard(t("Fill the picture")).on_press(fill(false)).into());
     }
+    column = column.push(text::heading(t("Place"))).push(grid);
     column = column.push(widget::flex_row(places).row_spacing(6).column_spacing(6));
     column = column.push(slide(t("Opacity"), 0.0..=1.0, item.alpha, move |alpha| {
         edit("alpha", move |project| {
@@ -761,6 +772,12 @@ fn add(app: &Studio) -> View<'_> {
             .width(Length::Fill);
         column = column.push(wide(row, false, Message::Add(kind, [0.6, 0.55, 0.38, 0.4])));
     }
+    column = column.push(text::heading(t("Sound of one program")));
+    column = column.push(text::caption(t("A program is in the list while it plays something. When it is added, the sound of the whole computer is switched off in the recording, so nothing is heard twice.")));
+    let programs = app.found.programs.iter().map(|name| (name.clone(), From::Program(name.clone())));
+    for (name, from) in programs.filter(|(_, from)| !app.project.sounds.iter().any(|sound| sound.from == *from)) {
+        column = column.push(listen(name, from));
+    }
     // the same camera in two scenes is one camera, that travels when the scene changes
     let here = &app.project.scene().items;
     let elsewhere: Vec<_> =
@@ -781,6 +798,29 @@ fn add(app: &Studio) -> View<'_> {
         column = column.push(wide(row, false, message));
     }
     column.into()
+}
+
+/// Adds a sound to the recording.
+fn listen<'a>(name: String, from: From) -> View<'a> {
+    let sign_name = match from {
+        From::Desktop => "computer-symbolic",
+        From::Microphone(_) => "audio-input-microphone-symbolic",
+        From::Program(_) => "application-x-executable-symbolic",
+    };
+    let row = widget::row::with_children(vec![sign(sign_name, 20), text::body(name.clone()).into()])
+        .spacing(12)
+        .align_y(Alignment::Center)
+        .width(Length::Fill);
+    let own_name = if matches!(&from, From::Microphone(device) if !device.is_empty()) { name } else { String::new() };
+    let message = edit("", move |project| {
+        if matches!(from, From::Program(_)) {
+            project.sounds.iter_mut().filter(|sound| sound.from == From::Desktop).for_each(|sound| sound.muted = true);
+        }
+        let clean = matches!(from, From::Microphone(_));
+        let id = project.new_id();
+        project.sounds.push(Sound { id, name: own_name.clone(), from: from.clone(), clean, ..Default::default() });
+    });
+    wide(row, false, message)
 }
 
 fn all_sounds(app: &Studio) -> View<'_> {
@@ -808,24 +848,9 @@ fn all_sounds(app: &Studio) -> View<'_> {
         (t("The microphone chosen in the system").to_string(), From::Microphone(String::new())),
     ];
     column = column.push(text::heading(t("Add another one")));
-    column = column.push(text::caption(t("Programs are in the list while they play something. Whoever adds a program should take out the sound of the computer, or it is heard twice.")));
+    column = column.push(text::caption(t("A program is in the list while it plays something. When it is added, the sound of the whole computer is switched off in the recording, so nothing is heard twice.")));
     for (name, from) in all.into_iter().chain(microphones).chain(programs).filter(|(_, from)| !used(from)) {
-        let sign_name = match from {
-            From::Desktop => "computer-symbolic",
-            From::Microphone(_) => "audio-input-microphone-symbolic",
-            From::Program(_) => "application-x-executable-symbolic",
-        };
-        let row = widget::row::with_children(vec![sign(sign_name, 20), text::body(name.clone()).into()])
-            .spacing(12)
-            .align_y(Alignment::Center)
-            .width(Length::Fill);
-        let own_name = if matches!(&from, From::Microphone(device) if !device.is_empty()) { name } else { String::new() };
-        let message = edit("", move |project| {
-            let clean = matches!(from, From::Microphone(_));
-            let id = project.new_id();
-            project.sounds.push(Sound { id, name: own_name.clone(), from: from.clone(), clean, ..Default::default() });
-        });
-        column = column.push(wide(row, false, message));
+        column = column.push(listen(name, from));
     }
     column.into()
 }
