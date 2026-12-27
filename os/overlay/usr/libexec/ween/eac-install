@@ -1,0 +1,22 @@
+#!/bin/bash
+# Called only by the explicit button in Ween Center. Epic's installer infers
+# the account to authorise from PKEXEC_UID. Never run a user-supplied path.
+set -euo pipefail
+export PATH=/usr/sbin:/usr/bin LC_ALL=C
+[[ $# == 0 && $EUID == 0 && ${PKEXEC_UID:-} =~ ^[1-9][0-9]*$ ]] || exit 64
+[[ $(id -u "$PKEXEC_UID") == "$PKEXEC_UID" ]] || exit 64
+readonly url=https://modules-cdn.eac-prod.on.epicgames.com/service/linux_x64/easyanticheat_eos_setup
+dir=$(mktemp -d /var/tmp/ween-eac.XXXXXXXXXX)
+trap 'rm -rf -- "$dir"' EXIT
+cd "$dir"
+# Disable curlrc, require TLS and a direct 200 from the vendor (no redirects).
+status=$(curl -q -fsS --proto '=https' --tlsv1.2 --connect-timeout 12 --max-time 120 \
+    --max-filesize 67108864 --output easyanticheat_eos_setup --write-out '%{http_code}' "$url")
+[[ $status == 200 ]] || { echo "Epic HTTP $status" >&2; exit 1; }
+header=$(readelf -h easyanticheat_eos_setup)
+[[ $header == *ELF64* && $header == *X86-64* ]] || { echo 'Invalid Epic Linux installer' >&2; exit 1; }
+chmod 700 easyanticheat_eos_setup
+./easyanticheat_eos_setup install standalone
+systemctl daemon-reload
+systemctl start easyanticheat_eos.socket
+systemctl is-active --quiet easyanticheat_eos.socket || { echo 'Easy Anti-Cheat socket inactive' >&2; exit 1; }

@@ -26,6 +26,8 @@ ntfs-3g
 dracut-live
 plymouth
 plymouth-plugin-two-step
+plymouth-plugin-script
+accountsservice
 udisks2-btrfs
 libnotify
 desktop-file-utils

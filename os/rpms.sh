@@ -36,8 +36,7 @@ cp $stage/usr/share/icons/Ween/scalable/apps/org.weenos.{Center,Studio}.svg $sta
 cp -a /w/art/out/cursors $stage/usr/share/ween/
 cp -a /w/art/wallpapers $stage/usr/share/backgrounds/ween
 install -Dm644 /w/art/out/logo.png $stage/usr/share/cockpit/branding/fedora-ween/logo.png
-cp /usr/share/plymouth/themes/spinner/{bullet,capslock,entry,keyboard,keymap-render,lock}.png $stage/usr/share/plymouth/themes/ween/
-cp /w/art/out/plymouth/*.png $stage/usr/share/plymouth/themes/ween/
+cp /w/art/out/plymouth/{light,mark,word,track,comet}.png $stage/usr/share/plymouth/themes/ween/
 echo "$VERSION" | sed 's/\.0$//' > $stage/usr/share/ween/version
 # the defaults come from the same code that later changes them
 XDG_CONFIG_HOME=/tmp/defaults HOME=/tmp/defaults-home $stage/usr/bin/ween defaults

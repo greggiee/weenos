@@ -40,4 +40,20 @@
     <defaults><allow_any>auth_admin</allow_any><allow_inactive>auth_admin</allow_inactive><allow_active>auth_admin</allow_active></defaults>
     <annotate key="org.freedesktop.policykit.exec.path">/usr/libexec/ween/firmware</annotate>
   </action>
+  <action id="org.weenos.eac-install">
+    <description>Install or repair Epic's Linux Easy Anti-Cheat service</description>
+    <description xml:lang="hu">Az Epic Easy Anti-Cheat szolgáltatásának telepítése vagy javítása</description>
+    <message>Download Epic's installer and run it as administrator for this account?</message>
+    <message xml:lang="hu">Letölthető és rendszergazdaként futtatható az Epic telepítője ehhez a fiókhoz?</message>
+    <defaults><allow_any>no</allow_any><allow_inactive>no</allow_inactive><allow_active>auth_admin</allow_active></defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/libexec/ween/eac-install</annotate>
+  </action>
+  <action id="org.weenos.usb-boot">
+    <description>Change early USB detection for the current default kernel</description>
+    <description xml:lang="hu">A korai USB-felismerés módosítása az alapértelmezett rendszermagnál</description>
+    <message>Change the USB boot option? Some devices may need the standard mode.</message>
+    <message xml:lang="hu">Módosítod az USB-indítást? Egyes eszközöknek szükségük lehet a normál módra.</message>
+    <defaults><allow_any>no</allow_any><allow_inactive>no</allow_inactive><allow_active>auth_admin</allow_active></defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/libexec/ween/usb-boot</annotate>
+  </action>
 </policyconfig>

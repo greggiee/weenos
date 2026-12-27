@@ -134,13 +134,32 @@ fn home(app: &Center) -> View<'_> {
         )
     };
     let (used, total) = system::memory();
-    let ready = system::anticheat().iter().all(|(_, good)| *good);
+    let ready = app.eac_active && app.checks.iter().all(|(_, good)| *good);
+    let avatar: View<'_> = match &app.photo {
+        Some(handle) => widget::image(handle.clone()).width(72).height(72).content_fit(ContentFit::Cover)
+            .border_radius([36.0; 4]).into(),
+        None => icon::from_name("avatar-default-symbolic").size(64).into(),
+    };
+    let mut actions = widget::row::with_children(vec![
+        button::standard(t("Choose a profile picture")).on_press_maybe(app.job.is_none().then_some(Message::ChoosePhoto)).into()
+    ]).spacing(8);
+    if app.photo.is_some() {
+        actions = actions.push(button::standard(t("Remove picture")).on_press_maybe(app.job.is_none().then_some(Message::ClearPhoto)));
+    }
+    let profile = settings::section().title(t("Accounts and sign-in"))
+        .add(widget::row::with_children(vec![
+            avatar,
+            widget::column::with_children(vec![
+                actions.wrap().into(),
+                text::caption(t("Shown at sign-in · PNG, JPEG or WebP up to 24 MiB")).into(),
+            ]).spacing(6).into(),
+        ]).spacing(18).align_y(Alignment::Center));
     let facts = vec![
         (t("Processor"), system::processor()),
         (t("Memory"), format!("{used:.1} / {total:.0} GiB")),
         (
             t("Fortnite"),
-            t(if ready { "This computer meets the requirements" } else { "Something is missing" }).into(),
+            if app.checks.is_empty() { "…".into() } else if ready { t("Local checks passed").into() } else { t("Something is missing").into() },
         ),
         (
             t("Updates"),
@@ -153,6 +172,7 @@ fn home(app: &Center) -> View<'_> {
     }
     widget::column::with_children(vec![
         hero.into(),
+        profile.into(),
         text::title4(t("Choose a layout")).into(),
         tiles(desks(app).into_iter().take(4).collect()),
         tiles(vec![
@@ -276,6 +296,11 @@ fn layouts(app: &Center) -> View<'_> {
     .wrap();
     let habits = settings::section()
         .title(t("Mix your own"))
+        .add(
+            settings::item::builder(t("GNOME · Liquid Glass dock"))
+                .description(t("Move the pointer to the bottom edge in the GNOME layout to reveal your apps."))
+                .toggler(look::gnome_dock(), Message::GnomeDock),
+        )
         .add(
             widget::column::with_children(vec![
                 text::body(t("The Super key and the Ween button open")).into(),
@@ -640,10 +665,10 @@ fn games(app: &Center) -> View<'_> {
             t("Record and stream. In games, Super+Alt+R records and Super+Alt+C saves the last moments."),
             button::standard(t("Open")).on_press(Message::Start("ween-studio", &[])).into(),
         ));
-    let checks = system::anticheat();
+    let checks = &app.checks;
     let ready = checks.iter().all(|(_, good)| *good);
     let mut list = settings::section().title(t("What Fortnite's anti-cheat asks for"));
-    for (name, good) in checks {
+    for &(name, good) in checks {
         let mark = if good { "emblem-ok-symbolic" } else { "dialog-warning-symbolic" };
         list = list.add(settings::item(t(name), icon::from_name(mark).size(18)));
     }
@@ -651,7 +676,14 @@ fn games(app: &Center) -> View<'_> {
         title(t("Games"), t("Steam, Epic and Windows programs, ready to play.")),
         stores.into(),
         speed.into(),
-        list.into(),
+        list.add(settings::item(t("Easy Anti-Cheat · Linux"), icon::from_name(
+            if app.eac_active { "emblem-ok-symbolic" } else { "dialog-warning-symbolic" }).size(18)))
+            .add(text::body(t("Error 209? Close Epic first. With your permission, Epic’s installer downloads and installs the Linux service as administrator.")))
+            .add(widget::row::with_children(vec![
+                button::suggested(t("Install or repair Easy Anti-Cheat"))
+                    .on_press_maybe(app.job.is_none().then_some(Message::Root(Job::Eac, "eac-install"))).into(),
+                button::standard("easy.ac").on_press(Message::Start("xdg-open", &["https://www.easy.ac/support/articles#linux-setup"])).into(),
+            ]).spacing(8).wrap()).into(),
     ];
     if !ready {
         column.push(
@@ -825,6 +857,15 @@ fn drivers(app: &Center) -> View<'_> {
             .spacing(10),
         ));
     }
+    let fast = std::fs::read_to_string("/proc/cmdline")
+        .is_ok_and(|args| args.split_whitespace().any(|arg| arg == "ween.usbfast=1"));
+    let usb_action = if fast { t("Restore standard USB startup") } else { t("Try faster USB startup") };
+    column.push(
+        settings::section().title(t("USB"))
+            .add(text::body(t("Only for slow USB detection at boot. Skips the alternate detection method until login. Some keyboards or drives may need standard mode. Applies to this kernel after restart.")))
+            .add(button::standard(usb_action).on_press_maybe(free.then_some(Message::Root(Job::UsbBoot, "usb-boot"))))
+            .into(),
+    );
     column.push(
         settings::section()
             .title(t("Firmware"))

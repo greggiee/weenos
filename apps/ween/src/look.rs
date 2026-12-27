@@ -934,7 +934,7 @@ fn applets(names: &[&str]) -> String {
     format!("[{}]", list.join(", "))
 }
 
-fn write_bar(name: &str, bar: &Bar) -> io::Result<()> {
+fn write_bar(name: &str, bar: &Bar, edge_dock: bool) -> io::Result<()> {
     let component = format!("com.system76.CosmicPanel.{name}");
     let edge = match bar.edge {
         Edge::Top => "Top",
@@ -953,23 +953,77 @@ fn write_bar(name: &str, bar: &Bar) -> io::Result<()> {
         ("expand_to_edges", bar.wide.to_string()),
         ("margin", if bar.floating { "6" } else { "0" }.into()),
         ("size", bar.size.into()),
-        ("autohide", if bar.hides { "OnOverlap" } else { "Never" }.into()),
-        ("exclusive_zone", (!bar.hides).to_string()),
+        ("autohide", if edge_dock { "Always" } else if bar.hides { "OnOverlap" } else { "Never" }.into()),
+        ("exclusive_zone", (!(bar.hides || edge_dock)).to_string()),
         ("plugins_wings", wings),
         ("plugins_center", format!("Some({})", applets(bar.center))),
     ] {
         put(&component, key, &value)?;
     }
+    if edge_dock {
+        put(&component, "autohide_behavior", "(wait_time:400,transition_time:190,handle_size:3,unhide_delay:60)")?;
+        put(&component, "opacity", "0.68")?;
+        put(&component, "padding_override", "Some(5)")?;
+        put(&component, "border_radius_override", "Some(24)")?;
+        put(&component, "keep_style_on_maximize", "true")?;
+    }
+    Ok(())
+}
+
+const PANEL: &str = "com.system76.CosmicPanel";
+// A distinct component keeps GNOME timing and opacity out of the other layouts.
+const EDGE_DOCK: &str = "WeenDock";
+
+pub fn gnome_dock() -> bool {
+    remembered("gnome-dock").as_deref() != Some("off")
+}
+
+fn panel_entries() -> Result<Vec<String>> {
+    match get(PANEL, "entries") {
+        Some(entries) => Ok(ron::from_str(&entries)?),
+        None => Ok(vec!["Panel".into()]),
+    }
+}
+
+fn dock_entries(mut entries: Vec<String>, enabled: bool) -> Result<()> {
+    entries.retain(|name| name != EDGE_DOCK);
+    if enabled {
+        write_bar(EDGE_DOCK, &DOCK, true)?;
+        entries.push(EDGE_DOCK.into());
+    }
+    put(PANEL, "entries", &ron::to_string(&entries)?)?;
+    Ok(())
+}
+
+pub fn set_gnome_dock(enabled: bool) -> Result<()> {
+    if remembered("layout").as_deref() == Some("gnome") {
+        dock_entries(panel_entries()?, enabled)?;
+    }
+    remember("gnome-dock", if enabled { "on" } else { "off" })?;
+    Ok(())
+}
+
+// Upgrade just the stock 1.2 GNOME layout. Respect hand-edited panel lists.
+pub fn migrate_dock() -> Result<()> {
+    if remembered("layout").as_deref() == Some("gnome") && remembered("gnome-dock").is_none() {
+        let entries = panel_entries()?;
+        if entries == ["Panel"] {
+            set_gnome_dock(true)?;
+        } else {
+            remember("gnome-dock", if entries.iter().any(|e| e == EDGE_DOCK) { "on" } else { "off" })?;
+        }
+    }
     Ok(())
 }
 
 pub fn apply_layout(layout: &Layout) -> Result<()> {
-    write_bar("Panel", &layout.panel)?;
+    write_bar("Panel", &layout.panel, false)?;
+    let mut entries = vec!["Panel".into()];
     if let Some(dock) = &layout.dock {
-        write_bar("Dock", dock)?;
+        write_bar("Dock", dock, false)?;
+        entries.push("Dock".into());
     }
-    let entries = if layout.dock.is_some() { "[\"Panel\", \"Dock\"]" } else { "[\"Panel\"]" };
-    put("com.system76.CosmicPanel", "entries", entries)?;
+    dock_entries(entries, layout.id == "gnome" && gnome_dock())?;
     Icons {
         show_content: layout.icons,
         show_trash: layout.opens == Opens::Start,
@@ -994,8 +1048,22 @@ mod tests {
         for look in LOOKS {
             apply_look(look).unwrap();
         }
+        let gnome = LAYOUTS.iter().find(|layout| layout.id == "gnome").unwrap();
+        remember("layout", "gnome").unwrap();
+        put(PANEL, "entries", r#"["Panel"]"#).unwrap();
+        migrate_dock().unwrap();
+        migrate_dock().unwrap();
+        assert_eq!(panel_entries().unwrap(), ["Panel", EDGE_DOCK]);
+        assert_eq!(get("com.system76.CosmicPanel.WeenDock", "autohide").as_deref(), Some("Always"));
+        put(PANEL, "entries", r#"["Panel","Custom","WeenDock"]"#).unwrap();
+        set_gnome_dock(false).unwrap();
+        assert_eq!(panel_entries().unwrap(), ["Panel", "Custom"]);
+        apply_layout(gnome).unwrap();
+        assert_eq!(panel_entries().unwrap(), ["Panel"]);
+        set_gnome_dock(true).unwrap();
         for layout in LAYOUTS {
             apply_layout(layout).unwrap();
+            assert_eq!(panel_entries().unwrap().iter().any(|name| name == EDGE_DOCK), layout.id == "gnome");
         }
         let glass = Glass { speed: 1.5, wobble: 0.6, open: Effect::Tilt, blur: 9, clear: 0.25, ..GLASSES[1].1 };
         glass.save().unwrap();

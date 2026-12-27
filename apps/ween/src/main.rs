@@ -9,6 +9,7 @@ mod paint;
 #[allow(dead_code)]
 mod parts;
 mod player;
+mod profile;
 mod shell;
 mod system;
 mod text;
@@ -264,10 +265,13 @@ pub enum Job {
     Windows,
     Effects,
     Epic,
+    Eac,
+    Photo,
     Update,
     Check,
     Nvidia,
     Firmware,
+    UsbBoot,
     Undo,
 }
 
@@ -277,6 +281,7 @@ pub enum Message {
     Look(usize),
     Dark(bool),
     Layout(usize),
+    GnomeDock(bool),
     Opens(Opens),
     Drop(bool),
     Icons(Icons),
@@ -290,6 +295,10 @@ pub enum Message {
     ReduceEffects(bool),
     GlassPreset(Glass),
     Cursor(String, u32),
+    ChoosePhoto,
+    PhotoChosen(Option<PathBuf>),
+    ClearPhoto,
+    Checked(Vec<(&'static str, bool)>, bool),
     Choose,
     Chosen(Option<PathBuf>),
     Recognised(Result<Found, String>),
@@ -317,6 +326,9 @@ pub struct Center {
     pub look: String,
     pub dark: bool,
     pub layout: String,
+    pub photo: Option<cosmic::widget::image::Handle>,
+    pub checks: Vec<(&'static str, bool)>,
+    pub eac_active: bool,
     pub shell: Shell,
     pub icons: Icons,
     pub glass: Glass,
@@ -375,6 +387,13 @@ impl Center {
         in_background(work, move |result| Message::Finished(job, result))
     }
 
+    fn check_game(&self) -> Task<Message> {
+        if self.single || !matches!(self.page, Page::Home | Page::Games) {
+            return Task::none();
+        }
+        in_background(|| (system::anticheat(), system::eac_active()), |(checks, active)| Message::Checked(checks, active))
+    }
+
     fn name_window(&mut self) -> Task<Message> {
         let title = self.page.title().to_string();
         match self.core.main_window_id() {
@@ -427,6 +446,9 @@ impl Application for Center {
             look: look::remembered("look").unwrap_or_else(|| look::LOOKS[0].id.into()),
             dark: look::is_dark(),
             layout: look::remembered("layout").unwrap_or_else(|| look::LAYOUTS[0].id.into()),
+            photo: if single { None } else { profile::preview() },
+            checks: Vec::new(),
+            eac_active: false,
             shell: Shell::load(),
             icons: Icons::load(),
             glass: Glass::load(),
@@ -449,7 +471,8 @@ impl Application for Center {
             (None, Some(message)) => app.update(message),
             (None, None) => Task::none(),
         };
-        (app, Task::batch([title, first]))
+        let tasks = Task::batch([title, first, app.check_game()]);
+        (app, tasks)
     }
 
     fn nav_model(&self) -> Option<&nav_bar::Model> {
@@ -484,7 +507,7 @@ impl Application for Center {
                     Page::Apps | Page::Games => self.installed = install::installed(),
                     _ => {}
                 }
-                return self.name_window();
+                return Task::batch([self.name_window(), self.check_game()]);
             }
             Message::Look(index) => {
                 let chosen: &'static Look = &look::LOOKS[index];
@@ -496,6 +519,7 @@ impl Application for Center {
                 self.dark = dark;
                 self.keep(look::set_dark(dark));
             }
+            Message::GnomeDock(enabled) => self.keep(look::set_gnome_dock(enabled)),
             Message::Layout(index) => {
                 let chosen: &'static Layout = &look::LAYOUTS[index];
                 self.layout = chosen.id.into();
@@ -563,6 +587,24 @@ impl Application for Center {
                 self.keep(look::set_cursor(&name, size));
                 self.cursor = (name, size);
             }
+            Message::Checked(checks, active) => {
+                self.checks = checks;
+                self.eac_active = active;
+            }
+            Message::ChoosePhoto => {
+                return cosmic::task::future(async {
+                    let file = cosmic::dialog::file_chooser::open::Dialog::new()
+                        .title(t("Choose a profile picture")).open_file().await.ok();
+                    Message::PhotoChosen(file.and_then(|file| file.url().to_file_path().ok()))
+                });
+            }
+            Message::PhotoChosen(Some(path)) if self.job.is_none() => {
+                return self.work(Job::Photo, move || profile::set(Some(path)).map_err(|e| e.to_string()));
+            }
+            Message::ClearPhoto if self.job.is_none() => {
+                return self.work(Job::Photo, || profile::set(None).map_err(|e| e.to_string()));
+            }
+            Message::PhotoChosen(_) | Message::ClearPhoto => {}
             Message::Choose => {
                 return cosmic::task::future(async {
                     let dialog = cosmic::dialog::file_chooser::open::Dialog::new()
@@ -644,9 +686,17 @@ impl Application for Center {
                 }
                 match (job, result) {
                     (_, Err(err)) => self.failed(err),
-                    (Job::Update | Job::Nvidia | Job::Undo, Ok(())) => {
+                    (Job::Update | Job::Nvidia | Job::UsbBoot | Job::Undo, Ok(())) => {
                         self.updates = system::updates();
                         self.note = Some((true, t("Done. A restart finishes it.").into()));
+                    }
+                    (Job::Photo, Ok(())) => {
+                        self.photo = profile::preview();
+                        self.note = Some((true, t("Done.").into()));
+                    }
+                    (Job::Eac, Ok(())) => {
+                        self.note = Some((true, t("Restart Epic Games Launcher, then start Fortnite.").into()));
+                        return self.check_game();
                     }
                     (Job::Check, Ok(())) => self.updates = system::updates(),
                     (Job::Epic, Ok(())) => self.installed = install::installed(),

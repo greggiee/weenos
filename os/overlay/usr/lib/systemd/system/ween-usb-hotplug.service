@@ -1,0 +1,12 @@
+[Unit]
+Description=Restore normal USB detection for devices attached after startup
+ConditionKernelCommandLine=ween.usbfast=1
+ConditionPathExists=/sys/module/usbcore/parameters/use_both_schemes
+After=systemd-udev-trigger.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/sh -c 'echo Y > /sys/module/usbcore/parameters/use_both_schemes'
+
+[Install]
+WantedBy=multi-user.target

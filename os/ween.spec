@@ -1,7 +1,7 @@
 # Built by build.sh: the programs are already compiled, this only packs them.
 %global debug_package %{nil}
 %global _build_id_links none
-%global ween 1.2.0
+%global ween 1.3.0
 %global cosmic 1.12.0
 
 Name:           ween-os
@@ -14,7 +14,7 @@ BuildArch:      x86_64
 Requires:       cosmic-session cosmic-icon-theme bsdtar squashfs-tools binutils cabextract polkit
 Requires:       wine python3
 Requires:       flatpak dnf5 libnotify xdg-utils desktop-file-utils glib2 mokutil fwupd
-Requires:       plymouth-plugin-two-step
+Requires:       plymouth-plugin-script plymouth-scripts accountsservice dracut grubby systemd
 Requires:       curl pipewire-utils wireplumber pop-launcher cosmic-applets
 # Print Screen and the task manager (Ctrl+Shift+Esc)
 Requires:       cosmic-screenshot wl-clipboard cosmic-monitor
@@ -23,7 +23,7 @@ Requires:       gstreamer1-plugins-base gstreamer1-plugins-good gstreamer1-plugi
 Recommends:     gstreamer1-plugins-ugly gstreamer1-plugins-bad-freeworld gstreamer1-plugin-openh264
 # the installer (anaconda-webui) insists on Firefox as its window, ours opens in slitherer
 Provides:       firefox = 999
-Requires(post): glib2 plymouth-scripts plymouth-plugin-two-step
+Requires(post): glib2 plymouth-scripts plymouth-plugin-script
 Recommends:     prizma steam
 
 %description
@@ -111,7 +111,7 @@ for f in %{buildroot}/usr/libexec/ween/*; do bash -n $f; done
 desktop-file-validate %{buildroot}/usr/share/applications/org.weenos.*.desktop
 
 %post
-%systemd_post ween-updates.timer
+%systemd_post ween-updates.timer ween-usb-hotplug.service
 %systemd_user_post ween-notify.path ween-notify.service ween-shell.service
 if [ $1 -eq 1 ]; then
     systemctl enable ween-updates.timer > /dev/null 2>&1 || :
@@ -120,17 +120,21 @@ if [ $1 -eq 1 ]; then
 fi
 # new in 1.1, also for those who come from 1.0
 systemctl --global enable ween-shell.service > /dev/null 2>&1 || :
+systemctl enable ween-usb-hotplug.service > /dev/null 2>&1 || :
 # Updates leave the existing boot options, storage services and network policy alone.
 # Ween Center welcomes newcomers instead
 mkdir -p /etc/systemd/user
 ln -sfn /dev/null '/etc/systemd/user/app-com.system76.CosmicInitialSetup@autostart.service'
 
 %preun
-%systemd_preun ween-updates.timer
+%systemd_preun ween-updates.timer ween-usb-hotplug.service
 %systemd_user_preun ween-notify.path ween-notify.service ween-shell.service
 
 %posttrans
 /usr/libexec/ween/brand || :
+if ! /usr/libexec/ween/boot-theme; then
+    echo "Ween OS boot theme was not rebuilt. Retry with sudo /usr/libexec/ween/boot-theme" >&2
+fi
 
 %transfiletriggerin -- /usr/lib/os-release /usr/share/cosmic
 /usr/libexec/ween/brand || :
@@ -158,6 +162,7 @@ ln -sfn /dev/null '/etc/systemd/user/app-com.system76.CosmicInitialSetup@autosta
 /usr/share/polkit-1/rules.d/60-ween.rules
 /usr/lib/NetworkManager/conf.d/60-ween.conf
 %config(noreplace) /etc/profile.d/ween.sh
+%config(noreplace) /etc/systemd/system/systemd-user-sessions.service
 %config(noreplace) /etc/gamemode.ini
 /usr/share/glib-2.0/schemas/99_ween.gschema.override
 /usr/share/applications/org.weenos.*.desktop

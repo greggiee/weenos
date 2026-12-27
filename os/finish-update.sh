@@ -12,7 +12,7 @@ if [[ ! -s "$ready/SHA256SUMS" || ! -s "$key/public.asc" ]]; then
     exit 1
 fi
 cd "$ready"
-manifest=9769ede849b289683268f6a96f066101543b082cfb4275a8d6019fc4d9406ec0
+manifest=6a211aa7a1d0ee21ea4365cea2e9ecd31cda359091376094a82f4df58851d25b
 echo "$manifest  SHA256SUMS" | sha256sum --strict -c -
 sha256sum --strict -c SHA256SUMS
 cd - >/dev/null
@@ -39,14 +39,13 @@ while read -r hash file; do
     [[ "$file" == packages/*.rpm && "$file" != */*/* ]] || continue
     cp "$ready/$file" "$job/rpms/"
 done < "$ready/SHA256SUMS"
-# Only the four changed packages need a fresh signature. The others retain
-# their original 1.1 signatures and versions.
+# Only ween-os changed. Keep the eight other packages and their existing signatures.
 podman run --rm --security-opt label=disable -v "$job/rpms:/rpms" -v "$key:/k" ween-builder bash -euc '
     export GNUPGHOME=/k
     pub=DAD7EECFA50278A9A5F8200942E6EB91E494B36D
     [[ $(gpg --batch --show-keys --with-colons /k/public.asc | awk -F: "/^fpr:/{print \$10;exit}") == "$pub" ]]
     cd /rpms
-    rpmsign --addsign -D "_gpg_name $pub" ween-os-*.rpm cosmic-{comp,panel,store}-*.rpm
+    rpmsign --addsign -D "_gpg_name $pub" ween-os-*.rpm
 ' </dev/null
 mv -T "$job/rpms" "$signed"
 WEEN_RPMS="$signed" WEEN_TARGET="$commit" bash os/publish.sh "v$version"

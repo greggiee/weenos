@@ -340,12 +340,7 @@ for name, svg in PLACES.items():
     write(f"icons/Ween/scalable/places/{name}.svg", svg)
 write("logo.svg", LOGO)
 subprocess.run(["rsvg-convert", "-w", "512", "-o", f"{OUT}/logo.png", f"{OUT}/logo.svg"], check=True)
-# the ring of the start-up screen
-os.makedirs(f"{OUT}/plymouth", exist_ok=True)
-subprocess.run(["rsvg-convert", "-w", "220", "-o", f"{OUT}/plymouth/watermark.png", f"{OUT}/logo.svg"], check=True)
-for i in range(36):
-    svg = pointer(POINTERS["Ween-Aurora"], [], ring(POINTERS["Ween-Aurora"], 16, 16, 9, 2.6, i, 36))
-    subprocess.run(["rsvg-convert", "-w", "88", "-o", f"{OUT}/plymouth/throbber-{i + 1:04}.png"], input=svg, text=True, check=True)
+subprocess.run(["bash", os.path.join(os.path.dirname(__file__), "boot.sh"), OUT], check=True)
 with ThreadPoolExecutor(os.cpu_count()) as pool:
     for name, theme in POINTERS.items():
         for job in pointer_theme(name, theme, pool):

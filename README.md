@@ -4,9 +4,11 @@ Játékra szánt Linux, amely úgy néz ki és úgy viselkedik, ahogy szeretnéd
 
 ![A Ween mód: minden app egyetlen körben, közepén a zenével](docs/desktop.jpg)
 
-## Frissítés 1.1-ről
+## Frissítés 1.1-ről vagy 1.2-ről
 
-Az 1.2-es változat csomagfrissítés. Az aláírt csomagok megjelenése után nyisd meg a **Ween Center → Frissítések** oldalt, keress frissítést, majd a telepítés után indítsd újra a gépet. A forráskód közzététele önmagában még nem frissíti a gépet. A [kiadási megjegyzések](docs/release.md) leírják az újdonságokat.
+Az 1.3-as változat csomagfrissítés. Az aláírt csomagok megjelenése után nyisd meg a **Ween Center → Frissítések** oldalt, keress frissítést, majd a telepítés után indítsd újra a gépet. A forráskód közzététele önmagában még nem frissíti a gépet. A [kiadási megjegyzések](docs/release.md) leírják az újdonságokat.
+
+A **Ween Center → Asztal** oldalon beállíthatod a GNOME-mód alsó képernyőszélről előcsúszó Liquid Glass dokkját. A **Kezdőlapon** választhatsz bejelentkezési profilképet. A Fortnite 209-es hibájához a **Játékok** oldalon találod az Epic Linux-szolgáltatásának telepítését és javítását. Az új Ween indítóképernyő felbontásváltáskor is középre rendezi az emblémát.
 
 Ha a gép akadozik, az **Animációk → Kímélő mód** ideiglenesen leveszi a terhelés egy részét a grafikus vezérlőről. Terminálból ugyanezt a `ween effects low` kapcsolja be, a `ween effects restore` pedig visszatölti az előző értékeket.
 
@@ -119,7 +121,7 @@ Az eredmény az `out/` mappába kerül. Egy-egy lépés külön is futtatható, 
 
 ### Kiadás a karbantartó gépéről
 
-A kiadó a teljes forrásból a `./build.sh apps art rpms` és az `os/publish.sh v1.2.0` parancsokkal készíthet frissítést. Az előkészített helyi RPM-ekhez az `os/finish-update.sh` ellenőrzi a fájlokat és a GitHubon lévő forrásverziót, majd a meglévő kiadói kulccsal aláírja a csomagokat. A kiadási parancsokat csak a karbantartó futtatja.
+A kiadó a teljes forrásból a `./build.sh apps art rpms` és az `os/publish.sh v1.3.0` parancsokkal készíthet frissítést. Az előkészített helyi RPM-ekhez az `os/finish-update.sh` ellenőrzi a fájlokat és a GitHubon lévő forrásverziót, majd a meglévő kiadói kulccsal aláírja a csomagokat. A kiadási parancsokat csak a karbantartó futtatja.
 
 ## Licenc
 

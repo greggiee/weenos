@@ -1,0 +1,111 @@
+# The logo, wordmark and light move as one when KMS replaces the firmware display.
+Window.SetBackgroundTopColor(0.026, 0.036, 0.090);
+Window.SetBackgroundBottomColor(0.044, 0.065, 0.135);
+light = Sprite();
+mark = Sprite();
+word = Sprite();
+track = Sprite();
+comet = Sprite();
+notice = Sprite();
+prompt = Sprite();
+answer = Sprite();
+width = 0;
+height = 0;
+tick = 0;
+asking = 0;
+message = "";
+question = "";
+entry = "";
+
+fun position(sprite, image, dy, z) {
+    sprite.SetImage(image);
+    sprite.SetPosition(Math.Int(global.cx - image.GetWidth()/2),
+                       Math.Int(global.cy + dy * global.scale - image.GetHeight()/2), z);
+}
+
+fun label(sprite, text, dy) {
+    sprite.SetOpacity(0);
+    if (!text) return;
+    image = Image.Text(text, 0.91, 0.95, 1, 1, "Sans 12", "center");
+    if (image.GetWidth() > global.width - 32) {
+        image = image.Scale(global.width - 32, Math.Max(12, Math.Int(image.GetHeight() * (global.width - 32) / image.GetWidth())));
+    }
+    position(sprite, image, dy, 8);
+    sprite.SetOpacity(1);
+}
+
+fun place_text() {
+    label(global.notice, global.message, 186);
+    label(global.prompt, global.question, 104);
+    label(global.answer, global.entry, 141);
+    global.track.SetOpacity(1 - global.asking);
+    global.comet.SetOpacity(1 - global.asking);
+}
+
+fun layout() {
+    global.width = Window.GetWidth();
+    global.height = Window.GetHeight();
+    global.cx = Window.GetX() + global.width/2;
+    global.cy = Window.GetY() + global.height/2;
+    global.scale = Math.Clamp(Math.Min(global.width/720, global.height/860), 0.5, 2);
+    s = global.scale;
+    position(global.light, Image("light.png").Scale(Math.Int(720*s), Math.Int(480*s)), -16, 0);
+    position(global.mark, Image("mark.png").Scale(Math.Int(128*s), Math.Int(128*s)), -48, 1);
+    position(global.word, Image("word.png").Scale(Math.Int(168*s), Math.Int(35*s)), 46, 2);
+    bar_height = Math.Max(2, Math.Int(4*s));
+    position(global.track, Image("track.png").Scale(Math.Int(166*s), bar_height), 104, 3);
+    position(global.comet, Image("comet.png").Scale(Math.Int(64*s), bar_height), 104, 4);
+    place_text();
+}
+
+fun refresh() {
+    if (Window.GetWidth() != global.width || Window.GetHeight() != global.height ||
+        Window.GetX() + global.width/2 != global.cx || Window.GetY() + global.height/2 != global.cy)
+        layout();
+    global.tick++;
+    if (global.asking) return;
+    # A running indicator, never a made-up percentage or a wait at the end.
+    global.comet.SetX(Math.Int(global.cx + (51*Math.Sin(global.tick*0.075) - 32) * global.scale));
+}
+
+fun normal() {
+    global.asking = 0;
+    global.question = "";
+    global.entry = "";
+    place_text();
+}
+
+fun ask(text, input) {
+    global.asking = 1;
+    global.question = text;
+    global.entry = input + " _";
+    place_text();
+}
+
+fun password(text, count) {
+    mask = "";
+    for (i = 0; i < Math.Min(count, 36); i++) mask += "*";
+    ask(text, mask);
+}
+
+fun show_message(text) {
+    global.message = text;
+    label(global.notice, text, 186);
+}
+
+fun hide_message(text) {
+    if (text == global.message) show_message("");
+}
+
+fun update(percent) {
+    show_message(Math.Int(percent) + "%");
+}
+
+layout();
+Plymouth.SetRefreshFunction(refresh);
+Plymouth.SetDisplayNormalFunction(normal);
+Plymouth.SetDisplayPasswordFunction(password);
+Plymouth.SetDisplayQuestionFunction(ask);
+Plymouth.SetDisplayMessageFunction(show_message);
+Plymouth.SetHideMessageFunction(hide_message);
+Plymouth.SetSystemUpdateFunction(update);

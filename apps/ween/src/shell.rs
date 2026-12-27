@@ -76,6 +76,7 @@ pub fn open_menu() -> Result<(), String> {
 
 pub fn run(menu: bool) -> Result<(), String> {
     if !menu {
+        if let Err(err) = look::migrate_dock() { eprintln!("ween dock: {err}"); }
         // COSMIC's own settings may have changed it since
         let _ = look::share_cursor();
     }

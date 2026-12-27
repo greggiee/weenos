@@ -111,6 +111,12 @@ fn ticks(stat: &str) -> (u64, u64) {
     (total - idle, total)
 }
 
+// Only the socket stays active between games. Do not poll this from the render loop.
+pub fn eac_active() -> bool {
+    Command::new("systemctl").args(["is-active", "--quiet", "easyanticheat_eos.socket"])
+        .status().is_ok_and(|status| status.success())
+}
+
 /// What Easy Anti-Cheat wants to see before it lets Fortnite start.
 pub fn anticheat() -> Vec<(&'static str, bool)> {
     let secure_boot = folder("/sys/firmware/efi/efivars")
