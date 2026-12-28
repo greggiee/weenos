@@ -230,10 +230,19 @@ index df06dd6..af86041 100644
  
  fn init_udev(
 diff --git a/src/backend/kms/surface/mod.rs b/src/backend/kms/surface/mod.rs
-index cbc8938..796cea5 100644
+index cbc8938..f017831 100644
 --- a/src/backend/kms/surface/mod.rs
 +++ b/src/backend/kms/surface/mod.rs
-@@ -995,16 +995,29 @@ impl SurfaceThreadState {
+@@ -955,6 +955,8 @@ impl SurfaceThreadState {
+                 if let Err(err) = state.redraw(estimated_presentation) {
+                     let name = state.output.name();
+                     warn!(?name, "Failed to submit rendering: {:?}", err);
++                    // a paused card refuses at once, thousands of times a second
++                    std::thread::sleep(Duration::from_millis(16));
+                     state.queue_redraw(true);
+                 }
+                 TimeoutAction::Drop
+@@ -995,16 +997,29 @@ impl SurfaceThreadState {
              return Ok(());
          };
  
@@ -289,7 +298,7 @@ index 54b8c90..b282eba 100644
      let size = size
          .filter(|s| *s > 0)
 diff --git a/src/backend/render/mod.rs b/src/backend/render/mod.rs
-index 9ad6158..54358e7 100644
+index 9ad6158..f4c6bd4 100644
 --- a/src/backend/render/mod.rs
 +++ b/src/backend/render/mod.rs
 @@ -11,6 +11,8 @@ use std::{
@@ -385,7 +394,24 @@ index 9ad6158..54358e7 100644
  #[profiling::function]
  pub fn workspace_elements<R>(
      _gpu: Option<&DrmNode>,
-@@ -818,20 +865,32 @@ where
+@@ -744,10 +791,16 @@ where
+     let theme = shell_ref.theme().clone();
+     let blur_strength = (theme.cosmic().frosted as u8 + 1) as usize;
+     let scale = output.current_scale().fractional_scale();
++    let pointer = shell_ref.seats.last_active().get_pointer();
+     // we don't want to hold a shell lock across `cursor_elements`,
+     // that is prone to deadlock with the main-thread on some grabs.
+     std::mem::drop(shell_ref);
+ 
++    // nor while asking the pointer where it is, a grab holds it and waits for the shell
++    if let Some(pointer) = pointer {
++        crate::ween::begin(output, pointer.current_location().as_global());
++    }
++
+     cursor_elements(
+         renderer,
+         seats.iter(),
+@@ -818,20 +871,29 @@ where
          })
          .unwrap_or_else(|| ((0., 0.).into(), 1.));
  
@@ -418,13 +444,10 @@ index 9ad6158..54358e7 100644
 +        |element: WorkspaceRenderElement<R>| {
 +            crop_growing(element, focal_point.as_logical(), Scale::from(1.))
 +        };
-+    if let Some(pointer) = last_active_seat.get_pointer() {
-+        crate::ween::begin(output, pointer.current_location().as_global());
-+    }
  
      render_input_order::<()>(&shell, output, previous, current, element_filter, |stage| {
          match stage {
-@@ -865,6 +924,18 @@ where
+@@ -865,6 +927,18 @@ where
                      .map(|id| id.namespace_for_workspace(workspace_idx))
                      .unwrap_or(workspace_idx);
  
@@ -443,7 +466,7 @@ index 9ad6158..54358e7 100644
                  push_render_elements_from_surface_tree(
                      renderer,
                      popup.wl_surface(),
-@@ -874,7 +945,7 @@ where
+@@ -874,7 +948,7 @@ where
                          .to_physical_precise_round(scale),
                      geometry.to_local(output).as_logical().to_f64(),
                      Scale::from(scale),
@@ -452,7 +475,7 @@ index 9ad6158..54358e7 100644
                      false,
                      radii,
                      None,
-@@ -882,7 +953,11 @@ where
+@@ -882,7 +956,11 @@ where
                      FRAME_TIME_FILTER,
                      &mut |elem| {
                          elements.extend(
@@ -465,7 +488,7 @@ index 9ad6158..54358e7 100644
                                  .map(Into::into),
                          )
                      },
-@@ -913,29 +988,132 @@ where
+@@ -913,29 +991,132 @@ where
                      .map(|id| id.namespace_for_workspace(workspace_idx))
                      .unwrap_or(workspace_idx);
  
@@ -610,7 +633,7 @@ index 9ad6158..54358e7 100644
              }
              Stage::OverrideRedirect { surface, location } => {
                  if let Some(wl_surface) = surface.wl_surface() {
-@@ -1012,6 +1190,7 @@ where
+@@ -1012,6 +1193,7 @@ where
  
                  layout.render(
                      renderer,
@@ -2306,10 +2329,10 @@ index 186306d..e90e8a0 100644
                  xdg_popup.send_popup_done();
 diff --git a/src/ween.rs b/src/ween.rs
 new file mode 100644
-index 0000000..1efba67
+index 0000000..3d6f1ea
 --- /dev/null
 +++ b/src/ween.rs
-@@ -0,0 +1,1166 @@
+@@ -0,0 +1,1169 @@
 +// SPDX-License-Identifier: GPL-3.0-only
 +//! Ween OS: liquid glass and the way windows come and go.
 +
@@ -2745,6 +2768,8 @@ index 0000000..1efba67
 +
 +#[derive(PartialEq)]
 +struct RimLook {
++    /// A shader is good for the card it was made on, and a window can move to another one
++    context: ContextId<GlesTexture>,
 +    radii: [u8; 4],
 +    strength: f32,
 +    alpha: f32,
@@ -2770,6 +2795,7 @@ index 0000000..1efba67
 +                && away(at.x, geometry.size.w).hypot(away(at.y, geometry.size.h)) < 150.
 +        });
 +        let look = RimLook {
++            context: Borrow::<GlesRenderer>::borrow(renderer.glow_renderer()).context_id(),
 +            radii,
 +            strength: config.highlight,
 +            alpha,

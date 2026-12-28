@@ -1,6 +1,6 @@
 [package]
 name = "ween"
-version = "1.4.0"
+version = "1.4.1"
 edition = "2024"
 license = "GPL-3.0-only"
 description = "Ween Center: looks, games, drivers, updates and installing whatever was downloaded; Ween Studio: recording and streaming"

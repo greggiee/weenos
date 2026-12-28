@@ -1,6 +1,24 @@
-## Ween OS 1.4.0
+## Ween OS 1.4.1
 
-A Ween Center **Frissítések** oldalán válaszd a **Frissítések keresése**, majd a **Minden frissítése** gombot, utána indítsd újra a gépet. A frissítés az indítóképet is újraépíti, ezért néhány percig tarthat.
+Az 1.4.0 hibáinak javítása. **Aki az 1.4.0-t telepítette, mindenképpen frissítsen.**
+
+- **Lefagyás:** ablak húzása közben az egész asztal megállhatott, mert a rajzoló szál és az egérkezelés egymásra várt. Ez megszűnt.
+- **Két videokártya:** a másik kártyára kötött monitoron vastag, fehér keret jelenhetett meg az ablakok körül. Kijavítva.
+- **Bejelentkezés:** a bejelentkező képernyő az átváltáskor már nem terheli fölöslegesen a gépet.
+
+### Frissítés lefagyó asztalról
+
+Ne az asztalról frissíts, nehogy félbeszakadjon. A bejelentkező képernyőn nyomd meg a **Ctrl+Alt+F3** billentyűket, jelentkezz be a neveddel és a jelszavaddal, majd írd be:
+
+```
+sudo dnf upgrade --refresh ween-os cosmic-comp
+```
+
+Ha elkészült, a `sudo reboot` paranccsal indítsd újra a gépet.
+
+Ha az asztal rendben működik, a Ween Center **Frissítések** oldala is megfelel: **Frissítések keresése**, **Minden frissítése**, majd újraindítás.
+
+## Az 1.4.0 újdonságai
 
 ### Élő háttérkép és az asztal hangja
 

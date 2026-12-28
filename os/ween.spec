@@ -1,7 +1,7 @@
 # Built by build.sh: the programs are already compiled, this only packs them.
 %global debug_package %{nil}
 %global _build_id_links none
-%global ween 1.4.0
+%global ween 1.4.1
 %global cosmic 1.12.0
 
 Name:           ween-os
