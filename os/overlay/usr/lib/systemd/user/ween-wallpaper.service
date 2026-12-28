@@ -1,0 +1,17 @@
+[Unit]
+Description=Moving wallpaper and sound of the desktop
+PartOf=graphical-session.target
+After=graphical-session.target
+# it ends by itself when neither is wanted, and Ween Center starts it again
+StartLimitIntervalSec=60
+StartLimitBurst=20
+
+[Service]
+ExecStart=/usr/bin/ween-wallpaper
+Restart=on-failure
+RestartSec=2
+Slice=session.slice
+Nice=10
+
+[Install]
+WantedBy=graphical-session.target

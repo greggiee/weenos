@@ -10,6 +10,7 @@ use cosmic::{
         palette::{Srgb, WithAlpha},
     },
 };
+use crate::wallpaper::{Fit, Live};
 use serde::{Deserialize, Serialize};
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error + Send + Sync>>;
@@ -199,12 +200,20 @@ pub fn set_dark(dark: bool) -> io::Result<()> {
     put("com.system76.CosmicTheme.Mode", "is_dark", if dark { "true" } else { "false" })
 }
 
+/// A picture, or a folder whose pictures take turns.
 pub fn set_wallpaper(path: &str) -> Result<()> {
+    let live = Live::load();
+    let fit = match live.fit {
+        Fit::Zoom => "Zoom",
+        Fit::Fit => "Fit((0.0, 0.0, 0.0))",
+        Fit::Stretch => "Stretch",
+    };
     let entry = format!(
-        "(output: \"all\", source: Path({}), filter_by_theme: false, rotation_frequency: 3600, \
-         transition_duration: 900, filter_method: Lanczos, scaling_mode: Zoom, \
+        "(output: \"all\", source: Path({}), filter_by_theme: false, rotation_frequency: {}, \
+         transition_duration: 900, filter_method: Lanczos, scaling_mode: {fit}, \
          sampling_method: Alphanumeric)",
-        ron::to_string(path)?
+        ron::to_string(path)?,
+        live.every,
     );
     // COSMIC keeps one wallpaper for dark and one for light, the plain name is what older parts read
     for id in ["", ".Dark", ".Light"] {
@@ -213,6 +222,13 @@ pub fn set_wallpaper(path: &str) -> Result<()> {
         put(&id, "same-on-all", "true")?;
     }
     Ok(())
+}
+
+/// The picture or folder COSMIC shows, or the still picture of the film above it.
+pub fn wallpaper() -> Option<String> {
+    let entry = get("com.system76.CosmicBackground", "all")?;
+    let path = entry.split_once("Path(")?.1.split_once("\"),").or(entry.split_once("Path(")?.1.split_once("\")"))?.0;
+    ron::from_str(&format!("{path}\"")).ok()
 }
 
 /// What was picked last, so that the Center can show it.
@@ -243,6 +259,12 @@ pub struct Glass {
     pub wobble: f32,
     pub games: bool,
     pub speed: f32,
+    /// Rings that a touch sends through the glass
+    pub waves: f32,
+    /// Light that follows the pointer along the edges
+    pub light: f32,
+    /// How liquid menus and the drop stretch and melt
+    pub flow: f32,
     #[serde(skip)]
     pub blur: u8,
     #[serde(skip)]
@@ -258,15 +280,24 @@ pub enum Effect {
     Tilt,
     Embers,
     None,
+    Liquid,
+    Ripple,
+    Swirl,
+    Flip,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Minimize {
     Genie,
     Zoom,
+    Drain,
 }
 
-pub const EFFECTS: [(Effect, &str); 7] = [
+pub const EFFECTS: [(Effect, &str); 11] = [
+    (Effect::Liquid, "Liquid"),
+    (Effect::Ripple, "Ripple"),
+    (Effect::Swirl, "Swirl"),
+    (Effect::Flip, "Flip"),
     (Effect::Pop, "Pop"),
     (Effect::Drop, "Drop"),
     (Effect::Glide, "Glide"),
@@ -274,6 +305,15 @@ pub const EFFECTS: [(Effect, &str); 7] = [
     (Effect::Embers, "Embers"),
     (Effect::Fade, "Fade"),
     (Effect::None, "None"),
+];
+
+/// Whole ways to move: opening, closing, minimising, wobble, flow and speed.
+pub const MOODS: [(&str, Effect, Effect, Minimize, f32, f32, f32); 5] = [
+    ("Liquid", Effect::Liquid, Effect::Liquid, Minimize::Drain, 0.6, 1.0, 1.0),
+    ("Playful", Effect::Swirl, Effect::Ripple, Minimize::Genie, 0.8, 1.0, 1.0),
+    ("Lively", Effect::Pop, Effect::Drop, Minimize::Genie, 0.35, 0.7, 1.0),
+    ("Calm", Effect::Fade, Effect::Fade, Minimize::Zoom, 0.0, 0.3, 1.0),
+    ("Fast", Effect::Pop, Effect::Fade, Minimize::Zoom, 0.0, 0.4, 2.0),
 ];
 
 impl Default for Glass {
@@ -291,6 +331,8 @@ const fn glass(
     grain: f32,
     blur: u8,
     clear: f32,
+    waves: f32,
+    light: f32,
 ) -> Glass {
     Glass {
         refraction,
@@ -306,19 +348,22 @@ const fn glass(
         wobble: 0.0,
         games: true,
         speed: 1.0,
+        waves,
+        light,
+        flow: 0.7,
         blur,
         clear,
     }
 }
 
 pub static GLASSES: [(&str, Glass); 7] = [
-    ("Liquid", glass(34.0, 22.0, 0.35, 0.85, 1.45, 0.012, 3, 0.48)),
-    ("Crystal", glass(58.0, 34.0, 0.8, 1.0, 1.7, 0.0, 1, 0.66)),
-    ("Frosted", glass(14.0, 14.0, 0.1, 0.6, 1.25, 0.03, 10, 0.4)),
-    ("Smoke", glass(22.0, 18.0, 0.0, 0.45, 0.6, 0.02, 7, 0.3)),
-    ("Calm", glass(0.0, 1.0, 0.0, 0.25, 1.0, 0.0, 6, 0.08)),
-    ("Clear", glass(0.0, 1.0, 0.0, 0.0, 1.0, 0.0, 0, 0.3)),
-    ("Solid", glass(0.0, 1.0, 0.0, 0.0, 1.0, 0.0, 0, 0.0)),
+    ("Liquid", glass(34.0, 22.0, 0.35, 0.85, 1.45, 0.012, 3, 0.48, 0.6, 0.6)),
+    ("Crystal", glass(58.0, 34.0, 0.8, 1.0, 1.7, 0.0, 1, 0.66, 0.9, 1.0)),
+    ("Frosted", glass(14.0, 14.0, 0.1, 0.6, 1.25, 0.03, 10, 0.4, 0.4, 0.4)),
+    ("Smoke", glass(22.0, 18.0, 0.0, 0.45, 0.6, 0.02, 7, 0.3, 0.3, 0.2)),
+    ("Calm", glass(0.0, 1.0, 0.0, 0.25, 1.0, 0.0, 6, 0.08, 0.0, 0.0)),
+    ("Clear", glass(0.0, 1.0, 0.0, 0.0, 1.0, 0.0, 0, 0.3, 0.0, 0.0)),
+    ("Solid", glass(0.0, 1.0, 0.0, 0.0, 1.0, 0.0, 0, 0.0, 0.0, 0.0)),
 ];
 
 impl Glass {
@@ -345,6 +390,7 @@ impl Glass {
                 close: Effect::None,
                 minimize: Minimize::Zoom,
                 wobble: 0.,
+                flow: 0.,
                 popups: false,
                 games: current.games,
                 ..GLASSES[6].1
@@ -392,6 +438,11 @@ impl Glass {
         Ok(())
     }
 
+    pub fn in_mood(self, mood: usize) -> Self {
+        let (_, open, close, minimize, wobble, flow, speed) = MOODS[mood];
+        Glass { open, close, minimize, wobble, flow, speed, popups: true, ..self }
+    }
+
     /// A glass preset keeps the chosen motion.
     pub fn with_glass_of(self, other: Glass) -> Self {
         Glass {
@@ -402,6 +453,7 @@ impl Glass {
             wobble: self.wobble,
             games: self.games,
             speed: self.speed,
+            flow: self.flow,
             ..other
         }
     }
@@ -541,9 +593,11 @@ pub enum Kind {
     Sound,
     System,
     Weather,
+    Agenda,
+    Notes,
 }
 
-pub const KINDS: [(Kind, &str); 7] = [
+pub const KINDS: [(Kind, &str); 9] = [
     (Kind::Clock, "Clock"),
     (Kind::Dial, "Clock with hands"),
     (Kind::Calendar, "Calendar"),
@@ -551,6 +605,8 @@ pub const KINDS: [(Kind, &str); 7] = [
     (Kind::Sound, "Dancing bars"),
     (Kind::System, "Processor and memory"),
     (Kind::Weather, "Weather"),
+    (Kind::Agenda, "Next events"),
+    (Kind::Notes, "Notes"),
 ];
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
@@ -563,7 +619,7 @@ pub struct Widget {
 }
 
 /// What `ween shell` shows.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Shell {
     pub opens: Opens,
@@ -572,6 +628,16 @@ pub struct Shell {
     pub widgets: Vec<Widget>,
     /// For the weather, typed in by the user.
     pub city: String,
+    /// The pointer in the top left corner opens the menu.
+    pub corner: bool,
+    /// Minutes before an event of the calendar; 0 is never.
+    pub remind: u32,
+}
+
+impl Default for Shell {
+    fn default() -> Self {
+        Self { opens: Opens::default(), drop: false, widgets: Vec::new(), city: String::new(), corner: false, remind: 10 }
+    }
 }
 
 impl Shell {
@@ -602,7 +668,8 @@ impl Shell {
 
     /// Whether anything has to run for it.
     pub fn needed(&self) -> bool {
-        self.drop || !self.widgets.is_empty() || matches!(self.opens, Opens::Start | Opens::Orbit | Opens::Overview)
+        let reminds = self.remind > 0 && !crate::agenda::addresses().is_empty();
+        self.drop || self.corner || reminds || !self.widgets.is_empty() || matches!(self.opens, Opens::Start | Opens::Orbit | Opens::Overview)
     }
 }
 
@@ -930,7 +997,8 @@ fn applets(names: &[&str]) -> String {
         true => format!("\"{name}\""),
         false => format!("\"com.system76.Cosmic{name}\""),
     };
-    let list: Vec<_> = names.iter().map(full).collect();
+    let apart = minimised_apart();
+    let list: Vec<_> = names.iter().filter(|name| apart || **name != "AppletMinimize").map(full).collect();
     format!("[{}]", list.join(", "))
 }
 
@@ -971,6 +1039,41 @@ fn write_bar(name: &str, bar: &Bar, edge_dock: bool) -> io::Result<()> {
 }
 
 const PANEL: &str = "com.system76.CosmicPanel";
+const MINIMISED: &str = "com.system76.CosmicAppletMinimize";
+
+/// Whether minimised windows wait in a place of their own beside the apps.
+pub fn minimised_apart() -> bool {
+    remembered("minimised-apart").as_deref() != Some("off")
+}
+
+fn mark_minimised(list: &mut Vec<String>, on: bool) {
+    list.retain(|name| name != MINIMISED);
+    if on && let Some(apps) = list.iter().position(|name| name == APP_LIST) {
+        list.insert(apps + 1, MINIMISED.into());
+    }
+}
+
+/// Changes the bars as they are now, whatever the user has put into them.
+pub fn set_minimised_apart(on: bool) -> Result<()> {
+    remember("minimised-apart", if on { "on" } else { "off" })?;
+    for name in panel_entries()? {
+        let bar = format!("{PANEL}.{name}");
+        if let Some(text) = get(&bar, "plugins_center") {
+            let mut center: Option<Vec<String>> = ron::from_str(&text)?;
+            center.iter_mut().for_each(|list| mark_minimised(list, on));
+            put(&bar, "plugins_center", &ron::to_string(&center)?)?;
+        }
+        if let Some(text) = get(&bar, "plugins_wings") {
+            let mut wings: Option<(Vec<String>, Vec<String>)> = ron::from_str(&text)?;
+            if let Some((start, end)) = &mut wings {
+                mark_minimised(start, on);
+                mark_minimised(end, on);
+            }
+            put(&bar, "plugins_wings", &ron::to_string(&wings)?)?;
+        }
+    }
+    Ok(())
+}
 // A distinct component keeps GNOME timing and opacity out of the other layouts.
 const EDGE_DOCK: &str = "WeenDock";
 
@@ -1065,6 +1168,17 @@ mod tests {
             apply_layout(layout).unwrap();
             assert_eq!(panel_entries().unwrap().iter().any(|name| name == EDGE_DOCK), layout.id == "gnome");
         }
+        let orchard = LAYOUTS.iter().find(|layout| layout.id == "mac").unwrap();
+        apply_layout(orchard).unwrap();
+        let dock = || get("com.system76.CosmicPanel.Dock", "plugins_center").unwrap();
+        let before = dock().replace(' ', "");
+        set_minimised_apart(false).unwrap();
+        assert!(!dock().contains(MINIMISED));
+        apply_layout(orchard).unwrap();
+        assert!(!dock().contains(MINIMISED));
+        set_minimised_apart(true).unwrap();
+        assert_eq!(dock().replace(' ', ""), before);
+        apply_layout(LAYOUTS.last().unwrap()).unwrap();
         let glass = Glass { speed: 1.5, wobble: 0.6, open: Effect::Tilt, blur: 9, clear: 0.25, ..GLASSES[1].1 };
         glass.save().unwrap();
         glass.save_theme().unwrap();
@@ -1079,7 +1193,7 @@ mod tests {
         assert_eq!(remembered("layout").as_deref(), Some("console"));
         assert!(is_dark() && !Shell::load().needed());
         let widget = Widget { kind: Kind::Music, x: -3, y: 40, large: true };
-        let shell = Shell { opens: Opens::Orbit, city: "Győr \"x\"".into(), widgets: vec![widget], drop: true };
+        let shell = Shell { opens: Opens::Orbit, city: "Győr \"x\"".into(), widgets: vec![widget], drop: true, ..Default::default() };
         shell.save().unwrap();
         assert_eq!(Shell::load(), shell);
         let theme = folder.join("cosmic").join(DARK_THEME_ID);

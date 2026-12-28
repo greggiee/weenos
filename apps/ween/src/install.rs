@@ -17,6 +17,8 @@ pub enum Kind {
     AppImage,
     /// An unpacked Linux program, whatever it came in.
     App,
+    /// A Linux program that lies ready to start, with what it needs around it.
+    Program,
     Rpm,
     Flatpak,
     Windows,
@@ -231,13 +233,13 @@ pub fn recognise(file: &Path) -> Result<Found> {
     } else if has_ending(&file, &["ttf", "otf", "ttc"]) {
         found.kind = Kind::Fonts;
     } else if is_elf_program(&file) || bytes.starts_with(b"#!") {
-        // a single program without an archive around it
-        let folder = scratch()?;
-        let name = file.file_name().unwrap_or_default();
-        fs::copy(&file, folder.join(name)).map_err(fail)?;
-        found.kind = Kind::App;
-        found.program = Some(name.into());
-        found.unpacked = Some(folder);
+        found.kind = Kind::Program;
+        // bin/tool and share/icons belong together
+        let near = file.parent().unwrap_or(Path::new("/"));
+        let near = if near.ends_with("bin") { near.parent().unwrap_or(near) } else { near };
+        if near != crate::home() && !near.ends_with("Downloads") {
+            found.icon = find_icon(near, file.file_stem().and_then(OsStr::to_str));
+        }
     } else {
         let folder = scratch()?;
         if let Err(err) = open_archive(&file, &folder) {
@@ -518,6 +520,7 @@ pub fn install_with(found: &Found, engine: Engine) -> Result<Done> {
             write_entry(&id, &found.name, &quote(&program), &folder, icon.as_deref())
                 .and_then(|entry| done(Some(entry)))
         }
+        Kind::Program => pin(found).and_then(|entry| done(Some(entry))),
         Kind::Windows => install_windows(found, &id, engine).and_then(done),
         Kind::Fonts => {
             let folder = data().join("fonts").join(&id);
@@ -743,6 +746,79 @@ impl Found {
     }
 }
 
+/// The program stays where it is, only the menu learns about it.
+fn pin(found: &Found) -> Result<PathBuf> {
+    make_runnable(&found.file)?;
+    trust(&found.file)?;
+    let folder = found.file.parent().unwrap_or(Path::new("/"));
+    let id = format!("program-{}-{:x}", id_of(&found.name), number_of(&found.file));
+    write_entry(&id, &found.name, &quote(&found.file), folder, found.icon.as_deref())
+}
+
+/// How this very file looks; another one under the same name asks again.
+fn mark_of(file: &Path) -> Option<String> {
+    use std::os::unix::fs::MetadataExt;
+    let meta = fs::metadata(file).ok()?;
+    let path = file.to_str().filter(|path| !path.contains(['\n', '\t']))?;
+    Some(format!("{path}\t{}\t{}\t{}", meta.len(), meta.mtime(), meta.ino()))
+}
+
+fn trust(file: &Path) -> Result<()> {
+    let Some(mark) = mark_of(file) else { return Ok(()) };
+    let path = mark.split('\t').next().unwrap_or_default();
+    let old = crate::look::remembered("programs").unwrap_or_default();
+    let others = old.lines().filter(|line| line.split('\t').next() != Some(path));
+    let all: Vec<&str> = others.chain([mark.as_str()]).collect();
+    crate::look::remember("programs", &all.join("\n")).map_err(fail)
+}
+
+/// Whether the user has started this program before and nobody has touched it since.
+pub fn trusted(file: &Path) -> bool {
+    let Ok(file) = file.canonicalize() else { return false };
+    let known = crate::look::remembered("programs").unwrap_or_default();
+    mark_of(&file).is_some_and(|mark| known.lines().any(|line| line == mark))
+}
+
+/// Starts a Linux program where it lies. One that gives up at once says why.
+pub fn start(file: &Path, terminal: bool) -> Result<()> {
+    let file = file.canonicalize().map_err(fail)?;
+    make_runnable(&file)?;
+    trust(&file)?;
+    let folder = file.parent().unwrap_or(Path::new("/"));
+    let mut command = Command::new("setsid");
+    command.current_dir(folder).stdin(Stdio::null()).stdout(Stdio::null());
+    if terminal {
+        // the shell keeps the window until the text is read
+        command.args(["cosmic-term", "--", "sh", "-c", "\"$0\"; echo; read -r _"]).arg(&file);
+        return command.stderr(Stdio::null()).spawn().map(drop).map_err(fail);
+    }
+    let said = scratch()?.join("said");
+    command.arg(&file).stderr(fs::File::create(&said).map_err(fail)?);
+    let mut child = command.spawn().map_err(fail)?;
+    let mut result = Ok(());
+    for _ in 0..25 {
+        std::thread::sleep(std::time::Duration::from_millis(100));
+        if let Some(status) = child.try_wait().map_err(fail)? {
+            if !status.success() {
+                let text = fs::read_to_string(&said).unwrap_or_default();
+                let line = text.lines().rev().find(|line| !line.trim().is_empty()).map(str::to_string);
+                result = Err(line.unwrap_or_else(|| status.to_string()));
+            }
+            break;
+        }
+    }
+    // it goes on writing into the file nobody sees any more
+    let _ = fs::remove_dir_all(said.parent().unwrap_or(&said));
+    result
+}
+
+fn number_of(path: &Path) -> u64 {
+    use std::hash::{DefaultHasher, Hash, Hasher};
+    let mut hash = DefaultHasher::new();
+    path.hash(&mut hash);
+    hash.finish()
+}
+
 /// Portable programs often need DLLs next to the executable. Leave the whole
 /// directory in place and create a launcher without running an installer.
 pub fn pin_windows(found: &Found, engine: Engine) -> Result<Done> {
@@ -756,11 +832,8 @@ pub fn pin_windows(found: &Found, engine: Engine) -> Result<Done> {
 }
 
 fn windows_id(name: &str, path: &Path, engine: Engine) -> String {
-    use std::hash::{DefaultHasher, Hash, Hasher};
-    let mut hash = DefaultHasher::new();
-    path.hash(&mut hash);
     let engine = if engine == Engine::Wine { "wine" } else { "proton" };
-    format!("link-{engine}-{}-{:x}", id_of(name), hash.finish())
+    format!("link-{engine}-{}-{:x}", id_of(name), number_of(path))
 }
 
 fn install_windows(found: &Found, id: &str, engine: Engine) -> Result<Option<PathBuf>> {
@@ -906,6 +979,18 @@ mod tests {
         let both = [("g/start.sh", b"#!/bin/sh".to_vec()), ("g/g.exe", b"MZ..".to_vec())];
         assert_eq!(pack("both.zip", &both).kind, Kind::Windows);
         assert_eq!(pack("photos.zip", &[("a.jpg", vec![1])]).kind, Kind::Files);
+        let tool = root.join("tool");
+        fs::write(&tool, b"#!/bin/sh\necho no luck >&2; exit 3").unwrap();
+        let found = recognise(&tool).unwrap();
+        assert!(found.kind == Kind::Program && !trusted(&tool));
+        assert_eq!(start(&tool, false), Err("no luck".into()));
+        assert!(trusted(&tool));
+        fs::write(&tool, b"#!/bin/sh\nexit 0 # another one").unwrap();
+        assert!(!trusted(&tool));
+        assert_eq!(start(&tool, false), Ok(()));
+        let entry = install(&found).unwrap().opens.unwrap();
+        assert!(fs::read_to_string(&entry).unwrap().contains(&format!("Exec=\"{}\"", tool.display())) && tool.exists());
+        remove(installed().iter().find(|app| app.entry == entry).unwrap()).unwrap();
         let exe = root.join("Portable demo 50%.EXE");
         fs::write(&exe, b"MZ..").unwrap();
         let demo = recognise(&exe).unwrap();

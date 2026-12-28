@@ -21,7 +21,7 @@ use cosmic::{
         window,
     },
 };
-use canvas::{Frame, Geometry, Path, Program, Stroke, Text, path::Arc, stroke};
+use canvas::{Frame, Geometry, Path, Program, Stroke, Text, path::arc::Elliptical, path::Arc, stroke};
 
 use crate::{
     finder::{App, Hit, Picture},
@@ -48,10 +48,41 @@ fn beat<M>(now: Instant, frames: u32) -> Action<M> {
 /// A game is running: the desktop holds still and leaves the computer to it.
 pub static RESTING: AtomicBool = AtomicBool::new(false);
 
-/// The next frame of something that follows the sound, lazier while it is quiet.
+/// The next frame of something that follows the sound, lazier while it is quiet or drawn by the
+/// processor.
 fn dance<M>(now: Instant) -> Action<M> {
+    static STEP: LazyLock<u32> =
+        LazyLock::new(|| if std::env::var_os("ICED_BACKEND").is_some_and(|name| name == "tiny-skia") { 3 } else { 2 });
     let sound = player::sound().iter().any(|level| *level > 0.005);
-    beat(now, if RESTING.load(Relaxed) { 64 } else if sound { 3 } else { 16 })
+    beat(now, if RESTING.load(Relaxed) { 64 } else if sound { *STEP } else { 16 })
+}
+
+/// A spring that may swing past its goal, exact for steps of any length.
+#[derive(Default, Clone, Copy, Debug)]
+struct Spring {
+    at: f32,
+    speed: f32,
+}
+
+impl Spring {
+    /// `pull` is how fast it goes, 1/s, `drag` below 1 lets it swing.
+    fn step(&mut self, goal: f32, time: f32, pull: f32, drag: f32) {
+        let drag = drag.min(0.99) * pull;
+        let swing = (pull * pull - drag * drag).sqrt();
+        let left = (-drag * time).exp();
+        let (sin, cos) = (swing * time).sin_cos();
+        let (x, v) = (self.at - goal, self.speed);
+        self.at = goal + left * (x * cos + (v + drag * x) * sin / swing);
+        self.speed = left * (v * cos - (drag * v + pull * pull * x) * sin / swing);
+        // a hair away it is there, or it would never rest
+        if (self.at - goal).abs() < 0.001 && self.speed.abs() < 0.01 {
+            *self = Self { at: goal, speed: 0.0 };
+        }
+    }
+
+    fn rests(&self, goal: f32) -> bool {
+        self.at == goal
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -73,6 +104,8 @@ pub struct Orbit<'a> {
     pub time: String,
     pub date: String,
     pub hint: &'static str,
+    /// How fast it moves, 1 is normal.
+    pub pace: f32,
     /// Something to draw behind, for themes without glass.
     pub ground: Color,
     pub ink: Color,
@@ -82,14 +115,20 @@ pub struct Orbit<'a> {
 #[derive(Default)]
 pub struct Motion {
     born: Option<Instant>,
+    searching: bool,
     /// Which app sits on top of the ring, and where it wants to be.
-    turn: f32,
+    turn: Spring,
     goal: f32,
-    speed: f32,
     seen: Option<Instant>,
     hover: Option<Seat>,
-    /// How far the bubble under the pointer has grown.
-    grown: f32,
+    /// The arrow keys chose last, not the pointer.
+    keys: bool,
+    /// The drop of light that runs from bubble to bubble, and how bright it is.
+    bead: [Spring; 2],
+    lit: Spring,
+    /// The pointer as the bubbles feel it, they swell around it.
+    feel: [Spring; 2],
+    near: Spring,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -125,13 +164,15 @@ impl Orbit<'_> {
         let middle = Point::new(size.width / 2.0, size.height / 2.0);
         let age = motion.born.map_or(1.0, |born| born.elapsed().as_secs_f32());
         // one after the other they fly out of the middle
-        let out = |order: usize| spring((age - order as f32 * 0.011) / 0.5);
+        let out = |order: usize| spring((age * self.pace - order as f32 * 0.012) / 0.56);
         let mut list = Vec::new();
         if self.searching() {
             let count = self.hits.len().min(SEATS);
             for i in 0..count {
-                let angle = -FRAC_PI_2 + i as f32 / SEATS as f32 * TAU;
-                list.push(Bubble { seat: Seat::Hit(i), at: on_ring(middle, OUTER, angle), size: 66.0, seen: 1.0 });
+                let go = out(i);
+                let angle = -FRAC_PI_2 + i as f32 / SEATS as f32 * TAU - (1.0 - go) * 0.7;
+                let at = on_ring(middle, OUTER * (0.6 + 0.4 * go), angle);
+                list.push(Bubble { seat: Seat::Hit(i), at, size: 66.0, seen: go.clamp(0.0, 1.0) });
             }
             return list;
         }
@@ -149,7 +190,7 @@ impl Orbit<'_> {
         let ring = self.apps.len().max(SEATS) as f32;
         for i in 0..self.apps.len() {
             // the shortest way around from the app on top
-            let mut away = (i as f32 - motion.turn).rem_euclid(ring);
+            let mut away = (i as f32 - motion.turn.at).rem_euclid(ring);
             if away > ring / 2.0 {
                 away -= ring;
             }
@@ -180,6 +221,18 @@ impl Orbit<'_> {
             .into_iter()
             .find(|bubble| bubble.seen > 0.5 && bubble.at.distance(at) < bubble.size * 0.72)
             .map(|bubble| bubble.seat)
+    }
+
+    /// What Enter opens, and where the drop of light lies.
+    fn chosen(&self, motion: &Motion) -> Option<Seat> {
+        if self.searching() && motion.hover.is_none() {
+            return (!self.hits.is_empty()).then_some(Seat::Hit(0));
+        }
+        if !motion.keys {
+            return motion.hover;
+        }
+        let top = motion.goal.round().rem_euclid(self.apps.len().max(SEATS) as f32) as usize;
+        (top < self.apps.len()).then_some(Seat::App(top))
     }
 
     fn named(&self, seat: Option<Seat>) -> Option<(&str, &str)> {
@@ -271,35 +324,63 @@ impl Program<Touch, Theme, Renderer> for Orbit<'_> {
     ) -> Option<Action<Touch>> {
         match event {
             Event::Window(window::Event::RedrawRequested(now)) => {
-                motion.born.get_or_insert(*now);
-                let step = motion.seen.map_or(0.0, |seen| (*now - seen).as_secs_f32().min(0.05));
+                if motion.born.is_none() || motion.searching != self.searching() {
+                    motion.born = Some(*now);
+                    motion.searching = self.searching();
+                }
+                let time = motion.seen.map_or(0.0, |seen| (*now - seen).as_secs_f32().min(0.05)) * self.pace;
                 motion.seen = Some(*now);
                 // a dial with weight: it swings into its place
-                motion.speed += ((motion.goal - motion.turn) * 130.0 - motion.speed * 17.0) * step;
-                motion.turn += motion.speed * step;
-                let wanted = if motion.hover.is_some() { 1.0 } else { 0.0 };
-                motion.grown += (wanted - motion.grown) * (step * 16.0).min(1.0);
-                let moving = motion.speed.abs() > 0.01
-                    || (motion.goal - motion.turn).abs() > 0.002
-                    || (wanted - motion.grown).abs() > 0.01
-                    || motion.born.is_some_and(|born| born.elapsed().as_secs_f32() < 0.8);
-                if moving {
-                    return Some(beat(*now, 1));
+                motion.turn.step(motion.goal, time, 11.5, 0.72);
+                if !motion.keys {
+                    motion.hover = self.under(motion, bounds, cursor);
                 }
-                if self.track.is_some_and(|track| track.playing) {
-                    return Some(dance(*now));
+                let mut rests = motion.turn.rests(motion.goal);
+
+                let chosen = self.chosen(motion).filter(|seat| *seat != Seat::Hub);
+                let bubbles = self.bubbles(motion, bounds.size());
+                if let Some(bubble) = bubbles.iter().find(|bubble| Some(bubble.seat) == chosen) {
+                    let goal = [bubble.at.x, bubble.at.y];
+                    for (spring, goal) in motion.bead.iter_mut().zip(goal) {
+                        if motion.lit.at < 0.02 {
+                            *spring = Spring { at: goal, speed: 0.0 };
+                        }
+                        spring.step(goal, time, 21.0, 0.62);
+                        rests &= spring.rests(goal);
+                    }
                 }
-                None
-            }
-            Event::Mouse(mouse::Event::CursorMoved { .. }) => {
-                let hover = self.under(motion, bounds, cursor);
-                if hover != motion.hover {
-                    motion.hover = hover;
-                    motion.grown = 0.0;
-                    motion.seen = None;
+                let goal = if chosen.is_some() { 1.0 } else { 0.0 };
+                motion.lit.step(goal, time, 18.0, 0.95);
+                rests &= motion.lit.rests(goal);
+
+                let middle = Point::new(bounds.width / 2.0, bounds.height / 2.0);
+                let pointer = cursor
+                    .position_in(bounds)
+                    .filter(|at| !motion.keys && at.distance(middle) < DISC / 2.0);
+                if let Some(at) = pointer {
+                    for (spring, goal) in motion.feel.iter_mut().zip([at.x, at.y]) {
+                        if motion.near.at < 0.02 {
+                            *spring = Spring { at: goal, speed: 0.0 };
+                        }
+                        spring.step(goal, time, 34.0, 0.9);
+                        rests &= spring.rests(goal);
+                    }
+                }
+                let goal = if pointer.is_some() { 1.0 } else { 0.0 };
+                motion.near.step(goal, time, 14.0, 0.95);
+                rests &= motion.near.rests(goal);
+
+                let young = motion.born.is_some_and(|born| born.elapsed().as_secs_f32() * self.pace < 0.85);
+                if young || !rests {
+                    // as fast as the screen
                     return Some(Action::request_redraw());
                 }
-                None
+                motion.seen = None;
+                self.track.is_some_and(|track| track.playing).then(|| dance(*now))
+            }
+            Event::Mouse(mouse::Event::CursorMoved { .. } | mouse::Event::CursorLeft) => {
+                motion.keys = false;
+                Some(Action::request_redraw())
             }
             Event::Mouse(mouse::Event::WheelScrolled { delta }) => {
                 let steps = match delta {
@@ -307,7 +388,6 @@ impl Program<Touch, Theme, Renderer> for Orbit<'_> {
                     mouse::ScrollDelta::Pixels { y, .. } => y / 40.0,
                 };
                 motion.goal -= steps;
-                motion.seen = None;
                 Some(Action::request_redraw().and_capture())
             }
             Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)) => {
@@ -328,8 +408,10 @@ impl Program<Touch, Theme, Renderer> for Orbit<'_> {
                 let action = match key {
                     Key::Named(Named::Escape) if self.searching() => Action::publish(Touch::Type(String::new())),
                     Key::Named(Named::Escape) => Action::publish(Touch::Close),
-                    Key::Named(Named::Enter) => match motion.hover {
-                        Some(Seat::App(i)) if !self.searching() => Action::publish(Touch::App(i)),
+                    Key::Named(Named::Enter) => match self.chosen(motion) {
+                        Some(Seat::App(i)) => Action::publish(Touch::App(i)),
+                        Some(Seat::Hit(i)) => Action::publish(Touch::Hit(self.hits.get(i)?.id)),
+                        // something was typed that the search has not found yet
                         _ if self.searching() => Action::publish(Touch::First),
                         // without a pointer the app on top of the ring is meant
                         _ if !self.apps.is_empty() => Action::publish(Touch::App(
@@ -339,12 +421,14 @@ impl Program<Touch, Theme, Renderer> for Orbit<'_> {
                     },
                     Key::Named(Named::ArrowRight | Named::ArrowDown | Named::Tab) => {
                         motion.goal += 1.0;
-                        motion.seen = None;
+                        motion.keys = true;
+                        motion.hover = None;
                         Action::request_redraw()
                     }
                     Key::Named(Named::ArrowLeft | Named::ArrowUp) => {
                         motion.goal -= 1.0;
-                        motion.seen = None;
+                        motion.keys = true;
+                        motion.hover = None;
                         Action::request_redraw()
                     }
                     Key::Named(Named::Backspace) => {
@@ -398,7 +482,7 @@ impl Program<Touch, Theme, Renderer> for Orbit<'_> {
             write(&mut frame, &short(self.query, 16), below(-8.0), 28.0, HUB * 1.9, self.ink);
             let first = self.hits.first().map_or("", |hit| hit.name.as_str());
             write(&mut frame, &short(first, 24), below(26.0), 14.0, HUB * 1.8, faint);
-        } else if let Some((name, about)) = self.named(motion.hover) {
+        } else if let Some((name, about)) = self.named(self.chosen(motion).filter(|_| motion.keys).or(motion.hover)) {
             write(&mut frame, &short(name, 32), below(-6.0), 21.0, HUB * 1.8, self.ink);
             write(&mut frame, &short(about, 28), below(38.0), 12.0, HUB * 1.7, faint);
         } else if let Some(track) = self.track {
@@ -413,16 +497,33 @@ impl Program<Touch, Theme, Renderer> for Orbit<'_> {
             write(&mut frame, self.hint, below(60.0), 11.0, HUB * 1.4, self.ink.scale_alpha(0.45));
         }
 
+        if motion.lit.at > 0.02 {
+            // it is a drop: the faster it runs, the longer it gets
+            let [x, y] = motion.bead;
+            let long = (x.speed.hypot(y.speed) / 2400.0).min(0.42);
+            let radius = 66.0 * 0.72 * (0.9 + 0.46 * motion.lit.at);
+            let bead = Path::new(|path| {
+                path.ellipse(Elliptical {
+                    center: Point::new(x.at, y.at),
+                    radii: Vector::new(radius * (1.0 + long), radius * (1.0 - long * 0.55)),
+                    rotation: Radians(y.speed.atan2(x.speed)),
+                    start_angle: Radians(0.0),
+                    end_angle: Radians(TAU),
+                });
+            });
+            frame.fill(&bead, self.accent.scale_alpha(0.26 * motion.lit.at.min(1.0)));
+            let rim = Stroke::default().with_color(self.accent.scale_alpha(motion.lit.at.min(1.0))).with_width(1.6);
+            frame.stroke(&bead, rim);
+        }
         for bubble in self.bubbles(motion, bounds.size()) {
-            let touched = motion.hover == Some(bubble.seat);
-            let first = self.searching() && bubble.seat == Seat::Hit(0);
-            let grow = if touched { spring(motion.grown) * 0.24 } else { 0.0 };
-            let size = bubble.size * (1.0 + grow + if first { 0.12 } else { 0.0 });
+            // they swell around the pointer, the nearest most
+            let away = bubble.at.distance(Point::new(motion.feel[0].at, motion.feel[1].at));
+            let swell = 0.34 * motion.near.at * (-(away / 78.0).powi(2)).exp();
+            let size = bubble.size * (1.0 + swell);
             let ball = Path::circle(bubble.at, size * 0.72);
-            let light = if touched || first { 0.2 } else { 0.08 };
-            frame.fill(&ball, self.ink.scale_alpha(light * bubble.seen));
-            let rim = if touched || first { self.accent } else { self.ink.scale_alpha(0.22) };
-            frame.stroke(&ball, Stroke::default().with_color(rim.scale_alpha(bubble.seen)).with_width(1.3));
+            frame.fill(&ball, self.ink.scale_alpha((0.08 + swell * 0.2) * bubble.seen));
+            let rim = self.ink.scale_alpha((0.22 + swell * 0.5) * bubble.seen);
+            frame.stroke(&ball, Stroke::default().with_color(rim).with_width(1.3));
             let (picture, name): (&Picture, &str) = match bubble.seat {
                 Seat::App(i) => (&self.apps[i].picture, &self.apps[i].name),
                 Seat::Hit(i) => (&self.hits[i].picture, &self.hits[i].name),
@@ -597,9 +698,20 @@ mod tests {
                 id: i.to_string(),
                 name: i.to_string(),
                 path: Default::default(),
-                picture: Picture::Pixels(cosmic::iced::widget::image::Handle::from_rgba(1, 1, vec![0; 4])),
+                picture: Picture(cosmic::iced::widget::image::Handle::from_rgba(1, 1, vec![0; 4])),
             })
             .collect()
+    }
+
+    #[test]
+    fn a_spring_rests_at_any_frame_rate() {
+        for steps in [20, 100, 600] {
+            let mut spring = Spring::default();
+            for _ in 0..steps {
+                spring.step(1.0, 1.2 / steps as f32, 21.0, 0.62);
+            }
+            assert!(spring.rests(1.0), "{steps}: {spring:?}");
+        }
     }
 
     #[test]
@@ -615,13 +727,14 @@ mod tests {
                 time: String::new(),
                 date: String::new(),
                 hint: "",
+                pace: 1.0,
                 ground: Color::BLACK,
                 ink: Color::WHITE,
                 accent: Color::WHITE,
             };
             let mut met = std::collections::HashSet::new();
             for turn in 0..count {
-                let motion = Motion { turn: turn as f32, ..Default::default() };
+                let motion = Motion { turn: Spring { at: turn as f32, speed: 0.0 }, ..Default::default() };
                 let list = orbit.bubbles(&motion, size);
                 assert!(list.len() <= SEATS + 1);
                 for bubble in list {

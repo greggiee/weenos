@@ -1,3 +1,4 @@
 enable ween-notify.path
 enable ween-notify.service
 enable ween-shell.service
+enable ween-wallpaper.service

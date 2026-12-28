@@ -11,8 +11,8 @@ for app in cosmic-comp cosmic-panel cosmic-term cosmic-store cosmic-files cosmic
 done
 install -m755 /c/target/cosmic-files/release/cosmic-files-applet $stage/usr/bin/
 install -m755 /c/target/xdg-desktop-portal-cosmic/release/xdg-desktop-portal-cosmic $stage/usr/libexec/
-install -m755 /c/target/ween/release/{ween,ween-studio} $stage/usr/bin/
-strip $stage/usr/bin/{cosmic-*,ween,ween-studio} $stage/usr/libexec/xdg-desktop-portal-cosmic 2> /dev/null || true   # the scripts among them stay
+install -m755 /c/target/ween/release/{ween,ween-studio,ween-wallpaper} $stage/usr/bin/
+strip $stage/usr/bin/{cosmic-*,ween,ween-studio,ween-wallpaper} $stage/usr/libexec/xdg-desktop-portal-cosmic 2> /dev/null || true   # the scripts among them stay
 install -m755 /c/umu-run $stage/usr/bin/umu-run
 
 install -Dm644 $src/cosmic-comp/data/keybindings.ron $stage/usr/share/cosmic/com.system76.CosmicSettings.Shortcuts/v1/defaults

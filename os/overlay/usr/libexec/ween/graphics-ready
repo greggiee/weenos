@@ -1,0 +1,12 @@
+#!/bin/bash
+# The boot picture stays until every graphics card has its driver, so that the login screen does
+# not begin on the firmware's display. Gives up after six seconds.
+for ((i = 0; i < 60; i++)); do
+    missing=0
+    for card in /sys/bus/pci/devices/*; do
+        [[ $(< "$card/class") == 0x03* ]] || continue
+        compgen -G "$card/drm/card*" > /dev/null || compgen -G "$card/virtio*/drm/card*" > /dev/null || missing=1
+    done
+    ((missing)) || exit 0
+    sleep 0.1
+done

@@ -1,26 +1,34 @@
-## Ween OS 1.3.0
+## Ween OS 1.4.0
 
-A Ween Center **Frissítések** oldalán válaszd a **Frissítések keresése**, majd a **Minden frissítése** gombot. A frissítés az indítóképernyőt is előkészíti, így néhány percig tarthat. Várd meg a végét, majd indítsd újra a gépet.
+A Ween Center **Frissítések** oldalán válaszd a **Frissítések keresése**, majd a **Minden frissítése** gombot, utána indítsd újra a gépet. A frissítés az indítóképet is újraépíti, ezért néhány percig tarthat.
 
-### Asztal és profilkép
+### Élő háttérkép és az asztal hangja
 
-- **Ween Center → Asztal → GNOME · Liquid Glass dokk**. Vidd az egeret a képernyő aljára, és előcsúszik a dokk. A kapcsoló állapotát a rendszer megjegyzi. A szokásos GNOME-elrendezésnél a frissítés bekapcsolja, az egyedileg összeállított panelsort meghagyja.
-- **Ween Center → Kezdőlap → Profilkép kiválasztása**. A rendszer a kép közepét vágja körbe. A bejelentkezésnél és a zárolás feloldásakor is a fiókképet használja. A támogatott formátumok PNG, JPEG és WebP, a felső határ 24 MiB. A kép eltávolítása az eredeti fájlt érintetlenül hagyja.
+- **Ween Center → Háttérkép és hang**: kép, videó (mp4, mkv, webm…) vagy GIF is lehet a háttér, illetve egy mappa váltakozó képei.
+- Behozáskor a film a monitor méretére és a választott képkockaszámra (24, 30 vagy 60) alakul át. Lejátszáskor a videokártya bontja ki, a kép másolás nélkül kerül a képernyőre. AMD és Intel kártyán ez hardveresen megy, máshol a processzor végzi.
+- Játék közben, teljes méretű ablak mögött, kikapcsolt képernyőnél és akkumulátoron a film megáll. Kérhető, hogy bármilyen ablak mögött pihenjen.
+- Az asztalon szólhat a film saját hangja vagy a saját zenéd (mp3, flac, ogg…), folyamatosan ismételve. Alapból elhalkul, amint ablakot használsz, vagy más lejátszó szól.
 
-### Fortnite és Easy Anti-Cheat
+### Folyékony üveg és animációk
 
-A 209-es hiba szövege „Easy Anti-Cheat service required”. A Ween Center mostantól a Linux-szolgáltatás fogadócsatornáját is ellenőrzi. Ez a játék bezárása után is aktív maradhat.
+- A Ween mód menüje a cseppből nő ki, és abba folyik vissza. Az üvegen hullám fut végig kattintáskor, a peremén fény követi az egeret.
+- Új ablakhatások: Folyékony, Fodrozódás, Örvény, Átfordulás, kicsinyítéshez Lefolyás. Az **Animációk** oldal hangulatgombjai egyszerre állítanak be mindent.
+- A menü és a csepp rajzolását a videokártya végzi, a monitor saját frissítésével.
+- **Asztal → Letálcázott ablakok az alkalmazások mellett**: kikapcsolva a kicsinyített ablakok nem foglalnak helyet a dokk végén.
+- A GNOME-áttekintésben a kicsinyített ablakok is megjelennek, a dokkja pedig jelöli a futó programokat.
 
-1. Zárd be a Fortnite-ot és az Epic Games Launchert.
-2. A **Ween Center → Játékok** oldalon válaszd az **Easy Anti-Cheat telepítése vagy javítása** gombot.
-3. Ha jóváhagyod, a Ween OS az Epic kiszolgálójáról HTTPS-en letölti az [Easy Anti-Cheat linuxos telepítőjét](https://www.easy.ac/support/articles#linux-setup), és rendszergazdai jogosultsággal futtatja. Ez külön választható lépés. A rendszerfrissítés önmagában nem telepíti az EAC-t.
-4. A sikeres telepítés után nyisd meg újra az Epicet és a játékot. Ha a 209-es hiba megmarad, ellenőrizd a szolgáltatást a `systemctl status easyanticheat_eos.socket` paranccsal.
+### Naptár, jegyzet, aktív sarok
 
-A helyi ellenőrzés a gépet és a szolgáltatást vizsgálja. Az [Epic Linux-bétájában](https://onlineservices.epicgames.com/news/eac-linux-v2-brings-fortnite-to-linux-in-beta) a tényleges játékhoz az Epic ellenőrzésén is át kell menni. Az 1.3.0-t élő Fortnite-meccsben még nem teszteltük.
+- **Ween Center → Naptár**: a Google Naptár az iCal formátumú titkos címével köthető össze. Csak olvas, a jelszavadat nem kéri. Az események az asztalra tehetők, és kezdés előtt értesítés jön. Outlook-, iCloud- és Nextcloud-címmel is működik.
+- Új widgetek: Következő események, Jegyzet.
+- **Asztal → Aktív sarok**: a bal felső sarok megnyitja a menüt vagy az áttekintést.
+
+### Programok indítása
+
+- A fogaskerék ikonú Linux-programok dupla kattintásra indulnak. Az első alkalommal a rendszer megkérdezi, mit tegyen velük.
 
 ### Indítás
 
-- A helyi bejelentkezés párhuzamosan indulhat a hálózattal. A távoli fájlrendszereket és a felhasználói könyvtárat továbbra is megvárja.
-- A Ween indítóképernyő az aktuális kijelzőmérethez igazítja az emblémát és a mozgó fénycsíkot. Ha saját Plymouth-témát állítottál be, az marad aktív. Ha az új indítókép elkészítése sikertelen, megmarad az előző. A létrehozást a `sudo /usr/libexec/ween/boot-theme` paranccsal ismételheted meg.
-- Ha indításkor sokáig vársz, a `journalctl -b -k -g 'not accepting address|unable to enumerate'` paranccsal kereshetsz USB-hibát. Először próbáld ki a gépet a felesleges USB-eszközök nélkül. A rendszerindítás előtti firmware-ellenőrzés idejét a Ween OS nem tudja lerövidíteni.
-- Visszatérő USB-hiba esetén a **Ween Center → Illesztőprogramok → Gyorsabb USB-indítás kipróbálása** kihagyja az alternatív USB-felismerési eljárást a korai indítás során. A funkció alapból ki van kapcsolva. Csak a jelenlegi alapértelmezett kernel bejegyzését módosítja, és csak belső meghajtón, másik indítási lehetőség mellett érhető el. Egyes billentyűzetek vagy meghajtók így kimaradhatnak a korai felismerésből. Újraindítás után ugyanitt a **Normál USB-indítás visszaállítása** gombbal vonhatod vissza. Ha kell, válassz másik kernelt az indítómenüben. A normál felismerés a rendszer elindulása után visszakapcsol a később csatlakoztatott eszközökhöz.
+- Az indítóképernyő megvárja a videokártya meghajtóját, így nem jelenik meg a szürke képernyő a három ponttal.
+- Ha egy hibás USB-eszköz tartja fel az indulást, a rendszer ezt felismeri, és a következő indításkor kihagyja a lassú második próbálkozást. A döntést az **Illesztőprogramok** oldalon bármikor megváltoztathatod.
+- Kikerült a Wi-Fi-csatlakozást késleltető címcsere.

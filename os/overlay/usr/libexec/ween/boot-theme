@@ -16,17 +16,18 @@ current=/boot/initramfs-$kernel.img
 umask 077
 dir=$(mktemp -d /boot/.ween.XXXXXXXX)
 trap 'rm -rf -- "$dir"' EXIT
-# On systems with a working early framebuffer the 8s device timeout can
-# leave a blank screen. Preserve explicitly configured timeouts and themes.
+# The logo comes on the firmware's display at once. Without this Plymouth waits for the graphics
+# driver and falls back to three dots of text. It also keeps the large drivers out of the boot
+# image. Themes and settings of somebody's own are left alone.
 conf=/etc/plymouth/plymouthd.conf
 if [[ -f $conf && ! -L $conf && -d /sys/module/simpledrm ]] &&
-    grep -qx 'Theme=ween' "$conf" && ! grep -Eq '^[[:space:]]*DeviceTimeout[[:space:]]*=' "$conf"; then
-    sed -i '/^Theme=ween$/a DeviceTimeout=1' "$conf"
+    grep -qx 'Theme=ween' "$conf" && ! grep -Eq '^[[:space:]]*UseSimpledrm[[:space:]]*=' "$conf"; then
+    sed -i -e '/^DeviceTimeout=1$/d' -e '/^Theme=ween$/a UseSimpledrm=1' "$conf"
 fi
 image=$dir/boot.img
 dracut --force --add plymouth --kver "$kernel" "$image"
 lsinitrd "$image" > "$dir/list"
-for item in '/init$| init($| ->)' 'plymouth/script\.so$' 'themes/ween/ween\.script$' 'themes/ween/mark\.png$' 'themes/ween/comet\.png$'; do
+for item in '/init$| init($| ->)' 'plymouth/script\.so$' 'themes/ween/ween\.script$' 'themes/ween/mark\.png$' 'themes/ween/comet\.png$' 'systemd-udevd\.service\.d/ween\.conf$'; do
     grep -Eq "$item" "$dir/list" || { echo "Incomplete boot image, keeping $current ($item)" >&2; exit 1; }
 done
 chmod --reference="$current" "$image"

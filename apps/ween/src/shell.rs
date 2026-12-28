@@ -2,7 +2,7 @@
 //! them, and it only runs when one of them is wanted.
 
 use std::{
-    os::unix::net::UnixDatagram,
+    os::unix::{net::UnixDatagram, process::CommandExt},
     path::PathBuf,
     sync::atomic::Ordering::Relaxed,
     time::{Duration, Instant},
@@ -18,7 +18,7 @@ use cosmic::{
         futures::{SinkExt, channel::mpsc},
         keyboard::{self, Key, key::Named},
         mouse,
-        platform_specific::shell::commands::activation,
+        platform_specific::shell::commands::{activation, layer_surface::set_keyboard_interactivity},
         runtime::platform_specific::wayland::{
             CornerRadius,
             layer_surface::{IcedMargin, IcedOutput, SctkLayerSurfaceSettings},
@@ -35,6 +35,7 @@ use cosmic::cctk::{
 };
 
 use crate::{
+    agenda,
     finder::{self, Answer, App, Ask, Hit},
     look::{self, Kind, Opens, Shell, Widget},
     orbit::{DISC, RESTING, Touch},
@@ -43,6 +44,11 @@ use crate::{
     weather::{self, Weather},
     widgets,
 };
+
+fn note() -> PathBuf {
+    let data = std::env::var_os("XDG_DATA_HOME").map(PathBuf::from).unwrap_or_else(|| crate::home().join(".local/share"));
+    data.join("ween/note.txt")
+}
 
 fn socket() -> PathBuf {
     let folder = std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from).unwrap_or_else(std::env::temp_dir);
@@ -86,9 +92,15 @@ pub fn run(menu: bool) -> Result<(), String> {
     if tell("hello") {
         return Err("ween shell: already running".into());
     }
-    system::draw_with(true);
+    system::draw_with(!lively(&Shell::load()));
     let settings = Settings::default().no_main_window(true).exit_on_close(false).transparent(true);
     cosmic::app::run::<Desk>(settings, menu).map_err(|err| err.to_string())
+}
+
+/// The Orbit and the drop move all the time and are drawn by the graphics card, the rest is not
+/// worth a hundred megabytes of driver.
+fn lively(shell: &Shell) -> bool {
+    shell.drop || shell.opens == Opens::Orbit
 }
 
 #[derive(Clone, Debug)]
@@ -98,8 +110,13 @@ pub enum Message {
     Track(Option<Track>),
     Search(Answer),
     Tick,
-    Grow,
+    /// Asks for the open windows again
+    Windows,
+    /// The menu has faded away
+    Gone(window::Id),
     Weather(Option<Weather>),
+    Agenda(Vec<agenda::Calendar>),
+    Note(cosmic::iced::widget::text_editor::Action),
     Output(OutputEvent, WlOutput),
     Unfocused(window::Id),
     Orbit(Touch),
@@ -140,29 +157,55 @@ pub struct Desk {
     pub pinned: Vec<String>,
     pub track: Option<Track>,
     menu: Option<(window::Id, Opens)>,
+    /// On its way out, the compositor still draws it for a moment.
+    leaving: Option<(window::Id, Opens)>,
+    /// How fast things move here, as chosen in Ween Center.
+    pub pace: f32,
     /// The apps below the overview.
     dash: Option<window::Id>,
     closed: Option<Instant>,
     pub query: String,
     pub hits: Vec<Hit>,
+    /// How often the search was asked for windows in vain.
+    tries: u8,
+    /// Open windows, as the search knew them last.
+    pub windows: Vec<Hit>,
     /// The app whose extra buttons are open in the start menu.
     pub aside: Option<usize>,
     ask: Option<mpsc::Sender<Ask>>,
     drop: Option<window::Id>,
     pub drop_wide: f32,
-    hovered: bool,
     placed: Vec<(window::Id, usize)>,
     drag: Option<Drag>,
     pub now: jiff::Zoned,
     pub load: system::Load,
     pub weather: Option<Weather>,
     weather_at: Option<Instant>,
+    calendars: Vec<agenda::Calendar>,
+    calendars_at: Option<Instant>,
+    /// The next weeks out of them, and what the user has been told about.
+    pub agenda: Vec<agenda::Entry>,
+    /// Days on which something happens, for the calendar.
+    pub marked: Vec<jiff::civil::Date>,
+    reminded: Vec<agenda::Entry>,
+    /// What stands on the note, and since when it has not been saved.
+    pub note: cosmic::iced::widget::text_editor::Content,
+    note_changed: bool,
+    corner: Option<window::Id>,
     open_at_start: bool,
 }
 
 pub const SEARCH: &str = "ween-start-search";
 pub const FACE: f32 = 68.0;
 const DROP_WIDE: f32 = 470.0;
+
+/// From this pace on nothing moves at all.
+pub const STILL: f32 = 50.0;
+
+fn pace() -> f32 {
+    let glass = look::Glass::load();
+    if glass.popups { glass.speed.clamp(0.25, 4.0) } else { STILL }
+}
 
 fn action(action: cosmic::surface::Action<Message>) -> Task<Message> {
     cosmic::task::message(cosmic::Action::Surface(action))
@@ -188,6 +231,10 @@ pub fn size_of(widget: &Widget) -> (u32, u32) {
         (Kind::System, true) => (400, 180),
         (Kind::Weather, false) => (260, 130),
         (Kind::Weather, true) => (380, 210),
+        (Kind::Agenda, false) => (300, 170),
+        (Kind::Agenda, true) => (360, 350),
+        (Kind::Notes, false) => (260, 260),
+        (Kind::Notes, true) => (420, 420),
     }
 }
 
@@ -225,6 +272,8 @@ impl Desk {
         self.hits.clear();
         self.aside = None;
         self.pinned = look::pinned();
+        self.pace = pace();
+        self.tries = 0;
         let common = SctkLayerSurfaceSettings {
             id,
             layer: Layer::Overlay,
@@ -252,7 +301,7 @@ impl Desk {
                 ..common.clone()
             };
             let dash = window::Id::unique();
-            self.dash = Some(dash);
+            let before = self.dash.replace(dash).map_or_else(Task::none, |id| action(destroy_layer_shell(id)));
             let apps = SctkLayerSurfaceSettings {
                 id: dash,
                 size: Some((Some(widgets::dash_wide(self)), Some(widgets::DASH_TALL))),
@@ -264,6 +313,7 @@ impl Desk {
             };
             let radius = theme::active().cosmic().radius_l()[0] as u32;
             Task::batch([
+                before,
                 self.layer(search, radius),
                 self.layer(apps, radius),
                 text_input::focus(cosmic::widget::Id::new(SEARCH)),
@@ -294,14 +344,45 @@ impl Desk {
         self.ask = None;
         self.hits.clear();
         self.query.clear();
-        let dash = self.dash.take().map_or_else(Task::none, |id| action(destroy_layer_shell(id)));
-        match self.menu.take() {
-            Some((id, _)) => {
-                self.closed = Some(Instant::now());
-                Task::batch([dash, action(destroy_layer_shell(id))])
-            }
-            None => Task::none(),
+        let Some((id, opens)) = self.menu.take() else { return Task::none() };
+        self.closed = Some(Instant::now());
+        self.listen();
+        if self.pace >= STILL {
+            self.leaving = Some((id, opens));
+            return self.gone(id);
         }
+        // without the keyboard the compositor lets it fade, or flow back into the drop
+        let gone = Duration::from_millis(230).div_f32(self.pace);
+        let before = self.leaving.replace((id, opens)).map_or_else(Task::none, |(id, _)| action(destroy_layer_shell(id)));
+        Task::batch([
+            before,
+            set_keyboard_interactivity(id, KeyboardInteractivity::None),
+            cosmic::task::future(async move {
+                tokio::time::sleep(gone).await;
+                Message::Gone(id)
+            }),
+        ])
+    }
+
+    fn gone(&mut self, id: window::Id) -> Task<Message> {
+        if self.leaving.is_none_or(|(old, _)| old != id) {
+            return Task::none();
+        }
+        self.leaving = None;
+        let menu = action(destroy_layer_shell(id));
+        // a new overview has a new row of apps already
+        match self.dash.filter(|_| self.menu.is_none()) {
+            Some(dash) => {
+                self.dash = None;
+                Task::batch([menu, action(destroy_layer_shell(dash))])
+            }
+            None => menu,
+        }
+    }
+
+    /// The menu grew a bit: the compositor makes it flow there.
+    fn resize(id: window::Id, wide: u32, tall: u32) -> Task<Message> {
+        cosmic::iced::platform_specific::shell::commands::layer_surface::set_size(id, Some(wide), Some(tall))
     }
 
     fn ask(&mut self, ask: Ask) {
@@ -315,6 +396,7 @@ impl Desk {
         let mut tasks: Vec<_> =
             self.placed.drain(..).map(|(id, _)| action(destroy_layer_shell(id))).collect();
         tasks.extend(self.drop.take().map(|id| action(destroy_layer_shell(id))));
+        tasks.extend(self.corner.take().map(|id| action(destroy_layer_shell(id))));
         if self.output.is_none() {
             return Task::batch(tasks);
         }
@@ -326,7 +408,10 @@ impl Desk {
             let settings = SctkLayerSurfaceSettings {
                 id,
                 layer: Layer::Bottom,
-                keyboard_interactivity: KeyboardInteractivity::None,
+                keyboard_interactivity: match widget.kind {
+                    Kind::Notes => KeyboardInteractivity::OnDemand,
+                    _ => KeyboardInteractivity::None,
+                },
                 namespace: "ween-widget".into(),
                 anchor: Anchor::TOP | Anchor::LEFT,
                 margin: self.margin(&widget),
@@ -335,6 +420,21 @@ impl Desk {
                 ..Default::default()
             };
             tasks.push(self.layer(settings, radius_of(&widget)));
+        }
+        if self.shell.corner {
+            let id = window::Id::unique();
+            self.corner = Some(id);
+            let settings = SctkLayerSurfaceSettings {
+                id,
+                layer: Layer::Top,
+                keyboard_interactivity: KeyboardInteractivity::None,
+                namespace: "ween-corner".into(),
+                anchor: Anchor::TOP | Anchor::LEFT,
+                size: Some((Some(2), Some(2))),
+                exclusive_zone: -1,
+                ..Default::default()
+            };
+            tasks.push(self.layer(settings, 0));
         }
         if self.shell.drop {
             let id = window::Id::unique();
@@ -391,6 +491,46 @@ impl Desk {
         cosmic::task::future(async move { Message::Weather(weather::read(&city).await) })
     }
 
+    fn agenda_task(&mut self) -> Task<Message> {
+        self.look_ahead();
+        let due = self.calendars_at.is_none_or(|at| at.elapsed() > Duration::from_secs(900));
+        let wanted = self.shell.remind > 0 || self.has(&[Kind::Agenda, Kind::Calendar]);
+        if !due || !wanted || RESTING.load(Relaxed) || agenda::addresses().is_empty() {
+            return Task::none();
+        }
+        self.calendars_at = Some(Instant::now());
+        cosmic::task::future(async { Message::Agenda(agenda::all().await) })
+    }
+
+    /// Says what begins soon, once.
+    fn look_ahead(&mut self) {
+        let now = &self.now;
+        self.agenda.retain(|entry| entry.end > *now);
+        self.reminded.retain(|entry| entry.end > *now);
+        let lead = jiff::SignedDuration::from_mins(self.shell.remind.into());
+        for entry in &self.agenda {
+            let ahead = entry.start.duration_since(now);
+            let soon = !entry.all_day && ahead <= lead && ahead > jiff::SignedDuration::from_mins(-1);
+            if self.shell.remind > 0 && soon && !self.reminded.contains(entry) {
+                self.reminded.push(entry.clone());
+                let about = format!("{}  {}", agenda::time(entry), entry.place);
+                system::start("notify-send", &["-a", "Ween OS", "-i", "x-office-calendar-symbolic", "--", &entry.title, about.trim()]);
+            }
+        }
+    }
+
+    fn save_note(&mut self) {
+        if std::mem::take(&mut self.note_changed)
+            && let Err(err) = std::fs::create_dir_all(note().parent().unwrap()).and_then(|()| {
+                std::fs::write(note().with_extension("new"), self.note.text())?;
+                std::fs::rename(note().with_extension("new"), note())
+            })
+        {
+            eprintln!("note: {err}");
+            self.note_changed = true;
+        }
+    }
+
     fn launch(&mut self, entry: PathBuf) -> Task<Message> {
         let token = activation::request_token(Some(Self::APP_ID.into()), None);
         let open = token.map(move |token| cosmic::Action::App(Message::Go(entry.clone(), token)));
@@ -435,21 +575,32 @@ impl Application for Desk {
             pinned: look::pinned(),
             track: None,
             menu: None,
+            leaving: None,
+            pace: pace(),
             dash: None,
             closed: None,
             query: String::new(),
             hits: Vec::new(),
+            tries: 0,
+            windows: Vec::new(),
             aside: None,
             ask: None,
             drop: None,
             drop_wide: FACE,
-            hovered: false,
             placed: Vec::new(),
             drag: None,
             now: jiff::Zoned::now(),
             load: system::Load::default(),
             weather: None,
             weather_at: None,
+            calendars: Vec::new(),
+            calendars_at: None,
+            agenda: Vec::new(),
+            marked: Vec::new(),
+            reminded: Vec::new(),
+            note: cosmic::iced::widget::text_editor::Content::with_text(&std::fs::read_to_string(note()).unwrap_or_default()),
+            note_changed: false,
+            corner: None,
             open_at_start: menu,
         };
         let apps = cosmic::task::future(async {
@@ -471,9 +622,6 @@ impl Application for Desk {
             || (self.shell.drop || self.has(&[Kind::Music])) && self.track.as_ref().is_some_and(|track| track.playing);
         let pace = if seconds { 1 } else { 10 };
         list.push(cosmic::iced::time::every(Duration::from_secs(pace)).map(|_| Message::Tick));
-        if self.drop.is_some() && self.drop_wide != self.drop_goal() {
-            list.push(cosmic::iced::time::every(Duration::from_millis(15)).map(|_| Message::Grow));
-        }
         if self.drag.is_some() {
             list.push(event::listen_with(dragged));
         }
@@ -485,16 +633,27 @@ impl Application for Desk {
             Message::Word(word) => match word.as_str() {
                 "menu" => return self.update(Message::Menu),
                 "reload" => {
+                    self.save_note();
                     let new = Shell::load();
                     if !new.needed() {
                         // as the unit is told, so that systemd does not bring it back
                         std::process::exit(0);
                     }
+                    if lively(&new) != lively(&self.shell) {
+                        // how a program draws is settled when it starts
+                        let program = std::env::current_exe().unwrap_or_else(|_| "/usr/bin/ween".into());
+                        let err = std::process::Command::new(program).arg("shell").exec();
+                        eprintln!("ween shell: {err}");
+                        std::process::exit(1);
+                    }
+                    self.pace = pace();
                     if new.city != self.shell.city {
                         self.weather_at = None;
                     }
                     self.shell = new;
-                    return Task::batch([self.rebuild(), self.weather_task()]);
+                    // the calendars may be others now
+                    (self.calendars_at, self.agenda) = (None, Vec::new());
+                    return Task::batch([self.rebuild(), self.weather_task(), self.agenda_task()]);
                 }
                 "quiet" | "loud" => {
                     RESTING.store(word == "quiet", Relaxed);
@@ -521,11 +680,25 @@ impl Application for Desk {
                     self.ask(Ask::Search(query));
                 }
                 Answer::Found(hits) => {
-                    self.hits = if self.query.is_empty() {
-                        hits.into_iter().filter(|hit| hit.window).collect()
-                    } else {
-                        hits
-                    };
+                    if !self.query.is_empty() {
+                        self.hits = hits;
+                        return Task::none();
+                    }
+                    self.hits = hits.into_iter().filter(|hit| hit.window).collect();
+                    if self.hits.is_empty() && self.tries < 10 {
+                        // the search has only just been started and does not know the windows yet
+                        self.tries += 1;
+                        return cosmic::task::future(async {
+                            tokio::time::sleep(Duration::from_millis(120)).await;
+                            Message::Windows
+                        });
+                    }
+                    let before = widgets::dash_wide(self);
+                    self.windows = self.hits.clone();
+                    let wide = widgets::dash_wide(self);
+                    if let Some(id) = self.dash.filter(|_| wide != before) {
+                        return Self::resize(id, wide, widgets::DASH_TALL);
+                    }
                 }
                 Answer::Open(path) => return self.launch(path),
                 Answer::Fill(text) => return self.update(Message::Query(text)),
@@ -536,17 +709,30 @@ impl Application for Desk {
                 if self.has(&[Kind::System]) {
                     self.load = self.load.next();
                 }
-                return self.weather_task();
+                self.save_note();
+                return Task::batch([self.weather_task(), self.agenda_task()]);
             }
-            Message::Grow => {
-                let goal = self.drop_goal();
-                let step = (goal - self.drop_wide) * 0.24;
-                self.drop_wide = if (goal - self.drop_wide).abs() < 1.5 { goal } else { self.drop_wide + step };
-                if let Some(id) = self.drop {
-                    let size = (Some(self.drop_wide as u32), Some(FACE as u32));
-                    return cosmic::iced::platform_specific::shell::commands::layer_surface::set_size(id, size.0, size.1);
+            Message::Agenda(calendars) => {
+                if calendars.is_empty() {
+                    // no network yet: try again in a minute
+                    self.calendars_at = Instant::now().checked_sub(Duration::from_secs(840));
+                } else {
+                    self.calendars = calendars;
                 }
+                let from = self.now.first_of_month().and_then(|day| day.start_of_day()).unwrap_or_else(|_| self.now.clone());
+                let to = self.now.checked_add(jiff::Span::new().days(35)).unwrap_or_else(|_| self.now.clone());
+                let all = agenda::between(&self.calendars, &from, &to);
+                self.marked = all.iter().map(|entry| entry.start.date()).collect();
+                self.agenda = all;
+                self.look_ahead();
             }
+            Message::Note(action) => {
+                self.note_changed |= action.is_edit();
+                self.note.perform(action);
+            }
+            Message::Gone(id) => return self.gone(id),
+            Message::Windows if self.query.is_empty() => self.ask(Ask::Search(String::new())),
+            Message::Windows => {}
             Message::Weather(weather) => {
                 if weather.is_none() {
                     // no network yet: try again in a minute
@@ -565,7 +751,7 @@ impl Application for Desk {
                     self.output = Some(output);
                     self.screen = size.unwrap_or(self.screen);
                     let build = self.rebuild();
-                    let weather = self.weather_task();
+                    let weather = Task::batch([self.weather_task(), self.agenda_task()]);
                     if std::mem::take(&mut self.open_at_start) {
                         return Task::batch([build, weather, self.update(Message::Menu)]);
                     }
@@ -595,6 +781,8 @@ impl Application for Desk {
                 return task;
             }
             Message::Close => return self.close_menu(),
+            // a click into the menu that is fading away
+            Message::Orbit(_) if self.menu.is_none() => {}
             Message::Orbit(touch) => match touch {
                 Touch::App(index) => {
                     if let Some(app) = self.apps.get(index) {
@@ -620,11 +808,7 @@ impl Application for Desk {
                     && grows
                 {
                     let tall = if self.query.is_empty() { widgets::SEARCH_TALL } else { widgets::FOUND_TALL };
-                    return cosmic::iced::platform_specific::shell::commands::layer_surface::set_size(
-                        id,
-                        Some(widgets::SEARCH_WIDE),
-                        Some(tall),
-                    );
+                    return Self::resize(id, widgets::SEARCH_WIDE, tall);
                 }
             }
             Message::First => {
@@ -634,7 +818,7 @@ impl Application for Desk {
                 }
             }
             Message::Pick(id) => {
-                let window = self.hits.iter().any(|hit| hit.id == id && hit.window);
+                let window = self.hits.iter().chain(&self.windows).any(|hit| hit.id == id && hit.window);
                 self.ask(Ask::Pick(id));
                 if window {
                     // the search only says when to close after it has raised the window
@@ -676,8 +860,13 @@ impl Application for Desk {
                 system::start(program, arguments);
                 return self.close_menu();
             }
-            Message::Entered(id) if self.drop == Some(id) => self.hovered = true,
-            Message::Left(id) if self.drop == Some(id) => self.hovered = false,
+            Message::Entered(id) if self.corner == Some(id) && self.menu.is_none() && !RESTING.load(Relaxed) => {
+                return self.update(Message::Menu);
+            }
+            Message::Entered(id) | Message::Left(id) if self.drop == Some(id) => {
+                self.drop_wide = if matches!(message, Message::Entered(_)) { DROP_WIDE } else { FACE };
+                return Self::resize(id, self.drop_wide as u32, FACE as u32);
+            }
             Message::Press(id) => {
                 if let Some((_, index)) = self.placed.iter().find(|(placed, _)| *placed == id) {
                     let margin = self.margin(&self.shell.widgets[*index]);
@@ -717,9 +906,7 @@ impl Application for Desk {
     }
 
     fn view_window(&self, id: window::Id) -> Element<'_, Message> {
-        if let Some((menu, opens)) = self.menu
-            && menu == id
-        {
+        if let Some((_, opens)) = [self.menu, self.leaving].into_iter().flatten().find(|(menu, _)| *menu == id) {
             return match opens {
                 Opens::Orbit => widgets::orbit(self),
                 Opens::Overview => widgets::search(self),
@@ -740,12 +927,6 @@ impl Application for Desk {
 
     fn style(&self) -> Option<cosmic::iced::theme::Style> {
         Some(cosmic::applet::style())
-    }
-}
-
-impl Desk {
-    fn drop_goal(&self) -> f32 {
-        if self.hovered { DROP_WIDE } else { FACE }
     }
 }
 

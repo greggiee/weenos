@@ -11,13 +11,14 @@ use cosmic::{
 
 
 /// How this program draws; the programs that it starts must not inherit that.
-const DRAWING: [&str; 2] = ["ICED_BACKEND", "WGPU_BACKEND"];
+const DRAWING: [&str; 3] = ["ICED_BACKEND", "WGPU_BACKEND", "ICED_PRESENT_MODE"];
 
 /// Small things are drawn by the processor: no graphics driver to load, a hundred megabytes less.
 /// Large ones by the graphics card, but only through Vulkan: with OpenGL the toolkit shows just the
 /// last of several drawings. Without real Vulkan it falls back to the processor by itself.
+/// Nothing waits for the screen in there: the next picture is asked for when the last one was shown.
 pub fn draw_with(processor: bool) {
-    let wanted = if processor { ["tiny-skia", ""] } else { ["", "vulkan"] };
+    let wanted = if processor { ["tiny-skia", "", ""] } else { ["", "vulkan", "no_vsync"] };
     for (name, value) in DRAWING.into_iter().zip(wanted) {
         if !value.is_empty() && std::env::var_os(name).is_none() {
             // SAFETY: called first thing, nothing else runs yet

@@ -1,12 +1,14 @@
 [Unit]
-Description=Restore normal USB detection for devices attached after startup
-ConditionKernelCommandLine=ween.usbfast=1
+Description=Normal USB detection again after the start, and a faster start where a device was slow
 ConditionPathExists=/sys/module/usbcore/parameters/use_both_schemes
 After=systemd-udev-trigger.service
 
 [Service]
 Type=oneshot
 ExecStart=/usr/bin/sh -c 'echo Y > /sys/module/usbcore/parameters/use_both_schemes'
+ExecStart=-/usr/libexec/ween/usb-boot auto
+Nice=19
+IOSchedulingClass=idle
 
 [Install]
 WantedBy=multi-user.target

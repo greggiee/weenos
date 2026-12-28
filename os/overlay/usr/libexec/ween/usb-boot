@@ -1,29 +1,35 @@
 #!/bin/bash
-# Change only this machine's default Fedora BLS entry. Never write ALL,
-# the previous system, a live image, or /etc/kernel/cmdline.
+# Leaves out the slow second way of asking USB devices while the system starts.
+# usb-boot        switches it on or off, for the next start
+# usb-boot auto   switches it on when a broken device cost this start its time
 set -euo pipefail
 export PATH=/usr/sbin:/usr/bin LC_ALL=C
-die() { echo "$1" >&2; exit 1; }
-[[ $EUID == 0 && $# == 0 ]] || exit 64
-id="$(cat /etc/machine-id)-$(uname -r)"
-info=$(grubby --info=DEFAULT)
-grep -Fxq "id=\"$id\"" <<< "$info" || die 'Boot the current default kernel first.'
-[[ $info != *ween.saved* && ! -e /run/initramfs/live ]] || die 'Saved or live system.'
-args='usbcore.use_both_schemes=0 ween.usbfast=1'
-if grep -qw 'ween\.usbfast=1' /proc/cmdline; then
-    [[ $info == *ween.usbfast=1* ]] || die 'Restart first.'
-    grubby --update-kernel=DEFAULT --remove-args="$args"
-    after=$(grubby --info=DEFAULT)
-    [[ $after != *ween.usbfast=1* ]] || die 'Cannot restore USB settings.'
-else
-    [[ $info != *usbcore.use_both_schemes=* && $info != *usbcore.old_scheme_first=* ]] || die 'Custom USB settings or pending reboot.'
-    root=$(findmnt -no SOURCE / | cut -d '[' -f 1)
-    transport=$(lsblk -srno TRAN "$root")
-    [[ -n $transport && $transport != *usb* ]] || die 'Use an internal drive.'
-    # Keep a way back with standard USB enumeration.
-    all=$(grubby --info=ALL)
-    awk -v current="id=\"$id\"" '/^args=/{safe=($0 !~ /usbcore.use_both_schemes=0/)} /^id=/ && $0!=current && safe {ok=1} END{exit !ok}' <<< "$all" || die 'No fallback kernel.'
-    grubby --update-kernel=DEFAULT --args="$args"
-    after=$(grubby --info=DEFAULT)
-    [[ $after == *ween.usbfast=1* && $after == *usbcore.use_both_schemes=0* ]] || die 'Cannot configure USB startup.'
-fi
+[[ $EUID == 0 ]] || exit 64
+fast=/etc/ween/usb-fast normal=/etc/ween/usb-normal
+[[ ! -e /run/initramfs/live ]] || exit 0
+mkdir -p /etc/ween
+case ${1-} in
+auto)
+    # somebody's own choice counts
+    [[ ! -e $fast && ! -e $normal ]] || exit 0
+    # ten seconds without an answer, and no device at the end of it
+    log=$(journalctl -kb --no-pager -o short-monotonic | awk '{sub(/^\[ */, "")} $1 + 0 < 90')
+    grep -q 'usb .*device not accepting address' <<< "$log" && grep -q 'unable to enumerate USB device' <<< "$log" || exit 0
+    touch "$fast"
+    ;;
+'')
+    if [[ -e $fast ]]; then
+        rm "$fast"
+        touch "$normal"
+    else
+        rm -f "$normal"
+        touch "$fast"
+    fi
+    # 1.3 did this with boot options
+    if grep -qw 'ween\.usbfast=1' /proc/cmdline; then
+        grubby --update-kernel=ALL --remove-args='usbcore.use_both_schemes=0 ween.usbfast=1'
+    fi
+    ;;
+*) exit 64 ;;
+esac
+[[ -n ${WEEN_NO_IMAGE-} ]] || /usr/libexec/ween/boot-theme

@@ -18,7 +18,7 @@ cp $sys/initrd.img $iso/images/initrd.img
 ln /c/root.erofs $iso/LiveOS/squashfs.img
 
 # --- boot menu
-common="quiet rhgb root=live:CDLABEL=$label rd.live.image lockdown=integrity intel_iommu=on iommu.passthrough=0"
+common="quiet rhgb root=live:CDLABEL=$label rd.live.image lockdown=integrity intel_iommu=on iommu.passthrough=0 sysctl.kernel.kexec_load_disabled=1 usbcore.use_both_schemes=0"
 entry() { # title, more arguments
     printf 'menuentry "%s" --class ween {\n\tlinux ($root)/images/vmlinuz %s %s\n\tinitrd ($root)/images/initrd.img\n}\n' "$1" "$common" "$2"
 }

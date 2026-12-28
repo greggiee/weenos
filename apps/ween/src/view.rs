@@ -21,6 +21,7 @@ use crate::{
     parts::{card, tile, tiles, title},
     system::{self, Maker, Saved},
     text::t,
+    wallpaper::{Fit, Live, Rests, Sound},
 };
 
 type View<'a> = Element<'a, Message>;
@@ -33,8 +34,10 @@ pub fn page(app: &Center) -> View<'_> {
         _ if app.single => apps(app),
         Page::Home => home(app),
         Page::Looks => looks(app),
+        Page::Wallpaper => wallpaper(app),
         Page::Layouts => layouts(app),
         Page::Widgets => widgets(app),
+        Page::Calendar => calendar(app),
         Page::Glass => glass(app),
         Page::Motion => motion(app),
         Page::Cursor => cursor(app),
@@ -259,6 +262,156 @@ fn looks(app: &Center) -> View<'_> {
     .into()
 }
 
+fn choice<'a, T: Copy + PartialEq + 'static>(now: T, all: &[(T, &'static str)], set: impl Fn(T) -> Message + 'a) -> View<'a> {
+    let buttons = all.iter().map(|(value, name)| {
+        let button = if now == *value { button::suggested(t(name)) } else { button::standard(t(name)) };
+        button.on_press(set(*value)).into()
+    });
+    widget::row::with_children(buttons.collect::<Vec<_>>()).spacing(8).wrap().into()
+}
+
+fn wallpaper(app: &Center) -> View<'_> {
+    let live = &app.live;
+    let with = |change: fn(&mut Live)| {
+        let mut new = live.clone();
+        change(&mut new);
+        Message::KeepLive(new)
+    };
+    let picture = |handle: image::Handle| {
+        widget::image(handle).width(224).height(126).content_fit(ContentFit::Cover).border_radius([12.0; 4])
+    };
+    let here = |path: &str| app.wall.as_deref() == Some(path);
+    let mut own: Vec<View<'_>> = Vec::new();
+    for (index, (one, thumb)) in app.walls.iter().enumerate() {
+        let mut name = widget::row::with_capacity(4).spacing(6).align_y(Alignment::Center);
+        if one.film.is_some() {
+            name = name.push(icon::from_name("media-playback-start-symbolic").size(14));
+        }
+        if one.sound {
+            name = name.push(icon::from_name("audio-volume-high-symbolic").size(14));
+        }
+        let name = name.push(text::body(one.name.clone()).width(Length::Fill).wrapping(cosmic::iced::widget::text::Wrapping::None)).push(
+            button::icon(icon::from_name("user-trash-symbolic").size(16)).on_press(Message::ForgetWall(index)),
+        );
+        let column = widget::column::with_children(vec![picture(thumb.clone()).into(), name.into()]).spacing(4).width(224);
+        own.push(tile(column, one.still.to_str().is_some_and(here), Message::OwnWall(index)));
+    }
+    let ours = LOOKS.iter().enumerate().map(|(index, look)| {
+        let path = format!("{}/{}.jpg", look::WALLPAPERS, look.id);
+        tile(picture(THUMBS[index].clone()), here(&path), Message::Wall(path))
+    });
+    let busy = app.job.is_some();
+    let mut column = vec![
+        title(t("Wallpaper and sound"), t("Pictures, videos and GIFs. The graphics card plays them, and they stand still whenever nobody can see them.")),
+        widget::row::with_children(vec![
+            button::suggested(t("Choose a picture, video or GIF")).on_press_maybe((!busy).then_some(Message::ChooseWall)).into(),
+            button::standard(t("A folder that takes turns")).on_press(Message::ChooseFolder).into(),
+        ])
+        .spacing(10)
+        .into(),
+    ];
+    if app.job == Some(Job::Wallpaper) {
+        column.push(text::body(t("The film is being prepared so that it costs as little as possible later…")).into());
+    }
+    if !own.is_empty() {
+        column.extend([text::title4(t("Your own")).into(), tiles(own)]);
+    }
+    column.extend([text::title4("Ween OS").into(), tiles(ours.collect())]);
+
+    let set = |change: fn(&mut Live, usize)| {
+        let live = live.clone();
+        move |value: usize| {
+            let mut new = live.clone();
+            change(&mut new, value);
+            Message::KeepLive(new)
+        }
+    };
+    let fits = [(Fit::Zoom, "Fill"), (Fit::Fit, "Whole"), (Fit::Stretch, "Stretch")];
+    let now = live.clone();
+    let mut pictures = settings::section().title(t("Picture")).add(
+        settings::item::builder(t("Size on the screen")).control(choice(live.fit, &fits, move |fit| Message::KeepLive(Live { fit, ..now.clone() }))),
+    );
+    if app.wall.as_deref().is_some_and(|wall| std::path::Path::new(wall).is_dir()) {
+        pictures = pictures.add(settings::item::builder(t("Next picture after")).control(choice(
+            live.every as usize,
+            &[(300, "5 minutes"), (1800, "30 minutes"), (3600, "1 hour"), (86400, "1 day")],
+            set(|live, every| live.every = every as u64),
+        )));
+    }
+    let now = live.clone();
+    let rests = [(Rests::Covered, "Behind full windows"), (Rests::Window, "Behind any window")];
+    pictures = pictures
+        .add(
+            settings::item::builder(t("Moving wallpapers rest"))
+                .description(t("In games they always do, and they use nothing then."))
+                .control(choice(live.rests, &rests, move |rests| Message::KeepLive(Live { rests, ..now.clone() }))),
+        )
+        .add(
+            settings::item::builder(t("Pictures a second of new films"))
+                .description(t("Less is cooler and quieter, more is smoother."))
+                .control(choice(
+                    live.rate as usize,
+                    &[(24, "24"), (30, "30"), (60, "60")],
+                    set(|live, rate| live.rate = rate as u32),
+                )),
+        )
+        .add(settings::item::builder(t("Move on battery too")).toggler(live.battery, {
+            let live = live.clone();
+            move |battery| Message::KeepLive(Live { battery, ..live.clone() })
+        }));
+    column.push(pictures.into());
+
+    let kinds = [(Sound::Off, "Silence"), (Sound::Film, "Sound of the film"), (Sound::Music, "My music")];
+    let now = live.clone();
+    let mut sound = settings::section().title(t("Sound of the desktop")).add(
+        widget::column::with_children(vec![
+            text::body(t("While you are on the desktop, play")).into(),
+            choice(live.sound, &kinds, move |sound| {
+                // music without a file would stay silent
+                if sound == Sound::Music && now.music.is_empty() { Message::ChooseMusic } else { Message::KeepLive(Live { sound, ..now.clone() }) }
+            }),
+        ])
+        .spacing(10),
+    );
+    if live.sound == Sound::Film && !app.walls.iter().any(|(one, _)| one.sound && one.film == live.film) {
+        sound = sound.add(text::caption(t("This wallpaper has no sound of its own.")));
+    }
+    if live.sound == Sound::Music {
+        let names: Vec<_> = live.music.iter().filter_map(|song| song.file_stem()).map(|name| name.to_string_lossy()).collect();
+        sound = sound.add(
+            settings::item::builder(t("Songs, over and over"))
+                .description(names.join(" · "))
+                .control(button::standard(t("Choose music")).on_press(Message::ChooseMusic)),
+        );
+    }
+    if live.sound != Sound::Off {
+        let (moving, done) = (live.clone(), with(|_| {}));
+        sound = sound
+            .add(
+                settings::item::builder(t("Volume")).description(format!("{:.0}%", live.volume * 100.0)).control(
+                    widget::slider(0.0..=1.0, live.volume, move |volume: f32| Message::Live(Live { volume, ..moving.clone() }))
+                        .step(0.01_f32)
+                        .on_release(done)
+                        .width(280),
+                ),
+            )
+            .add(
+                settings::item::builder(t("Only on the empty desktop"))
+                    .description(t("It fades out as soon as you use a window."))
+                    .toggler(live.desktop_only, {
+                        let live = live.clone();
+                        move |desktop_only| Message::KeepLive(Live { desktop_only, ..live.clone() })
+                    }),
+            )
+            .add(settings::item::builder(t("Silent while another player plays")).toggler(live.polite, {
+                let live = live.clone();
+                move |polite| Message::KeepLive(Live { polite, ..live.clone() })
+            }));
+    }
+    column.push(sound.into());
+    widget::column::with_children(column).spacing(20).into()
+}
+
 /// The desktops to choose from; the first four are the main ones.
 fn desks(app: &Center) -> Vec<View<'_>> {
     let look = current_look(app);
@@ -302,6 +455,11 @@ fn layouts(app: &Center) -> View<'_> {
                 .toggler(look::gnome_dock(), Message::GnomeDock),
         )
         .add(
+            settings::item::builder(t("Minimised windows beside the apps"))
+                .description(t("Off: they only wait behind the icon of their app, the dock stays short."))
+                .toggler(look::minimised_apart(), Message::Minimised),
+        )
+        .add(
             widget::column::with_children(vec![
                 text::body(t("The Super key and the Ween button open")).into(),
                 opens.into(),
@@ -312,6 +470,11 @@ fn layouts(app: &Center) -> View<'_> {
             settings::item::builder(t("Living drop"))
                 .description(t("Time, music and your favourite apps in one drop at the bottom. The wheel sets the volume."))
                 .toggler(app.shell.drop, Message::Drop),
+        )
+        .add(
+            settings::item::builder(t("Active corner"))
+                .description(t("Push the pointer into the top left corner to open the same."))
+                .toggler(app.shell.corner, Message::Corner),
         )
         .add(
             settings::item::builder(t("Icons on the desktop")).toggler(icons.show_content, move |show_content| {
@@ -364,6 +527,8 @@ fn widgets(app: &Center) -> View<'_> {
         look::Kind::Sound => "multimedia-equalizer-symbolic",
         look::Kind::System => "utilities-system-monitor-symbolic",
         look::Kind::Weather => "weather-few-clouds-symbolic",
+        look::Kind::Agenda => "x-office-calendar-symbolic",
+        look::Kind::Notes => "accessories-text-editor-symbolic",
     };
     let list = KINDS
         .iter()
@@ -417,6 +582,74 @@ fn widgets(app: &Center) -> View<'_> {
                 )
                 .into(),
         );
+    }
+    widget::column::with_children(column).spacing(20).into()
+}
+
+fn calendar(app: &Center) -> View<'_> {
+    let free = app.job.is_none();
+    let web = |name: &'static str, address: &'static str| button::link(t(name)).on_press(Message::Web(address));
+    let steps = widget::column::with_children(vec![
+        text::body(t("1. Open the settings of Google Calendar and choose your calendar on the left.")).into(),
+        web("Settings of Google Calendar", "https://calendar.google.com/calendar/u/0/r/settings").into(),
+        text::body(t("2. Copy the “Secret address in iCal format” at the bottom of the page.")).into(),
+        text::body(t("3. Paste it here. You sign in only at Google, Ween never sees your password.")).into(),
+        widget::row::with_children(vec![
+            widget::text_input("https://calendar.google.com/calendar/ical/…/basic.ics", app.address.clone())
+                .password()
+                .on_input(Message::Address)
+                .on_submit(|_| Message::Connect)
+                .width(Length::Fill)
+                .into(),
+            button::suggested(t("Connect")).on_press_maybe((free && !app.address.is_empty()).then_some(Message::Connect)).into(),
+        ])
+        .spacing(10)
+        .into(),
+        text::caption(t("Addresses of Outlook, iCloud and Nextcloud work as well. Whoever knows the address can read the calendar, so keep it to yourself.")).into(),
+    ])
+    .spacing(10);
+    let mut column = vec![
+        title(t("Calendar"), t("Your events on the desktop, with a reminder before they begin.")),
+        settings::section().title("Google").add(steps).into(),
+    ];
+    if !app.calendars.is_empty() {
+        let mut list = settings::section().title(t("Connected"));
+        for (index, address) in app.calendars.iter().enumerate() {
+            let name = app.calendar_names.get(index).filter(|name| !name.is_empty());
+            // the address itself is a secret
+            let place = address.split('/').nth(2).unwrap_or_default().to_string();
+            list = list.add(
+                widget::row::with_children(vec![
+                    icon::from_name("x-office-calendar-symbolic").size(20).icon().into(),
+                    text::body(name.cloned().unwrap_or(place)).width(Length::Fill).into(),
+                    button::destructive(t("Remove")).on_press(Message::Disconnect(index)).into(),
+                ])
+                .spacing(12)
+                .align_y(Alignment::Center),
+            );
+        }
+        let shown = app.shell.widgets.iter().any(|one| one.kind == look::Kind::Agenda);
+        let times = [(0, "Never"), (5, "5 minutes"), (10, "10 minutes"), (30, "30 minutes"), (60, "1 hour")];
+        list = list.add(settings::item::builder(t("Remind me before an event")).control(choice(app.shell.remind, &times, Message::Remind)));
+        if !shown {
+            list = list.add(
+                settings::item::builder(t("Next events on the desktop"))
+                    .control(button::standard(t("Put it there")).on_press(Message::Widget(look::Kind::Agenda))),
+            );
+        }
+        column.push(list.into());
+        let mut next = settings::section().title(t("Next events"));
+        for entry in app.agenda.iter().take(12) {
+            let day = format!("{} {}.  {}", t(crate::widgets::MONTHS[entry.start.month() as usize - 1]), entry.start.day(), crate::agenda::time(entry));
+            next = next.add(settings::item::builder(entry.title.clone()).description(entry.place.clone()).control(text::body(day.trim().to_string())));
+        }
+        if app.agenda.is_empty() {
+            next = next.add(text::body(t(if free { "Nothing in the next weeks" } else { "Looking into it…" })));
+        }
+        column.extend([
+            next.into(),
+            web("New event in Google Calendar", "https://calendar.google.com/calendar/u/0/r/eventedit").into(),
+        ]);
     }
     widget::column::with_children(column).spacing(20).into()
 }
@@ -483,6 +716,8 @@ fn glass(app: &Center) -> View<'_> {
         .add(percent("Width of the edge", now.rim, 60.0, move |v| Glass { rim: v, ..now }))
         .add(percent("Rainbow edge", now.dispersion, 1.0, move |v| Glass { dispersion: v, ..now }))
         .add(percent("Light on the edge", now.highlight, 1.0, move |v| Glass { highlight: v, ..now }))
+        .add(percent("Light that follows the pointer", now.light, 1.0, move |v| Glass { light: v, ..now }))
+        .add(percent("Waves at a touch", now.waves, 1.0, move |v| Glass { waves: v, ..now }))
         .add(percent("Colours behind the glass", now.saturation, 2.0, move |v| Glass { saturation: v, ..now }))
         .add(percent("Grain", now.grain, 0.1, move |v| Glass { grain: v, ..now }))
         .add(percent("Blur", now.blur as f32, 13.0, move |v| Glass { blur: v.round() as u8, ..now }))
@@ -535,6 +770,15 @@ fn motion(app: &Center) -> View<'_> {
                 .toggler(now.popups, move |popups| Message::Glass(Glass { popups, ..now })),
         )
         .add(
+            settings::item::builder(t("Liquid menus"))
+                .description(t("How much menus and the drop stretch, swing and melt together"))
+                .control(
+                    widget::slider(0.0..=1.0, now.flow, move |flow| Message::Glass(Glass { flow, ..now }))
+                        .step(0.05f32)
+                        .width(280),
+                ),
+        )
+        .add(
             settings::item::builder(t("Wobbly windows"))
                 .description(t("Dragged windows swing like jelly"))
                 .toggler(now.wobble > 0.0, move |on| {
@@ -560,6 +804,20 @@ fn motion(app: &Center) -> View<'_> {
                 .control(button::standard(if app.can_restore { t("Restore effects") } else { t("Reduce effects") })
                     .on_press_maybe(app.job.is_none().then_some(Message::ReduceEffects(!app.can_restore)))),
         ).into(),
+        widget::row::with_children(
+            look::MOODS
+                .iter()
+                .enumerate()
+                .map(|(index, mood)| {
+                    let new = now.in_mood(index);
+                    let button = if new == now { button::suggested(t(mood.0)) } else { button::standard(t(mood.0)) };
+                    button.on_press(Message::Glass(new)).into()
+                })
+                .collect::<Vec<_>>(),
+        )
+        .spacing(8)
+        .wrap()
+        .into(),
         speeds.into(),
         text::title4(t("Opening")).into(),
         pick(now.open, |glass, open| Glass { open, ..glass }),
@@ -568,6 +826,7 @@ fn motion(app: &Center) -> View<'_> {
         text::title4(t("Minimising")).into(),
         tiles(vec![
             stage("Genie", Show::Genie, now.minimize == Minimize::Genie, Glass { minimize: Minimize::Genie, ..now }),
+            stage("Drain", Show::Drain, now.minimize == Minimize::Drain, Glass { minimize: Minimize::Drain, ..now }),
             stage("Zoom", Show::Zoom, now.minimize == Minimize::Zoom, Glass { minimize: Minimize::Zoom, ..now }),
         ]),
     ])
@@ -699,6 +958,7 @@ fn games(app: &Center) -> View<'_> {
 fn kind_text(kind: Kind) -> &'static str {
     match kind {
         Kind::AppImage | Kind::App => t("This is an app. It gets its own icon among the others."),
+        Kind::Program => t("This is a program that runs from where it is. After the first time a double click starts it at once."),
         Kind::Rpm => t("This is a system package. Your password is needed."),
         Kind::Flatpak => t("This is a Flatpak app."),
         Kind::Windows => t("Windows program"),
@@ -721,8 +981,14 @@ fn apps(app: &Center) -> View<'_> {
         if found.direct_exe() {
             actions = actions.push(button::suggested(t("Run now")).on_press_maybe(free.then_some(Message::RunOnce)));
         }
-        let label = t(if unpacks { "Unpack" } else { "Install" });
-        let install = if found.direct_exe() { button::standard(label) } else { button::suggested(label) };
+        let program = found.kind == Kind::Program;
+        if program {
+            actions = actions
+                .push(button::suggested(t("Run now")).on_press_maybe(free.then_some(Message::RunProgram(false))))
+                .push(button::standard(t("Run in a terminal")).on_press_maybe(free.then_some(Message::RunProgram(true))));
+        }
+        let label = t(if unpacks { "Unpack" } else if program { "Add to menu" } else { "Install" });
+        let install = if found.direct_exe() || program { button::standard(label) } else { button::suggested(label) };
         let mut column = widget::column::with_children(vec![
             picture.into(),
             text::title2(found.name.clone()).into(),
@@ -756,6 +1022,9 @@ fn apps(app: &Center) -> View<'_> {
         column = column
             .push(text::caption(t("Only install what you trust: an app can reach your files.")))
             .push(actions.push(install.on_press_maybe(free.then_some(Message::Install))));
+        if program {
+            column = column.push(text::caption(t("The shortcut points to this file. Keep the folder in place.")));
+        }
         if found.direct_exe() {
             column = column
                 .push(button::standard(t("Add to menu")).on_press_maybe(free.then_some(Message::PinWindows)))
@@ -857,12 +1126,11 @@ fn drivers(app: &Center) -> View<'_> {
             .spacing(10),
         ));
     }
-    let fast = std::fs::read_to_string("/proc/cmdline")
-        .is_ok_and(|args| args.split_whitespace().any(|arg| arg == "ween.usbfast=1"));
+    let fast = std::path::Path::new("/etc/ween/usb-fast").exists();
     let usb_action = if fast { t("Restore standard USB startup") } else { t("Try faster USB startup") };
     column.push(
         settings::section().title(t("USB"))
-            .add(text::body(t("Only for slow USB detection at boot. Skips the alternate detection method until login. Some keyboards or drives may need standard mode. Applies to this kernel after restart.")))
+            .add(text::body(t("Only for slow USB detection at boot. Skips the alternate detection method until login. Some keyboards or drives may need standard mode. Applies after a restart.")))
             .add(button::standard(usb_action).on_press_maybe(free.then_some(Message::Root(Job::UsbBoot, "usb-boot"))))
             .into(),
     );

@@ -35,10 +35,10 @@ index e020edc..1012cb4 100644
  }
 diff --git a/cosmic-comp-config/src/ween.rs b/cosmic-comp-config/src/ween.rs
 new file mode 100644
-index 0000000..26ae902
+index 0000000..a7602d8
 --- /dev/null
 +++ b/cosmic-comp-config/src/ween.rs
-@@ -0,0 +1,109 @@
+@@ -0,0 +1,129 @@
 +// SPDX-License-Identifier: GPL-3.0-only
 +//! Ween OS: the look of the glass and the way windows come and go.
 +
@@ -56,6 +56,12 @@ index 0000000..26ae902
 +    Tilt,
 +    Embers,
 +    None,
++    /// Pours in and runs off
++    Liquid,
++    /// Settles like a stone thrown into water
++    Ripple,
++    Swirl,
++    Flip,
 +}
 +
 +#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -63,6 +69,8 @@ index 0000000..26ae902
 +    #[default]
 +    Genie,
 +    Zoom,
++    /// Runs down like water in a sink
++    Drain,
 +}
 +
 +#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -86,6 +94,12 @@ index 0000000..26ae902
 +    pub popups: bool,
 +    /// How soft a dragged window is, 0 is rigid, 1 is jelly
 +    pub wobble: f32,
++    /// How high the waves are that a click makes in the glass, 0 to 1
++    pub waves: f32,
++    /// How much the edge of the glass shines where the pointer is, 0 to 1
++    pub light: f32,
++    /// How liquid menus and the drop are: they stretch, flow together and part, 0 to 1
++    pub flow: f32,
 +    /// Hand fullscreen games to GameMode
 +    pub games: bool,
 +    /// 1 is the designed speed, 2 is twice as fast
@@ -106,6 +120,9 @@ index 0000000..26ae902
 +            minimize: MinimizeEffect::Genie,
 +            popups: true,
 +            wobble: 0.0,
++            waves: 0.6,
++            light: 0.6,
++            flow: 0.7,
 +            games: true,
 +            speed: 1.0,
 +        }
@@ -123,6 +140,9 @@ index 0000000..26ae902
 +        self.saturation = fix(self.saturation, 0.0, 3.0);
 +        self.grain = fix(self.grain, 0.0, 0.2);
 +        self.wobble = fix(self.wobble, 0.0, 1.0);
++        self.waves = fix(self.waves, 0.0, 1.0);
++        self.light = fix(self.light, 0.0, 1.0);
++        self.flow = fix(self.flow, 0.0, 1.0);
 +        self.speed = fix(self.speed, 0.25, 4.0);
 +        self
 +    }
@@ -269,19 +289,38 @@ index 54b8c90..b282eba 100644
      let size = size
          .filter(|s| *s > 0)
 diff --git a/src/backend/render/mod.rs b/src/backend/render/mod.rs
-index 9ad6158..4851bb9 100644
+index 9ad6158..54358e7 100644
 --- a/src/backend/render/mod.rs
 +++ b/src/backend/render/mod.rs
 @@ -11,6 +11,8 @@ use std::{
  
  #[cfg(feature = "debug")]
  use crate::debug::fps_ui;
-+use smithay::wayland::shell::wlr_layer::{ExclusiveZone, Layer as WlrLayer};
++use smithay::wayland::shell::wlr_layer::{ExclusiveZone, KeyboardInteractivity, Layer as WlrLayer};
 +
  use crate::{
      backend::{
          kms::render::gles::GbmGlowBackend,
-@@ -446,6 +448,7 @@ pub fn init_shaders(renderer: &mut GlesRenderer) -> Result<(), GlesError> {
+@@ -19,7 +21,7 @@ use crate::{
+             shadow::{SHADOW_SHADER, ShadowShader},
+             wayland::{
+                 SurfaceRenderElement,
+-                blur_effect::BlurShaders,
++                blur_effect::{BlurElement, BlurShaders, BlurState},
+                 clipped_surface::{CLIPPING_SHADER, ClippingShader},
+                 push_render_elements_from_surface_tree,
+             },
+@@ -125,7 +127,8 @@ impl AsMut<GlowRenderer> for RendererRef<'_> {
+     }
+ }
+ 
+-pub static CLEAR_COLOR: Color32F = Color32F::new(0.153, 0.161, 0.165, 1.0);
++// black like the start screen, so that nothing flashes before the wallpaper is there
++pub static CLEAR_COLOR: Color32F = Color32F::BLACK;
+ pub static OUTLINE_SHADER: &str = include_str!("./shaders/rounded_outline.frag");
+ pub static RECTANGLE_SHADER: &str = include_str!("./shaders/rounded_rectangle.frag");
+ pub static POSTPROCESS_SHADER: &str = include_str!("./shaders/offscreen.frag");
+@@ -446,6 +449,7 @@ pub fn init_shaders(renderer: &mut GlesRenderer) -> Result<(), GlesError> {
          ],
      )?;
      let blur_shaders = BlurShaders::compile(renderer)?;
@@ -289,7 +328,7 @@ index 9ad6158..4851bb9 100644
  
      let egl_context = renderer.egl_context();
      egl_context
-@@ -464,6 +467,7 @@ pub fn init_shaders(renderer: &mut GlesRenderer) -> Result<(), GlesError> {
+@@ -464,6 +468,7 @@ pub fn init_shaders(renderer: &mut GlesRenderer) -> Result<(), GlesError> {
          .user_data()
          .insert_if_missing(|| ShadowShader(shadow_shader));
      egl_context.user_data().insert_if_missing(|| blur_shaders);
@@ -297,17 +336,68 @@ index 9ad6158..4851bb9 100644
  
      Ok(())
  }
-@@ -818,20 +822,25 @@ where
+@@ -714,6 +719,48 @@ where
+     Ok(workspace_elements)
+ }
+ 
++/// The glass of the drop together with a menu on its way out of it.
++fn melted_glass<R: AsGlowRenderer>(
++    renderer: &mut R,
++    states: &smithay::wayland::compositor::SurfaceData,
++    drop: Rectangle<f64, Logical>,
++    menu: Rectangle<f64, Logical>,
++    neck: f64,
++    scale: f64,
++    strength: usize,
++) -> Option<(Option<crate::ween::GlassRim>, BlurElement)> {
++    // themes without glass have no region
++    states
++        .cached_state
++        .get::<crate::wayland::handlers::background_effect::ComputedBlurRegionCachedState>()
++        .current()
++        .blur_region
++        .as_ref()?;
++    let mut whole = drop.merge(menu);
++    // where they melt the outline swells a little
++    let swell = (neck * 0.25).ceil() + 2.;
++    whole.loc -= Point::from((swell, swell));
++    whole.size += Size::from((swell * 2., swell * 2.));
++    let melt = crate::ween::Melt::new(drop, menu, neck);
++    let state = states
++        .data_map
++        .get_or_insert_threadsafe::<std::sync::Mutex<BlurState>, _>(Default::default);
++    let glass = BlurElement::from_state(
++        renderer,
++        &mut state.lock().unwrap(),
++        whole,
++        scale,
++        [0; 4],
++        strength,
++        1.,
++        None,
++        Some(melt),
++    )
++    .ok()??;
++    let rim = crate::ween::GlassRim::new(renderer, states, whole, [0; 4], 1., Some(melt));
++    Some((rim, glass))
++}
++
+ #[profiling::function]
+ pub fn workspace_elements<R>(
+     _gpu: Option<&DrmNode>,
+@@ -818,20 +865,32 @@ where
          })
          .unwrap_or_else(|| ((0., 0.).into(), 1.));
  
 -    let crop_to_output = |element: WorkspaceRenderElement<R>| {
 +    // `grow` scales an opening menu around `from`, unless the magnifier is at work
-+    let crop_growing = |element: WorkspaceRenderElement<R>, from: Point<f64, Logical>, grow: f64| {
++    let crop_growing = |element: WorkspaceRenderElement<R>,
++                        from: Point<f64, Logical>,
++                        grow: Scale<f64>| {
 +        let (from, grow) = if zoom_scale == 1. {
 +            (from, grow)
 +        } else {
-+            (focal_point.as_logical(), zoom_scale)
++            (focal_point.as_logical(), Scale::from(zoom_scale))
 +        };
          CropRenderElement::from_element(
              RescaleRenderElement::from_element(
@@ -325,15 +415,19 @@ index 9ad6158..4851bb9 100644
          )
      };
 +    let crop_to_output =
-+        |element: WorkspaceRenderElement<R>| crop_growing(element, focal_point.as_logical(), 1.);
++        |element: WorkspaceRenderElement<R>| {
++            crop_growing(element, focal_point.as_logical(), Scale::from(1.))
++        };
++    if let Some(pointer) = last_active_seat.get_pointer() {
++        crate::ween::begin(output, pointer.current_location().as_global());
++    }
  
      render_input_order::<()>(&shell, output, previous, current, element_filter, |stage| {
          match stage {
-@@ -865,6 +874,19 @@ where
+@@ -865,6 +924,18 @@ where
                      .map(|id| id.namespace_for_workspace(workspace_idx))
                      .unwrap_or(workspace_idx);
  
-+                let opened = crate::ween::entrance(popup.wl_surface());
 +                let area = geometry.to_local(output).as_logical().to_f64();
 +                // menus unfold from the side of their panel
 +                let from = Point::from((
@@ -344,21 +438,21 @@ index 9ad6158..4851bb9 100644
 +                        area.loc.y + area.size.h
 +                    },
 +                ));
-+                let grow = 0.82 + 0.18 * opened as f64;
++                let opened = crate::ween::entrance(popup.wl_surface(), from, 0.82, None);
 +
                  push_render_elements_from_surface_tree(
                      renderer,
                      popup.wl_surface(),
-@@ -874,7 +896,7 @@ where
+@@ -874,7 +945,7 @@ where
                          .to_physical_precise_round(scale),
                      geometry.to_local(output).as_logical().to_f64(),
                      Scale::from(scale),
 -                    1.0,
-+                    opened.clamp(0., 1.),
++                    opened.alpha,
                      false,
                      radii,
                      None,
-@@ -882,7 +904,11 @@ where
+@@ -882,7 +953,11 @@ where
                      FRAME_TIME_FILTER,
                      &mut |elem| {
                          elements.extend(
@@ -366,73 +460,170 @@ index 9ad6158..4851bb9 100644
 +                            crop_growing(
 +                                NamespacedElement::new(elem, namespace).into(),
 +                                from,
-+                                grow,
++                                opened.grow,
 +                            )
                                  .map(Into::into),
                          )
                      },
-@@ -913,6 +939,33 @@ where
+@@ -913,29 +988,132 @@ where
                      .map(|id| id.namespace_for_workspace(workspace_idx))
                      .unwrap_or(workspace_idx);
  
++                let area = padded.to_f64();
++                let mut from = area.loc + area.size.downscale(2.).to_point();
++                let mut alpha = 1.;
++                let mut grow = Scale::from(1.);
++                let mut radii = radii;
++                let mut clip = false;
++                let mut strength = blur_strength;
++                let mut shift = Point::<f64, Logical>::default();
++                let mut place = geometry.to_f64();
++                let mut glass = area;
++
++                // our own menus tell when they are done, and wait until they are out of sight
++                let leaves = match layer.namespace() {
++                    "ween-menu" | "ween-overview" => Some(
++                        layer.cached_state().keyboard_interactivity == KeyboardInteractivity::None,
++                    ),
++                    "ween-dash" => Some(!crate::ween::overview::is_open()),
++                    _ => None,
++                };
++                // the round menu comes out of the drop, and goes back into it
++                let drop = (layer.namespace() == "ween-menu"
++                    && radii[0] == 255
++                    && zoom_scale == 1.
++                    && crate::ween::config().flow > 0.)
++                    .then(|| {
++                        let map = smithay::desktop::layer_map_for_output(output);
++                        let drop = map.layers().find(|layer| layer.namespace() == "ween-drop")?;
++                        map.layer_geometry(drop).map(|rect| rect.to_f64())
++                    })
++                    .flatten();
 +                // bars and wallpapers are part of the furniture, everything else springs open
-+                let opened = if matches!(layer.layer(), WlrLayer::Top | WlrLayer::Overlay)
++                if let Some(drop) = drop {
++                    let opened = crate::ween::entrance(layer.wl_surface(), from, 1., leaves);
++                    let goal = if leaves == Some(true) { drop } else { area };
++                    let now = with_states(layer.wl_surface(), |states| {
++                        crate::ween::flow(states, goal, Some(drop))
++                    });
++                    let far = crate::ween::flowing(now, area);
++                    alpha = opened.alpha * (1.2 - far as f32 * 1.4).clamp(0., 1.);
++                    grow = Scale {
++                        x: now.size.w / area.size.w,
++                        y: now.size.h / area.size.h,
++                    };
++                    shift = now.loc + now.size.downscale(2.).to_point() - from;
++                    from += shift;
++                    // the drop below draws the glass of both in one piece
++                    let neck = 190. * far.min(1. - far).max(0.) * 2. * crate::ween::config().flow as f64;
++                    crate::ween::growing(Some((now, neck)));
++                    strength = 0;
++                } else if layer.namespace() == "ween-drop" {
++                    let now = with_states(layer.wl_surface(), |states| {
++                        crate::ween::flow(states, area, None)
++                    });
++                    if now != area {
++                        shift = now.loc - area.loc;
++                        place = now;
++                        clip = true;
++                        radii = [(now.size.w.min(now.size.h) / 2.).min(254.) as u8; 4];
++                    }
++                    glass = now;
++                } else if matches!(layer.layer(), WlrLayer::Top | WlrLayer::Overlay)
 +                    && !matches!(
 +                        layer.cached_state().exclusive_zone,
 +                        ExclusiveZone::Exclusive(_)
 +                    )
 +                    && !matches!(layer.namespace(), "Panel" | "Dock")
 +                {
-+                    crate::ween::entrance(layer.wl_surface())
-+                } else {
-+                    1.
-+                };
-+                let area = padded.to_f64();
-+                let mut from = area.loc + area.size.downscale(2.).to_point();
-+                let mut grow = 0.9 + 0.1 * opened as f64;
-+                let mut radii = radii;
++                    let opened = crate::ween::entrance(layer.wl_surface(), from, 0.9, leaves);
++                    (alpha, grow) = (opened.alpha, opened.grow);
++                }
 +                // the wallpaper and what lies on it step back into a card behind the overview
 +                let back = workspace.floating_layer.flight.lock().unwrap().amount();
 +                if back > 0. && matches!(layer.layer(), WlrLayer::Background | WlrLayer::Bottom) {
 +                    let size = output.geometry().size.to_f64();
 +                    from = Point::from((size.w / 2., size.h * 0.46));
-+                    grow = 1. - 0.16 * back;
++                    grow = Scale::from(1. - 0.16 * back);
 +                    if layer.layer() == WlrLayer::Background {
 +                        radii = [(36. * back) as u8; 4];
++                        clip = true;
 +                    }
 +                }
 +
++                // the drop and the menu that grows out of it are one piece of glass
++                let melted = (layer.namespace() == "ween-drop")
++                    .then(crate::ween::grown)
++                    .flatten()
++                    .and_then(|(menu, neck)| {
++                        with_states(layer.wl_surface(), |states| {
++                            melted_glass(renderer, states, glass, menu, neck, scale, blur_strength)
++                        })
++                    });
++                let (rim, melted) = melted.unzip();
++                if melted.is_some() {
++                    strength = 0;
++                }
++                let mut push = |elem: SurfaceRenderElement<R>| {
++                    elements.extend(
++                        crop_growing(NamespacedElement::new(elem, namespace).into(), from, grow)
++                            .map(Into::into),
++                    )
++                };
++                if let Some(rim) = rim.flatten() {
++                    push(rim.into());
++                }
                  push_render_elements_from_surface_tree(
                      renderer,
                      layer.wl_surface(),
-@@ -922,7 +975,7 @@ where
-                         .to_physical_precise_round(scale),
-                     geometry.to_f64(),
+                     location
+                         .to_local(output)
+                         .as_logical()
+-                        .to_physical_precise_round(scale),
+-                    geometry.to_f64(),
++                        .to_physical_precise_round::<_, i32>(scale)
++                        + shift.to_physical_precise_round(scale),
++                    place,
                      Scale::from(scale),
 -                    1.0,
-+                    opened.clamp(0., 1.),
-                     false,
+-                    false,
++                    alpha,
++                    clip,
                      radii,
-                     padded.to_f64(),
-@@ -930,7 +983,11 @@ where
+-                    padded.to_f64(),
+-                    blur_strength,
++                    glass,
++                    strength,
                      FRAME_TIME_FILTER,
-                     &mut |elem| {
-                         elements.extend(
+-                    &mut |elem| {
+-                        elements.extend(
 -                            crop_to_output(NamespacedElement::new(elem, namespace).into())
-+                            crop_growing(
-+                                NamespacedElement::new(elem, namespace).into(),
-+                                from,
-+                                grow,
-+                            )
-                                 .map(Into::into),
-                         )
-                     },
+-                                .map(Into::into),
+-                        )
+-                    },
++                    &mut push,
+                     None,
+                 );
++                if let Some(melted) = melted {
++                    push(melted.into());
++                }
+             }
+             Stage::OverrideRedirect { surface, location } => {
+                 if let Some(wl_surface) = surface.wl_surface() {
+@@ -1012,6 +1190,7 @@ where
+ 
+                 layout.render(
+                     renderer,
++                    &[],
+                     current_focus.as_ref().and_then(|stack| {
+                         stack.last().and_then(|t| match t {
+                             FocusTarget::Window(w) => Some(w),
 diff --git a/src/backend/render/shaders/glass.frag b/src/backend/render/shaders/glass.frag
 new file mode 100644
-index 0000000..1340431
+index 0000000..23337a5
 --- /dev/null
 +++ b/src/backend/render/shaders/glass.frag
-@@ -0,0 +1,115 @@
+@@ -0,0 +1,150 @@
 +// Ween OS liquid glass. Lens-shaped rim over the blurred backdrop.
 +// SPDX-License-Identifier: GPL-3.0-only
 +
@@ -468,6 +659,26 @@ index 0000000..1340431
 +uniform float bent;
 +uniform mat4 bend_x;
 +uniform mat4 bend_y;
++// where a wave began (px), its age from 0 to 1, its height
++uniform vec4 wave;
++
++// two round pieces that flow into each other: middle and half size of both, reach of the neck
++uniform vec4 melt_one;
++uniform vec4 melt_other;
++uniform float neck;
++
++float pill(vec2 p, vec2 half_size) {
++    float r = min(half_size.x, half_size.y);
++    vec2 q = abs(p) - half_size + r;
++    return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
++}
++
++float melted(vec2 p) {
++    float a = pill(p - melt_one.xy, melt_one.zw);
++    float b = pill(p - melt_other.xy, melt_other.zw);
++    float h = max(neck - abs(a - b), 0.0) / neck;
++    return min(a, b) - h * h * neck * 0.25;
++}
 +
 +float corner(vec2 p) {
 +    return p.x < 0.0 ? (p.y < 0.0 ? corner_radius.x : corner_radius.w)
@@ -475,6 +686,9 @@ index 0000000..1340431
 +}
 +
 +float outline(vec2 p) {
++    if (neck > 0.0) {
++        return melted(p + geo_size * 0.5);
++    }
 +    // radii arrive as bytes, the largest one stands for "as round as it gets"
 +    float c = corner(p);
 +    float r = min(c > 254.5 ? 1e6 : c, min(geo_size.x, geo_size.y) * 0.5);
@@ -514,7 +728,19 @@ index 0000000..1340431
 +    // a small surface must not bend further than its own middle
 +    float width = min(lens.y, min(geo_size.x, geo_size.y) * 0.5);
 +    float t = clamp(1.0 + d / max(width, 1.0), 0.0, 1.0);
++    vec2 px = 1.0 / (geo_size * vec2(input_to_geo[0][0], input_to_geo[1][1]));
 +    vec2 uv = v_coords;
++    float crest = 0.0;
++    if (wave.w > 0.0) {
++        // rings run outwards, each lower than the one before, and bend what is behind them
++        vec2 way = p + geo_size * 0.5 - wave.xy;
++        float far = length(way);
++        float ring = far - (1.0 - pow(1.0 - wave.z, 1.7)) * 620.0;
++        float calm = pow(1.0 - wave.z, 1.6) * wave.w * smoothstep(0.0, 0.03, wave.z);
++        float swell = exp(-ring * ring / 3200.0) * calm;
++        crest = sin(ring * 0.085) * swell;
++        uv -= way / max(far, 1.0) * cos(ring * 0.085) * swell * 30.0 * px;
++    }
 +    vec4 color;
 +    if (t > 0.0 && lens.x > 0.0) {
 +        vec2 e = vec2(1.0, 0.0);
@@ -522,13 +748,12 @@ index 0000000..1340431
 +        n /= max(length(n), 0.001);
 +        // circular bezel profile: flat inside, steep at the very edge
 +        float bend = (1.0 - sqrt(max(1.0 - t * t, 0.0))) * min(lens.x, width * 1.6);
-+        vec2 px = 1.0 / (geo_size * vec2(input_to_geo[0][0], input_to_geo[1][1]));
 +        vec2 shift = n * bend * px;
-+        color = texture2D(tex, v_coords - shift);
-+        color.r = texture2D(tex, v_coords - shift * (1.0 - lens.z * 0.35)).r;
-+        color.b = texture2D(tex, v_coords - shift * (1.0 + lens.z * 0.35)).b;
++        color = texture2D(tex, uv - shift);
++        color.r = texture2D(tex, uv - shift * (1.0 - lens.z * 0.35)).r;
++        color.b = texture2D(tex, uv - shift * (1.0 + lens.z * 0.35)).b;
 +    } else {
-+        color = texture2D(tex, v_coords);
++        color = texture2D(tex, uv);
 +    }
 +    if (color.a <= 0.0) {
 +        discard;
@@ -538,6 +763,7 @@ index 0000000..1340431
 +    color.rgb = max(mix(vec3(grey), color.rgb, lens.w), 0.0);
 +    // light gathers in the bezel, and a faint sheen falls from above
 +    color.rgb += (t * t * 0.07 + (1.0 - smoothstep(0.0, 0.5, geo.y)) * 0.025) * color.a;
++    color.rgb += (max(crest, 0.0) * 0.30 + min(crest, 0.0) * 0.10) * color.a;
 +    color.rgb += (hash(v_coords) - 0.5) * noise;
 +    color = clamp(color, 0.0, 1.0) * cover * alpha;
 +
@@ -550,10 +776,10 @@ index 0000000..1340431
 +}
 diff --git a/src/backend/render/shaders/glass_rim.frag b/src/backend/render/shaders/glass_rim.frag
 new file mode 100644
-index 0000000..ae22f26
+index 0000000..37d454a
 --- /dev/null
 +++ b/src/backend/render/shaders/glass_rim.frag
-@@ -0,0 +1,43 @@
+@@ -0,0 +1,72 @@
 +// Ween OS liquid glass. The bright line where light catches the edge, drawn over the surface.
 +// SPDX-License-Identifier: GPL-3.0-only
 +
@@ -565,6 +791,26 @@ index 0000000..ae22f26
 +
 +uniform vec4 corner_radius;
 +uniform float strength;
++// where the pointer is (px), and how bright it makes the edge
++uniform vec3 light;
++
++// two round pieces that flow into each other: middle and half size of both, reach of the neck
++uniform vec4 melt_one;
++uniform vec4 melt_other;
++uniform float neck;
++
++float pill(vec2 p, vec2 half_size) {
++    float r = min(half_size.x, half_size.y);
++    vec2 q = abs(p) - half_size + r;
++    return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
++}
++
++float melted(vec2 p) {
++    float a = pill(p - melt_one.xy, melt_one.zw);
++    float b = pill(p - melt_other.xy, melt_other.zw);
++    float h = max(neck - abs(a - b), 0.0) / neck;
++    return min(a, b) - h * h * neck * 0.25;
++}
 +
 +float corner(vec2 p) {
 +    return p.x < 0.0 ? (p.y < 0.0 ? corner_radius.x : corner_radius.w)
@@ -572,6 +818,9 @@ index 0000000..ae22f26
 +}
 +
 +float outline(vec2 p) {
++    if (neck > 0.0) {
++        return melted(p + size * 0.5);
++    }
 +    // radii arrive as bytes, the largest one stands for "as round as it gets"
 +    float c = corner(p);
 +    float r = min(c > 254.5 ? 1e6 : c, min(size.x, size.y) * 0.5);
@@ -591,18 +840,24 @@ index 0000000..ae22f26
 +
 +    // key light from the top left, its reflection leaves at the bottom right
 +    float facing = dot(n, normalize(vec2(-0.55, -0.83)));
-+    float light = pow(max(facing, 0.0), 1.6) + 0.55 * pow(max(-facing, 0.0), 2.4) + 0.16;
++    float shine = pow(max(facing, 0.0), 1.6) + 0.55 * pow(max(-facing, 0.0), 2.4) + 0.16;
 +    float line = smoothstep(-1.7, -0.6, d) * (1.0 - smoothstep(-0.5, 0.5, d));
 +    float halo = exp(d * 0.32) * 0.20 * step(d, 0.0);
-+    float a = clamp((line * 0.85 + halo) * light * strength, 0.0, 1.0) * alpha;
++    if (light.z > 0.0) {
++        // a lamp that travels with the pointer, brightest where the edge faces it
++        vec2 way = light.xy - (p + size * 0.5);
++        float far = length(way);
++        shine += light.z * exp(-far * far / 9000.0) * (0.55 + 1.1 * max(dot(n, way / max(far, 1.0)), 0.0));
++    }
++    float a = clamp((line * 0.85 + halo) * shine * strength, 0.0, 1.0) * alpha;
 +    gl_FragColor = vec4(a);
 +}
 diff --git a/src/backend/render/shaders/warp.frag b/src/backend/render/shaders/warp.frag
 new file mode 100644
-index 0000000..2d723d1
+index 0000000..0db77ea
 --- /dev/null
 +++ b/src/backend/render/shaders/warp.frag
-@@ -0,0 +1,192 @@
+@@ -0,0 +1,286 @@
 +// Ween OS window transitions. Draws a picture of the window, bent by `progress` (0 = untouched, 1 = gone).
 +// SPDX-License-Identifier: GPL-3.0-only
 +
@@ -756,6 +1011,95 @@ index 0000000..2d723d1
 +    return clamp(color, 0.0, 1.0) * smoothstep(-0.02, 0.0, left);
 +}
 +
++// Pours in from above: a wavy front with drops ahead of it, behind it the window comes to rest.
++vec4 liquid(vec2 p) {
++    vec2 size = win.zw - 2.0 * inset;
++    vec2 q = p - win.xy - inset;
++    float x = q.x / size.x;
++    float k = clamp(1.0 - progress, 0.0, 1.0);
++    float level = k * k * (3.0 - 2.0 * k);
++    float loose = 1.0 - level;
++    float edge = sin(x * 9.0 + progress * 13.0) * 0.55 + sin(x * 23.0 - progress * 17.0) * 0.3
++               + (cloud(vec2(x * 7.0, progress * 2.0)) - 0.5) * 1.9;
++    float front = mix(-0.22, 1.18, level) * size.y + edge * size.y * 0.075 * (0.25 + loose);
++    float d = q.y - front;
++    // separate drops run ahead and are caught up
++    vec2 cell = vec2(floor(q.x / 54.0), 0.0);
++    float speed = hash(cell);
++    vec2 drop_at = vec2((cell.x + 0.5) * 54.0, front + 18.0 + speed * 90.0 * loose);
++    float r = (7.0 + 12.0 * hash(cell + 3.0)) * smoothstep(0.0, 0.25, loose) * step(0.45, speed);
++    float drops = length((q - drop_at) * vec2(1.0, 0.8)) - r;
++    float h = max(26.0 - abs(d - drops), 0.0) / 26.0;
++    d = min(d, drops) - h * h * 6.5;
++    float body = 1.0 - smoothstep(-1.0, 1.0, d);
++    // the surface near the front works like a lens
++    float bulge = exp(d * 0.030) * step(d, 1.0);
++    vec2 shift = vec2(sin(q.y * 0.045 + progress * 20.0) * 9.0, -26.0) * bulge * loose;
++    shift.x += sin(q.y * 0.02 - progress * 9.0) * 5.0 * loose;
++    vec4 color = pick((q + inset + shift) / win.zw);
++    color.r = pick((q + inset + shift * 1.3) / win.zw).r;
++    color.b = pick((q + inset + shift * 0.7) / win.zw).b;
++    float shine = exp(-d * d * 0.02) * 0.55 * smoothstep(0.0, 0.08, loose);
++    color.rgb += mix(accent, vec3(1.0), 0.55) * shine * color.a;
++    return clamp(color, 0.0, 1.0) * mix(1.0, body, smoothstep(0.0, 0.04, loose));
++}
++
++// The window lies on water that a drop has hit.
++vec4 ripple(vec2 p) {
++    vec2 mid = win.xy + win.zw * 0.5;
++    vec2 q = p - mid;
++    float far = length(q);
++    float calm = progress * progress;
++    float ring = sin(far * 0.040 + progress * 26.0) * calm;
++    vec2 shift = q / max(far, 1.0) * ring * 26.0;
++    vec4 color = pick(((q + shift) + win.zw * 0.5) / win.zw);
++    color.r = pick(((q + shift * 1.35) + win.zw * 0.5) / win.zw).r;
++    color.b = pick(((q + shift * 0.65) + win.zw * 0.5) / win.zw).b;
++    color.rgb += ring * 0.16 * color.a;
++    return clamp(color, 0.0, 1.0) * (1.0 - smoothstep(0.35, 1.0, progress));
++}
++
++// Turns out of a whirl, the middle further than the edge.
++vec4 swirl(vec2 p, vec2 mid, float turns) {
++    vec2 q = p - mid;
++    float r = length(win.zw) * 0.5;
++    float near = 1.0 - clamp(length(q) / r, 0.0, 1.0);
++    float turn = turns * progress * near * near;
++    float c = cos(turn);
++    float s = sin(turn);
++    q = vec2(c * q.x - s * q.y, s * q.x + c * q.y) / max(1.0 - 0.55 * progress, 0.05);
++    return pick((q + mid - win.xy) / win.zw) * (1.0 - smoothstep(0.3, 1.0, progress));
++}
++
++// Turns around its upright middle line.
++vec4 flip(vec2 p) {
++    vec2 q = p - win.xy - win.zw * 0.5;
++    float turn = progress * 1.5;
++    float deep = 1500.0;
++    float x = q.x / max(cos(turn) - q.x * sin(turn) / deep, 0.05);
++    float y = q.y * (1.0 + x * sin(turn) / deep);
++    return pick((vec2(x, y) + win.zw * 0.5) / win.zw) * (1.0 - smoothstep(0.4, 1.0, progress));
++}
++
++// Whirls down into its place in the dock like water in a sink.
++vec4 drain(vec2 p) {
++    vec2 from = win.xy + win.zw * 0.5;
++    vec2 to = target.xy + target.zw * 0.5;
++    float k = smoothstep(0.0, 1.0, progress);
++    float small = mix(1.0, max(target.z / win.z, 0.03), k * k);
++    // the middle goes first, the rest is pulled along behind it
++    vec2 mid = mix(from, to, k * k);
++    vec2 q = (p - mid) / small;
++    float near = 1.0 - clamp(length(q) / (length(win.zw) * 0.5), 0.0, 1.0);
++    float turn = 7.0 * k * near * near + 1.6 * k * k;
++    float c = cos(turn);
++    float s = sin(turn);
++    q = vec2(c * q.x - s * q.y, s * q.x + c * q.y);
++    float round_off = mix(0.5 * length(win.zw), 0.42 * min(win.z, win.w), smoothstep(0.05, 0.6, k));
++    float shape = 1.0 - smoothstep(round_off - 2.0, round_off + 2.0, length(q));
++    return pick((q + win.zw * 0.5) / win.zw) * shape * (1.0 - smoothstep(0.86, 1.0, progress));
++}
++
 +vec4 bezier(float t) {
 +    float s = 1.0 - t;
 +    return vec4(s * s * s, 3.0 * s * s * t, 3.0 * s * t * t, t * t * t);
@@ -784,7 +1128,12 @@ index 0000000..2d723d1
 +    else if (style < 3.5) color = glide(p);
 +    else if (style < 4.5) color = tilt(p);
 +    else if (style < 5.5) color = embers(p);
-+    else if (style < 6.5) color = genie(p);
++    else if (style < 7.5) color = liquid(p);
++    else if (style < 8.5) color = ripple(p);
++    else if (style < 9.5) color = swirl(p, win.xy + win.zw * 0.5, 5.0);
++    else if (style < 10.5) color = flip(p);
++    else if (style < 20.5) color = genie(p);
++    else if (style < 21.5) color = drain(p);
 +    else color = wobble(p);
 +    color *= alpha;
 +
@@ -796,7 +1145,7 @@ index 0000000..2d723d1
 +    gl_FragColor = color;
 +}
 diff --git a/src/backend/render/wayland/blur_effect.rs b/src/backend/render/wayland/blur_effect.rs
-index b8a7935..6c0cfa4 100644
+index b8a7935..a6c618c 100644
 --- a/src/backend/render/wayland/blur_effect.rs
 +++ b/src/backend/render/wayland/blur_effect.rs
 @@ -27,14 +27,14 @@ use smithay::{
@@ -806,7 +1155,7 @@ index b8a7935..6c0cfa4 100644
 -    backend::render::{element::AsGlowRenderer, wayland::clipped_surface::ClippingShader},
 +    backend::render::element::AsGlowRenderer,
      wayland::handlers::background_effect::ComputedBlurRegionCachedState,
-+    ween::{WeenShaders, bend_uniforms, wobble::Bend},
++    ween::{Melt, WeenShaders, bend_uniforms, wave_in, wobble::Bend},
  };
  
  pub static BLUR_DOWNSAMPLE_SHADER: &str = include_str!("../shaders/blur_downsample.frag");
@@ -816,23 +1165,26 @@ index b8a7935..6c0cfa4 100644
  const MAX_STEPS: usize = 15;
  
  #[derive(Debug, Clone, Copy, PartialEq)]
-@@ -126,6 +126,7 @@ pub struct BlurState {
+@@ -126,6 +126,9 @@ pub struct BlurState {
      pub passes: usize,
      pub region: Vec<Rectangle<i32, Logical>>,
      pub commit: CommitCounter,
 +    pub alpha: f32,
++    /// The wave and the melted shape of the last frame
++    moving: ([f32; 4], Option<Melt>),
  }
  
  unsafe impl Send for BlurState {}
-@@ -141,6 +142,7 @@ impl Default for BlurState {
+@@ -141,6 +144,8 @@ impl Default for BlurState {
              passes: 0,
              region: Vec::new(),
              commit: CommitCounter::default(),
 +            alpha: 1.,
++            moving: Default::default(),
          }
      }
  }
-@@ -157,6 +159,7 @@ pub struct BlurElement {
+@@ -157,6 +162,7 @@ pub struct BlurElement {
      offset: f64,
      passes: usize,
      uniforms: Vec<Uniform<'static>>,
@@ -840,25 +1192,27 @@ index b8a7935..6c0cfa4 100644
  }
  
  impl BlurElement {
-@@ -167,6 +170,8 @@ impl BlurElement {
+@@ -167,6 +173,9 @@ impl BlurElement {
          output_scale: f64,
          radii: [u8; 4],
          strength: usize,
 +        alpha: f32,
 +        bend: Option<Bend>,
++        melt: Option<Melt>,
      ) -> Result<Option<Self>, R::Error> {
          let region = vec![Rectangle::from_size(geometry.size.to_i32_round())];
  
-@@ -178,6 +183,8 @@ impl BlurElement {
+@@ -178,6 +187,9 @@ impl BlurElement {
              output_scale,
              radii,
              strength,
 +            alpha,
 +            bend,
++            melt,
          )
      }
  
-@@ -188,6 +195,8 @@ impl BlurElement {
+@@ -188,6 +200,8 @@ impl BlurElement {
          output_scale: f64,
          radii: [u8; 4],
          strength: usize,
@@ -867,7 +1221,7 @@ index b8a7935..6c0cfa4 100644
      ) -> Result<Option<Self>, R::Error> {
          let mut blur_region_state = states.cached_state.get::<ComputedBlurRegionCachedState>();
          let Some(region) = blur_region_state.current().blur_region.as_ref() else {
-@@ -198,14 +207,23 @@ impl BlurElement {
+@@ -198,14 +212,24 @@ impl BlurElement {
              .data_map
              .get_or_insert_threadsafe::<Mutex<BlurState>, _>(Default::default);
  
@@ -889,19 +1243,21 @@ index b8a7935..6c0cfa4 100644
              strength,
 +            alpha,
 +            None,
++            None,
          )
      }
  
-@@ -217,6 +235,8 @@ impl BlurElement {
+@@ -217,6 +241,9 @@ impl BlurElement {
          output_scale: f64,
          radii: [u8; 4],
          strength: usize,
 +        alpha: f32,
 +        bend: Option<Bend>,
++        melt: Option<Melt>,
      ) -> Result<Option<Self>, R::Error> {
          if strength == 0 || geometry.size.w == 0. || geometry.size.h == 0. {
              return Ok(None);
-@@ -225,6 +245,9 @@ impl BlurElement {
+@@ -225,6 +252,9 @@ impl BlurElement {
          let geo = geometry.to_physical_precise_round(output_scale);
          let mut extended_geo = geo;
          let radius = BLUR_PARAMS[(strength + 2).min(MAX_STEPS - 1)].extended_radius as f64;
@@ -911,15 +1267,16 @@ index b8a7935..6c0cfa4 100644
          extended_geo.loc -= Point::<f64, Physical>::new(radius, radius);
          extended_geo.size += Size::<f64, Physical>::new(radius, radius).upscale(2.);
  
-@@ -242,6 +265,7 @@ impl BlurElement {
+@@ -242,6 +272,8 @@ impl BlurElement {
          };
          let input_to_geo = Mat3::from(geo_scale * geo_translation);
  
 +        let ween = crate::ween::config();
++        let wave = wave_in(geometry);
          let uniforms = vec![
              Uniform::new("geo_size", (geometry.size.w as f32, geometry.size.h as f32)),
              Uniform::new(
-@@ -260,8 +284,16 @@ impl BlurElement {
+@@ -260,8 +292,18 @@ impl BlurElement {
                      transpose: false,
                  },
              ),
@@ -934,17 +1291,20 @@ index b8a7935..6c0cfa4 100644
 +        ]
 +        .into_iter()
 +        .chain(bend_uniforms(bend.unwrap_or_default()))
++        .chain(melt.unwrap_or_default().uniforms(geometry))
++        .chain([Uniform::new("wave", wave)])
 +        .collect();
  
          let geometry = extended_geo.to_logical(output_scale);
          let extended_offset = Point::<f64, Physical>::new(radius, radius).to_logical(output_scale);
-@@ -277,13 +309,16 @@ impl BlurElement {
+@@ -277,13 +319,18 @@ impl BlurElement {
              && state.offset == params.offset
              && state.passes == params.passes
              && &state.region == region
 -            && state.src == src);
 +            && state.src == src
 +            && state.alpha == alpha
++            && state.moving == (wave, melt)
 +            && bend.is_none());
  
          state.renderer_id = Some(renderer_id);
@@ -953,10 +1313,11 @@ index b8a7935..6c0cfa4 100644
          state.region = region.clone();
          state.src = src;
 +        state.alpha = alpha;
++        state.moving = (wave, melt);
          if dirty {
              state.commit.increment();
          }
-@@ -295,18 +330,20 @@ impl BlurElement {
+@@ -295,18 +342,20 @@ impl BlurElement {
              geometry,
              extended_offset,
              scaling_shaders: BlurShaders::get(renderer),
@@ -979,7 +1340,7 @@ index b8a7935..6c0cfa4 100644
          }))
      }
  }
-@@ -353,7 +390,7 @@ impl Element for BlurElement {
+@@ -353,7 +402,7 @@ impl Element for BlurElement {
      }
  
      fn alpha(&self) -> f32 {
@@ -988,7 +1349,7 @@ index b8a7935..6c0cfa4 100644
      }
  
      fn kind(&self) -> Kind {
-@@ -471,7 +508,7 @@ where
+@@ -471,7 +520,7 @@ where
                  &damage,
                  opaque_regions,
                  Transform::Normal,
@@ -998,7 +1359,7 @@ index b8a7935..6c0cfa4 100644
              BorrowMut::<GlesFrame>::borrow_mut(<R as AsGlowRenderer>::glow_frame_mut(frame))
                  .clear_tex_program_override();
 diff --git a/src/backend/render/wayland/mod.rs b/src/backend/render/wayland/mod.rs
-index c2b7d4e..684796d 100644
+index c2b7d4e..1370445 100644
 --- a/src/backend/render/wayland/mod.rs
 +++ b/src/backend/render/wayland/mod.rs
 @@ -11,9 +11,13 @@ use smithay::{
@@ -1064,7 +1425,7 @@ index c2b7d4e..684796d 100644
 +                            if let Ok(Some(_)) = blur
 +                                && (card.is_some() || part.is_none() && shift.is_some())
 +                                && let Some(rim) =
-+                                    GlassRim::new(renderer, states, rim_geo, glass_radii, alpha)
++                                    GlassRim::new(renderer, states, rim_geo, glass_radii, alpha, None)
 +                            {
 +                                if let Some(push_below) = push_below.as_mut()
 +                                    && passed_main
@@ -1122,13 +1483,14 @@ index 4d47576..8ec2486 100644
                  let new = get_config::<CursorHideConfig>(&config, "cursor_hide");
                  if new != state.common.config.cosmic_conf.cursor_hide {
 diff --git a/src/input/mod.rs b/src/input/mod.rs
-index 496fa07..d67260d 100644
+index 496fa07..a745718 100644
 --- a/src/input/mod.rs
 +++ b/src/input/mod.rs
-@@ -901,6 +901,15 @@ impl State {
+@@ -901,6 +901,16 @@ impl State {
  
                          let global_position =
                              seat.get_pointer().unwrap().current_location().as_global();
++                        crate::ween::splash(global_position.as_logical());
 +                        if crate::ween::overview::is_open() {
 +                            let left = event.button()
 +                                == Some(smithay::backend::input::MouseButton::Left);
@@ -1141,7 +1503,7 @@ index 496fa07..d67260d 100644
                          let under = {
                              let shell = self.common.shell.read();
                              State::element_under(global_position, &output, &shell, &seat)
-@@ -2821,7 +2830,7 @@ impl State {
+@@ -2821,7 +2831,7 @@ impl State {
              .zip(previous_idx)
              .map(|((w, start), idx)| (w.handle, idx, start));
          let workspace = (workspace.handle, idx);
@@ -1150,7 +1512,7 @@ index 496fa07..d67260d 100644
              ElementFilter::LayerShellOnly
          } else {
              ElementFilter::All
-@@ -2950,12 +2959,15 @@ impl State {
+@@ -2950,12 +2960,15 @@ impl State {
              .map(|((w, start), idx)| (w.handle, idx, start));
          let workspace = (workspace.handle, idx);
  
@@ -1216,20 +1578,36 @@ index c7e799b..1b96aaa 100644
              floating_tiled: Arc::new(Mutex::new(None)),
              previous_layer: Arc::new(Mutex::new(None)),
 diff --git a/src/shell/element/surface.rs b/src/shell/element/surface.rs
-index 8dfefcc..d7f16f4 100644
+index 8dfefcc..b315a57 100644
 --- a/src/shell/element/surface.rs
 +++ b/src/shell/element/surface.rs
-@@ -897,6 +897,8 @@ impl CosmicSurface {
-             WindowSurface::Wayland(toplevel) => {
-                 let surface = toplevel.wl_surface();
-                 for (popup, popup_offset) in PopupManager::popups_for_surface(surface) {
-+                    let alpha =
-+                        alpha * crate::ween::entrance(popup.wl_surface()).clamp(0., 1.);
-                     let offset = (self.0.geometry().loc + popup_offset - popup.geometry().loc)
+@@ -901,6 +901,8 @@ impl CosmicSurface {
                          .to_physical_precise_round(scale);
                      let mut geometry = popup.geometry().to_f64();
+                     geometry.loc += location.to_f64().to_logical(scale) + popup_offset.to_f64();
++                    let opened = crate::ween::entrance(popup.wl_surface(), geometry.loc, 1., None);
++                    let alpha = alpha * opened.alpha;
+                     let radii = with_states(popup.wl_surface(), |states| {
+                         surface_corners(states, geometry.size.to_i32_round())
+                     })
+diff --git a/src/shell/focus/order.rs b/src/shell/focus/order.rs
+index 937fa31..e9eaf3f 100644
+--- a/src/shell/focus/order.rs
++++ b/src/shell/focus/order.rs
+@@ -524,6 +524,11 @@ fn layer_surfaces(
+             .map(|s| (s.clone(), layer_map.layer_geometry(s).unwrap()))
+             .collect::<Vec<_>>()
+     };
++    // the moving wallpaper lies on the still one, whichever of them came last
++    let mut layers = layers;
++    if layer == Layer::Background {
++        layers.sort_by_key(|(s, _)| s.namespace() != "ween-wallpaper");
++    }
+ 
+     layers
+         .into_iter()
 diff --git a/src/shell/grabs/moving.rs b/src/shell/grabs/moving.rs
-index d8b2dde..716ad38 100644
+index d8b2dde..bb1151d 100644
 --- a/src/shell/grabs/moving.rs
 +++ b/src/shell/grabs/moving.rs
 @@ -12,6 +12,7 @@ use crate::{
@@ -1253,13 +1631,18 @@ index d8b2dde..716ad38 100644
              push(
                  IndicatorShader::focus_element(
                      renderer,
-@@ -181,6 +186,25 @@ impl MoveGrabState {
+@@ -181,6 +186,30 @@ impl MoveGrabState {
              )
          }
  
 +        'window: {
 +        if let Some(bend) = bend
-+            && let Some(picture) = Picture::take(renderer, &self.window, output_scale.x)
++            && let Some(picture) = Picture::take(
++                renderer,
++                &self.window,
++                output_scale.x,
++                Some(&self.window.wobble.scene),
++            )
 +        {
 +            let place = Rectangle::new(render_location, window_geo.size);
 +            picture.push(
@@ -1270,7 +1653,7 @@ index d8b2dde..716ad38 100644
 +                output_scale.x,
 +                alpha,
 +                theme,
-+                &self.window.wobble.blur,
++                &self.window.wobble.scene.blur,
 +                push,
 +            );
 +            break 'window;
@@ -1279,7 +1662,7 @@ index d8b2dde..716ad38 100644
          let map_window_element = |elem| match elem {
              CosmicMappedRenderElement::Stack(stack) => {
                  CosmicMappedRenderElement::GrabbedStack(RescaleRenderElement::from_element(
-@@ -226,6 +250,7 @@ impl MoveGrabState {
+@@ -226,6 +255,7 @@ impl MoveGrabState {
          for elem in lower_elements.into_iter() {
              push(elem);
          }
@@ -1287,7 +1670,7 @@ index d8b2dde..716ad38 100644
  
          let non_exclusive_geometry = {
              let layers = layer_map_for_output(output);
-@@ -414,6 +439,7 @@ impl MoveGrab {
+@@ -414,6 +444,7 @@ impl MoveGrab {
              .get::<SeatMoveGrabState>()
              .map(|s| s.lock().unwrap());
          if let Some(grab_state) = borrow.as_mut().and_then(|s| s.as_mut()) {
@@ -1295,7 +1678,7 @@ index d8b2dde..716ad38 100644
              grab_state.location = location;
              grab_state.cursor_output = self.cursor_output.clone();
  
-@@ -447,6 +473,8 @@ impl MoveGrab {
+@@ -447,6 +478,8 @@ impl MoveGrab {
                  };
              }
  
@@ -1304,7 +1687,7 @@ index d8b2dde..716ad38 100644
              for output in shell.outputs() {
                  if let Some(overlap) = output.geometry().as_logical().intersection(window_geo) {
                      if self.window_outputs.insert(output.clone()) {
-@@ -856,6 +884,11 @@ impl MoveGrab {
+@@ -856,6 +889,11 @@ impl MoveGrab {
              cursor_output: cursor_output.clone(),
          };
  
@@ -1316,7 +1699,7 @@ index d8b2dde..716ad38 100644
          *seat
              .user_data()
              .get::<SeatMoveGrabState>()
-@@ -908,6 +941,7 @@ impl Drop for MoveGrab {
+@@ -908,6 +946,7 @@ impl Drop for MoveGrab {
          let window_outputs = std::mem::take(&mut self.window_outputs);
          let previous = self.previous;
          let window = self.window.clone();
@@ -1325,7 +1708,7 @@ index d8b2dde..716ad38 100644
          let cursor_output = self.cursor_output.clone();
  
 diff --git a/src/shell/layout/floating/mod.rs b/src/shell/layout/floating/mod.rs
-index da54445..4311239 100644
+index da54445..20ff1ae 100644
 --- a/src/shell/layout/floating/mod.rs
 +++ b/src/shell/layout/floating/mod.rs
 @@ -2,7 +2,10 @@
@@ -1355,7 +1738,7 @@ index da54445..4311239 100644
  use crate::{
 -    backend::render::{IndicatorShader, Key, Usage, element::AsGlowRenderer},
 +    backend::render::{
-+        IndicatorShader, Key, Usage, element::AsGlowRenderer, wayland::blur_effect::BlurState,
++        IndicatorShader, Key, Usage, element::AsGlowRenderer,
 +    },
      shell::{
          CosmicSurface, Direction, ManagedLayer, MoveResult, ResizeMode,
@@ -1394,7 +1777,7 @@ index da54445..4311239 100644
 +    start: Instant,
 +    picture: Picture,
 +    geometry: Rectangle<i32, Local>,
-+    blur: Mutex<BlurState>,
++    scene: ween::Scene,
 +}
 +
  #[derive(Debug)]
@@ -1402,7 +1785,7 @@ index da54445..4311239 100644
 +    Open {
 +        start: Instant,
 +        geometry: Rectangle<i32, Local>,
-+        blur: Mutex<BlurState>,
++        scene: ween::Scene,
 +    },
      Tiled {
          start: Instant,
@@ -1411,13 +1794,13 @@ index da54445..4311239 100644
          start: Instant,
          previous_geometry: Rectangle<i32, Local>,
          target_geometry: Rectangle<i32, Local>,
-+        blur: Mutex<BlurState>,
++        scene: ween::Scene,
      },
      Unminimize {
          start: Instant,
          previous_geometry: Rectangle<i32, Local>,
          target_geometry: Rectangle<i32, Local>,
-+        blur: Mutex<BlurState>,
++        scene: ween::Scene,
      },
      Shake {
          start: Instant,
@@ -1491,7 +1874,7 @@ index da54445..4311239 100644
              }
          };
          let previous_rect = *self.previous_geometry();
-@@ -184,14 +209,63 @@ impl Animation {
+@@ -184,16 +209,65 @@ impl Animation {
          let progress =
              now.duration_since(start).min(duration).as_secs_f64() / duration.as_secs_f64();
  
@@ -1508,7 +1891,7 @@ index da54445..4311239 100644
 +        } else {
 +            ease(EaseInOutCubic, from, to, progress).unwrap()
 +        }
-     }
++    }
 +
 +    /// The moment of a transition that is drawn from a picture of the window:
 +    /// where the window rests, and where it goes to or comes from.
@@ -1519,49 +1902,51 @@ index da54445..4311239 100644
 +        Warp,
 +        Rectangle<i32, Local>,
 +        Rectangle<i32, Local>,
-+        &Mutex<BlurState>,
++        &ween::Scene,
 +    )> {
 +        match self {
 +            Animation::Open {
 +                start,
 +                geometry,
-+                blur,
++                scene,
 +            } => {
 +                let geometry = current.unwrap_or(*geometry);
-+                Some((Warp::opening(*start)?, geometry, geometry, blur))
++                Some((Warp::opening(*start)?, geometry, geometry, scene))
 +            }
 +            Animation::Minimize {
 +                start,
 +                previous_geometry,
 +                target_geometry,
-+                blur,
++                scene,
 +            } => Some((
 +                Warp::genie(*start, true)?,
 +                *previous_geometry,
 +                *target_geometry,
-+                blur,
++                scene,
 +            )),
 +            Animation::Unminimize {
 +                start,
 +                previous_geometry,
 +                target_geometry,
-+                blur,
++                scene,
 +            } => Some((
 +                Warp::genie(*start, false)?,
 +                *target_geometry,
 +                *previous_geometry,
-+                blur,
++                scene,
 +            )),
 +            _ => None,
 +        }
-+    }
-+}
-+
-+fn moving_time() -> Duration {
-+    ween::config().time(ANIMATION_DURATION)
+     }
  }
  
++fn moving_time() -> Duration {
++    ween::config().time(ANIMATION_DURATION)
++}
++
  #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+ pub enum TiledCorners {
+     Top,
 @@ -410,6 +484,7 @@ impl FloatingLayout {
                          *target_geometry = geometry;
                      }
@@ -1574,7 +1959,7 @@ index da54445..4311239 100644
                  start: Instant::now(),
                  previous_geometry: from,
                  target_geometry,
-+                blur: Default::default(),
++                scene: Default::default(),
              },
          );
      }
@@ -1582,7 +1967,7 @@ index da54445..4311239 100644
                          mapped_geometry
                      },
                      target_geometry: to,
-+                    blur: Default::default(),
++                    scene: Default::default(),
                  },
              );
          }
@@ -1626,7 +2011,7 @@ index da54445..4311239 100644
 +                Animation::Open {
 +                    start: Instant::now(),
 +                    geometry,
-+                    blur: Default::default(),
++                    scene: Default::default(),
 +                },
 +            );
 +            self.dirty.store(true, Ordering::SeqCst);
@@ -1638,7 +2023,7 @@ index da54445..4311239 100644
 +            start: Instant::now(),
 +            picture,
 +            geometry,
-+            blur: Default::default(),
++            scene: Default::default(),
 +        });
 +        self.dirty.store(true, Ordering::SeqCst);
 +    }
@@ -1646,21 +2031,34 @@ index da54445..4311239 100644
      pub fn shake(&mut self, mapped: &CosmicMapped) {
          if mapped.is_maximized(true) || mapped.is_fullscreen(true) {
              return;
-@@ -1573,6 +1680,34 @@ impl FloatingLayout {
+@@ -1552,6 +1659,7 @@ impl FloatingLayout {
+     pub fn render<R>(
+         &self,
+         renderer: &mut R,
++        resting: &[(CosmicMapped, Rectangle<i32, Local>, Size<i32, Local>)],
+         focused: Option<&CosmicMapped>,
+         mut resize_indicator: Option<(ResizeMode, ResizeIndicator)>,
+         indicator_thickness: u8,
+@@ -1573,6 +1681,39 @@ impl FloatingLayout {
          };
          let output_scale = output.current_scale().fractional_scale();
          let mut lower_elements = SmallVec::<[_; 4]>::new_const();
-+        // shortcut: tiled and full screen windows do not take part, for that their layouts need the same
-+        let flown = self.flight.lock().unwrap().step(
++        // shortcut: tiled and full screen windows do not take part, for that their layouts need the same.
++        // `resting` are the minimised ones, they come out of the dock for the overview
++        let mut flight = self.flight.lock().unwrap();
++        let flown = flight.step(
 +            self.space
 +                .elements()
 +                .filter_map(|elem| {
 +                    let home = self.space.element_geometry(elem)?.as_local();
-+                    Some((elem.clone(), home))
++                    Some((elem.clone(), home, home.size))
 +                })
++                .chain(resting.iter().cloned())
 +                .collect(),
 +            output_geometry.as_local(),
 +        );
++        let amount = flight.amount() as f32;
++        std::mem::drop(flight);
 +
 +        for closing in self.closing.iter().rev() {
 +            if let Some(warp) = Warp::closing(closing.start) {
@@ -1673,7 +2071,7 @@ index da54445..4311239 100644
 +                    output_scale,
 +                    alpha,
 +                    theme,
-+                    &closing.blur,
++                    &closing.scene.blur,
 +                    push,
 +                );
 +            }
@@ -1681,14 +2079,23 @@ index da54445..4311239 100644
  
          for elem in self
              .animations
-@@ -1581,6 +1716,44 @@ impl FloatingLayout {
+@@ -1580,16 +1721,72 @@ impl FloatingLayout {
+             .filter(|(_, anim)| matches!(anim, Animation::Minimize { .. }))
              .map(|(elem, _)| elem)
              .chain(self.space.elements().rev())
++            .chain(
++                resting
++                    .iter()
++                    .filter(|_| !flown.is_empty())
++                    .map(|(elem, ..)| elem),
++            )
          {
 +            let current = self.space.element_geometry(elem).map(RectExt::as_local);
-+            if let Some((warp, window, target, blur)) =
-+                self.animations.get(elem).and_then(|anim| anim.warp(current))
-+                && let Some(picture) = Picture::take(renderer, elem, output_scale)
++            let place = flown.iter().find(|(window, _)| window == elem);
++            if place.is_none()
++                && let Some((warp, window, target, scene)) =
++                    self.animations.get(elem).and_then(|anim| anim.warp(current))
++                && let Some(picture) = Picture::take(renderer, elem, output_scale, Some(scene))
 +            {
 +                picture.push(
 +                    renderer,
@@ -1698,16 +2105,18 @@ index da54445..4311239 100644
 +                    output_scale,
 +                    alpha,
 +                    theme,
-+                    blur,
++                    &scene.blur,
 +                    push,
 +                );
 +                continue;
 +            }
 +
-+            if !self.animations.contains_key(elem)
++            if place.is_none()
++                && !self.animations.contains_key(elem)
 +                && let Some(place) = current
 +                && let Some(bend) = elem.wobble.bend(place.as_logical().size)
-+                && let Some(picture) = Picture::take(renderer, elem, output_scale)
++                && let Some(picture) =
++                    Picture::take(renderer, elem, output_scale, Some(&elem.wobble.scene))
 +            {
 +                picture.push(
 +                    renderer,
@@ -1717,7 +2126,7 @@ index da54445..4311239 100644
 +                    output_scale,
 +                    alpha,
 +                    theme,
-+                    &elem.wobble.blur,
++                    &elem.wobble.scene.blur,
 +                    push,
 +                );
 +                continue;
@@ -1726,20 +2135,27 @@ index da54445..4311239 100644
              let (mut geometry, alpha) = self
                  .animations
                  .get(elem)
-@@ -1588,8 +1761,10 @@ impl FloatingLayout {
-                 .unwrap_or_else(|| (self.space.element_geometry(elem).unwrap().as_local(), alpha));
++                .filter(|_| place.is_none())
+                 .map(|anim| (*anim.previous_geometry(), alpha * anim.alpha()))
+-                .unwrap_or_else(|| (self.space.element_geometry(elem).unwrap().as_local(), alpha));
++                .or_else(|| Some((current?, alpha)))
++                .or_else(|| {
++                    let (_, home, _) = resting.iter().find(|(window, ..)| window == elem)?;
++                    Some((*home, alpha * amount))
++                })
++                // a window that is about to minimise has no place any more
++                .unwrap_or_else(|| (elem.geometry().as_local(), 0.));
              let render_location = geometry.loc - elem.geometry().loc.as_local();
  
 -            let maybe_map = if let Some(anim) = self.animations.get(elem) {
 -                let original_geo = anim.previous_geometry();
-+            let place = flown.iter().find(|(window, _)| window == elem);
 +            let original = if let Some((_, place)) = place {
 +                Some(std::mem::replace(&mut geometry, *place))
 +            } else if let Some(anim) = self.animations.get(elem) {
                  geometry = anim.geometry(
                      output_geometry,
                      self.space
-@@ -1599,7 +1774,11 @@ impl FloatingLayout {
+@@ -1599,7 +1796,11 @@ impl FloatingLayout {
                      elem.floating_tiled.lock().unwrap().as_ref(),
                      self.gaps(),
                  );
@@ -1752,7 +2168,7 @@ index da54445..4311239 100644
                  let buffer_size = elem.geometry().size;
                  let scale = Scale {
                      x: geometry.size.w as f64 / buffer_size.w as f64,
-@@ -1653,7 +1832,7 @@ impl FloatingLayout {
+@@ -1653,7 +1854,7 @@ impl FloatingLayout {
                  None
              };
  
@@ -1790,15 +2206,44 @@ index be53df4..e3429c8 100644
          } else {
              for mapped in workspace
                  .mapped()
+diff --git a/src/shell/workspace.rs b/src/shell/workspace.rs
+index 5c03f3f..093ff25 100644
+--- a/src/shell/workspace.rs
++++ b/src/shell/workspace.rs
+@@ -1770,8 +1770,23 @@ impl Workspace {
+                 OverviewMode::None => 1.0,
+             };
+ 
++            let resting: Vec<_> = self
++                .minimized_windows
++                .iter()
++                .filter(|_| crate::ween::overview::is_seen(&self.floating_layer))
++                .filter_map(|minimized| {
++                    let (window, size) = match minimized {
++                        MinimizedWindow::Floating { window, previous } => (window, previous.geometry.size),
++                        MinimizedWindow::Tiling { window, .. } => (window, window.geometry().size.as_local()),
++                        MinimizedWindow::Fullscreen { .. } => return None,
++                    };
++                    let home = crate::wayland::handlers::toplevel_management::minimize_rectangle(&self.output, &window.active_window());
++                    (size.w > 0 && size.h > 0).then(|| (window.clone(), home, size))
++                })
++                .collect();
+             self.floating_layer.render(
+                 renderer,
++                &resting,
+                 render_focus
+                     .then(|| {
+                         focused.as_ref().and_then(|target| {
 diff --git a/src/utils/iced/mod.rs b/src/utils/iced/mod.rs
-index f672abd..399eb8d 100644
+index f672abd..175dcf1 100644
 --- a/src/utils/iced/mod.rs
 +++ b/src/utils/iced/mod.rs
-@@ -1241,6 +1241,8 @@ impl<P: Program + Send + 'static> IcedElement<P> {
+@@ -1241,6 +1241,9 @@ impl<P: Program + Send + 'static> IcedElement<P> {
                      scale.x,
                      radii,
                      (internal_ref.theme.cosmic().frosted as u8 + 1) as usize,
 +                    alpha,
++                    None,
 +                    None,
                  ) {
                      Ok(Some(elem)) => {
@@ -1830,6 +2275,23 @@ index 995ca0f..be43673 100644
          // first load the buffer for various smithay helper functions (which also initializes the RendererSurfaceState)
          on_commit_buffer_handler::<Self>(surface);
  
+diff --git a/src/wayland/handlers/toplevel_management.rs b/src/wayland/handlers/toplevel_management.rs
+index 91e22a4..f464ae1 100644
+--- a/src/wayland/handlers/toplevel_management.rs
++++ b/src/wayland/handlers/toplevel_management.rs
+@@ -295,6 +295,12 @@ pub fn minimize_rectangle(output: &Output, window: &CosmicSurface) -> Rectangle<
+                 )
+             })
+         })
++        .or_else(|| {
++            // the drop takes them in where there is no dock
++            let map = layer_map_for_output(output);
++            let drop = map.layers().find(|layer| layer.namespace() == "ween-drop")?;
++            map.layer_geometry(drop)
++        })
+         .unwrap_or_else(|| {
+             let output_size = output.geometry().size;
+             Rectangle::new(
 diff --git a/src/wayland/handlers/xdg_shell/mod.rs b/src/wayland/handlers/xdg_shell/mod.rs
 index 186306d..e90e8a0 100644
 --- a/src/wayland/handlers/xdg_shell/mod.rs
@@ -1844,17 +2306,20 @@ index 186306d..e90e8a0 100644
                  xdg_popup.send_popup_done();
 diff --git a/src/ween.rs b/src/ween.rs
 new file mode 100644
-index 0000000..431f1c9
+index 0000000..1efba67
 --- /dev/null
 +++ b/src/ween.rs
-@@ -0,0 +1,763 @@
+@@ -0,0 +1,1166 @@
 +// SPDX-License-Identifier: GPL-3.0-only
 +//! Ween OS: liquid glass and the way windows come and go.
 +
 +use std::{
 +    borrow::{Borrow, BorrowMut},
 +    cell::Cell,
-+    sync::{LazyLock, Mutex, RwLock},
++    sync::{
++        LazyLock, Mutex, RwLock,
++        atomic::{AtomicBool, Ordering},
++    },
 +    time::{Duration, Instant},
 +};
 +
@@ -1880,6 +2345,7 @@ index 0000000..431f1c9
 +    },
 +    desktop::space::SpaceElement,
 +    reexports::wayland_server::protocol::wl_surface::WlSurface,
++    output::Output,
 +    utils::{
 +        Buffer as BufferCoords, Logical, Physical, Point, Rectangle, Scale, Size, Transform,
 +        user_data::UserDataMap,
@@ -1899,6 +2365,7 @@ index 0000000..431f1c9
 +    },
 +    shell::element::{CosmicMapped, CosmicMappedRenderElement, window::CosmicWindowRenderElement},
 +    state::State,
++    utils::prelude::*,
 +};
 +
 +pub mod games;
@@ -1912,7 +2379,11 @@ index 0000000..431f1c9
 +
 +/// Room for the shadow around a pictured window, logical px.
 +const MARGIN: i32 = 56;
-+const ENTRANCE: Duration = Duration::from_millis(280);
++const ENTRANCE: Duration = Duration::from_millis(320);
++const LEAVING: Duration = Duration::from_millis(170);
++const WAVE: Duration = Duration::from_millis(1100);
++/// Glass larger than this keeps its light still, so that the pointer does not redraw whole windows.
++const SMALL: f64 = 700_000.;
 +
 +pub fn config() -> WeenConfig {
 +    *CONFIG.read().unwrap()
@@ -1934,6 +2405,187 @@ index 0000000..431f1c9
 +    /// This thread draws on one card and shows on another. The texture of a picture would be made
 +    /// on the second one, where the first cannot read it.
 +    pub static COPIED: Cell<bool> = const { Cell::new(false) };
++    /// The screen being drawn: where it begins, and the pointer on it.
++    static HERE: Cell<(Point<f64, Logical>, Option<Point<f64, Logical>>)> = const {
++        Cell::new((Point::new(0., 0.), None))
++    };
++    /// The menu that grows out of the drop, the drop draws the glass of both.
++    static GROWING: Cell<Option<(Rectangle<f64, Logical>, f64)>> = const { Cell::new(None) };
++}
++
++/// Waves on their way through the glass, global places.
++static WAVES: Mutex<Vec<(Point<f64, Logical>, Instant)>> = Mutex::new(Vec::new());
++
++/// A new picture of a screen begins.
++pub fn begin(output: &Output, pointer: Point<f64, Global>) {
++    let screen = output.geometry().as_logical().to_f64();
++    let pointer = pointer.as_logical();
++    let on_it = screen.contains(pointer).then(|| pointer - screen.loc);
++    HERE.set((screen.loc, on_it));
++    GROWING.set(None);
++}
++
++/// Something touched the glass here.
++pub fn splash(at: Point<f64, Logical>) {
++    let config = config();
++    if config.waves <= 0. {
++        return;
++    }
++    let time = config.time(WAVE);
++    let mut waves = WAVES.lock().unwrap();
++    waves.retain(|(_, born)| born.elapsed() < time);
++    if waves.len() < 8 {
++        waves.push((at, Instant::now()));
++        drop(waves);
++        stay_busy(time + Duration::from_millis(60));
++    }
++}
++
++/// The youngest wave in a piece of glass: where it began, its age from 0 to 1, its height.
++pub fn wave_in(glass: Rectangle<f64, Logical>) -> [f32; 4] {
++    let config = config();
++    let time = config.time(WAVE);
++    let origin = HERE.get().0;
++    let near = Rectangle::new(
++        glass.loc - Point::from((4., 4.)),
++        glass.size + Size::from((8., 8.)),
++    );
++    let waves = WAVES.lock().unwrap();
++    let wave = waves.iter().rev().find_map(|(at, born)| {
++        let at = *at - origin;
++        let age = born.elapsed().as_secs_f32() / time.as_secs_f32();
++        (age < 1. && near.contains(at)).then(|| (at - glass.loc, age))
++    });
++    let Some((at, age)) = wave else { return [0.; 4] };
++    // a whole window of glass only trembles
++    let height = if glass.size.w * glass.size.h > SMALL { 0.4 } else { 1. };
++    [at.x as f32, at.y as f32, age, config.waves * height]
++}
++
++/// Two pieces of glass that flow into each other: middle and half size of both, and how far the
++/// neck between them reaches.
++#[derive(Debug, Default, Clone, Copy, PartialEq)]
++pub struct Melt {
++    one: [f32; 4],
++    other: [f32; 4],
++    neck: f32,
++}
++
++impl Melt {
++    /// Coordinates are those of the screen, like the glass that is drawn with it.
++    pub fn new(one: Rectangle<f64, Logical>, other: Rectangle<f64, Logical>, neck: f64) -> Self {
++        let place = |rect: Rectangle<f64, Logical>| {
++            let half = rect.size.downscale(2.);
++            [rect.loc.x + half.w, rect.loc.y + half.h, half.w, half.h].map(|v| v as f32)
++        };
++        Self {
++            one: place(one),
++            other: place(other),
++            neck: neck.max(0.01) as f32,
++        }
++    }
++
++    pub fn uniforms(&self, glass: Rectangle<f64, Logical>) -> [Uniform<'static>; 3] {
++        let from_corner = |[x, y, w, h]: [f32; 4]| [x - glass.loc.x as f32, y - glass.loc.y as f32, w, h];
++        [
++            Uniform::new("melt_one", from_corner(self.one)),
++            Uniform::new("melt_other", from_corner(self.other)),
++            Uniform::new("neck", self.neck),
++        ]
++    }
++}
++
++/// A spring that may swing past its goal, exact for steps of any length.
++#[derive(Debug, Default, Clone, Copy)]
++struct Soft {
++    at: f64,
++    speed: f64,
++}
++
++impl Soft {
++    /// `pull` is how fast it goes, 1/s, `drag` below 1 lets it swing.
++    fn step(&mut self, goal: f64, time: f64, pull: f64, drag: f64) {
++        let drag = drag.clamp(0.1, 0.99) * pull;
++        let swing = (pull * pull - drag * drag).sqrt();
++        let left = (-drag * time).exp();
++        let (sin, cos) = (swing * time).sin_cos();
++        let (x, v) = (self.at - goal, self.speed);
++        self.at = goal + left * (x * cos + (v + drag * x) * sin / swing);
++        self.speed = left * (v * cos - (drag * v + pull * pull * x) * sin / swing);
++    }
++
++    fn rests(&self, goal: f64) -> bool {
++        (self.at - goal).abs() < 0.3 && self.speed.abs() < 6.
++    }
++}
++
++/// The shape of a surface on its way from one size to another: middle and size, each with a spring
++/// of its own, so that it stretches and settles like a drop.
++#[derive(Debug)]
++struct Flowing {
++    springs: [Soft; 4],
++    seen: Instant,
++}
++
++fn middle_and_size(rect: Rectangle<f64, Logical>) -> [f64; 4] {
++    [rect.loc.x + rect.size.w / 2., rect.loc.y + rect.size.h / 2., rect.size.w, rect.size.h]
++}
++
++/// Where a liquid surface is drawn now. `birth` is where it comes out of when it is new.
++pub fn flow(
++    states: &SurfaceData,
++    goal: Rectangle<f64, Logical>,
++    birth: Option<Rectangle<f64, Logical>>,
++) -> Rectangle<f64, Logical> {
++    let config = config();
++    if config.flow <= 0. {
++        return goal;
++    }
++    let goals = middle_and_size(goal);
++    let mut kept = states
++        .data_map
++        .get_or_insert_threadsafe::<Mutex<Option<Flowing>>, _>(Default::default)
++        .lock()
++        .unwrap();
++    let flowing = kept.get_or_insert_with(|| Flowing {
++        springs: middle_and_size(birth.unwrap_or(goal)).map(|at| Soft { at, speed: 0. }),
++        seen: Instant::now(),
++    });
++    let time = flowing.seen.elapsed().as_secs_f64().min(0.05) * config.speed as f64;
++    flowing.seen = Instant::now();
++    let soft = config.flow as f64;
++    // the middle leads, the width follows, the height swings out last
++    let nature = [(24., 0.9), (24., 0.86), (19., 0.95 - 0.33 * soft), (21., 0.95 - 0.38 * soft)];
++    let mut rests = true;
++    for ((spring, goal), (pull, drag)) in flowing.springs.iter_mut().zip(goals).zip(nature) {
++        spring.step(goal, time, pull, drag);
++        rests &= spring.rests(goal);
++    }
++    if rests {
++        return goal;
++    }
++    stay_busy(Duration::from_millis(60));
++    let [x, y, mut w, mut h] = flowing.springs.map(|spring| spring.at);
++    // what stretches one way gets thinner the other way
++    let stretch = |speed: f64| (speed.abs() / 9000.).min(0.16) * soft;
++    let [_, _, wide, tall] = flowing.springs.map(|spring| spring.speed);
++    (w, h) = (w * (1. - stretch(tall)), h * (1. - stretch(wide)));
++    let size = Size::from((w.max(8.), h.max(8.)));
++    Rectangle::new(Point::from((x, y)) - size.to_point().downscale(2.), size)
++}
++
++/// How far it still is, 1 at the beginning and 0 when it has arrived.
++pub fn flowing(now: Rectangle<f64, Logical>, goal: Rectangle<f64, Logical>) -> f64 {
++    ((goal.size.w - now.size.w) / goal.size.w).clamp(0., 1.)
++}
++
++/// The menu tells the drop below it where it is.
++pub fn growing(menu: Option<(Rectangle<f64, Logical>, f64)>) {
++    GROWING.set(menu);
++}
++
++pub fn grown() -> Option<(Rectangle<f64, Logical>, f64)> {
++    GROWING.get()
 +}
 +
 +/// A menu or panel is still springing open.
@@ -1978,11 +2630,22 @@ index 0000000..431f1c9
 +                    ("bent", _1f),
 +                    ("bend_x", Matrix4x4),
 +                    ("bend_y", Matrix4x4),
++                    ("wave", _4f),
++                    ("melt_one", _4f),
++                    ("melt_other", _4f),
++                    ("neck", _1f),
 +                ]),
 +            )?,
 +            rim: renderer.compile_custom_pixel_shader(
 +                include_str!("backend/render/shaders/glass_rim.frag"),
-+                &names(&[("corner_radius", _4f), ("strength", _1f)]),
++                &names(&[
++                    ("corner_radius", _4f),
++                    ("strength", _1f),
++                    ("light", _3f),
++                    ("melt_one", _4f),
++                    ("melt_other", _4f),
++                    ("neck", _1f),
++                ]),
 +            )?,
 +            warp: renderer.compile_custom_texture_shader(
 +                include_str!("backend/render/shaders/warp.frag"),
@@ -2085,6 +2748,9 @@ index 0000000..431f1c9
 +    radii: [u8; 4],
 +    strength: f32,
 +    alpha: f32,
++    /// The pointer near it
++    light: [f32; 3],
++    melt: Option<Melt>,
 +}
 +
 +impl GlassRim {
@@ -2094,11 +2760,21 @@ index 0000000..431f1c9
 +        geometry: Rectangle<f64, Logical>,
 +        radii: [u8; 4],
 +        alpha: f32,
++        melt: Option<Melt>,
 +    ) -> Option<Self> {
++        let config = config();
++        let near = HERE.get().1.map(|pointer| pointer - geometry.loc).filter(|at| {
++            let away = |at: f64, long: f64| (-at).max(at - long).max(0.);
++            config.light > 0.
++                && geometry.size.w * geometry.size.h < SMALL
++                && away(at.x, geometry.size.w).hypot(away(at.y, geometry.size.h)) < 150.
++        });
 +        let look = RimLook {
 +            radii,
-+            strength: config().highlight,
++            strength: config.highlight,
 +            alpha,
++            light: near.map_or([0.; 3], |at| [at.x.round() as f32, at.y.round() as f32, config.light]),
++            melt,
 +        };
 +        if look.strength <= 0.0 {
 +            return None;
@@ -2120,7 +2796,11 @@ index 0000000..431f1c9
 +                vec![
 +                    Uniform::new("corner_radius", radii.map(f32::from)),
 +                    Uniform::new("strength", look.strength),
-+                ],
++                    Uniform::new("light", look.light),
++                ]
++                .into_iter()
++                .chain(melt.unwrap_or_default().uniforms(geometry))
++                .collect(),
 +                Kind::Unspecified,
 +            );
 +            *kept = Some((look, element));
@@ -2169,35 +2849,105 @@ index 0000000..431f1c9
 +    Some(Point::from((0., shift as f64)))
 +}
 +
-+struct Born(Instant);
++struct Born {
++    at: Instant,
++    /// It was up and running, so a goodbye counts
++    greeted: AtomicBool,
++    left: Mutex<Option<Instant>>,
++}
 +
-+/// How far a menu or panel has opened: 0 is just born, 1 is settled.
-+pub fn entrance(surface: &WlSurface) -> f32 {
++/// How a menu, a panel or a dialog is drawn while it comes and goes.
++#[derive(Debug, Clone, Copy)]
++pub struct Entrance {
++    pub alpha: f32,
++    /// 1 is the full size
++    pub grow: Scale<f64>,
++}
++
++impl Entrance {
++    const SETTLED: Self = Self {
++        alpha: 1.,
++        grow: Scale { x: 1., y: 1. },
++    };
++
++    /// `t` runs from 0 to 1, `small` is the size it begins with.
++    fn coming(t: f32, small: f64, flow: f32) -> Self {
++        let rest = 1. - t as f64;
++        // squeezed and stretched while it swings in, like a drop that lands
++        let squeeze = flow as f64 * 0.09 * (t as f64 * 7.4).sin() * rest * rest;
++        let size = small + (1. - small) * spring(t) as f64;
++        Self {
++            alpha: smooth(t * 2.4),
++            grow: Scale {
++                x: size * (1. - squeeze),
++                y: size * (1. + squeeze),
++            },
++        }
++    }
++
++    fn leaving(t: f32, small: f64) -> Self {
++        let gone = (t * t) as f64;
++        Self {
++            alpha: 1. - smooth(t),
++            grow: Scale {
++                x: 1. - (1. - small) * 0.7 * gone,
++                y: 1. - (1. - small) * gone,
++            },
++        }
++    }
++}
++
++/// `from` is where on the screen it comes out, `small` how small it is there. `leaves` is for our own
++/// menus, which wait a moment before they go: whether they are on their way out.
++pub fn entrance(
++    surface: &WlSurface,
++    from: Point<f64, Logical>,
++    small: f64,
++    leaves: Option<bool>,
++) -> Entrance {
 +    let config = config();
 +    if !config.popups {
-+        return 1.0;
++        return Entrance::SETTLED;
 +    }
-+    let born = with_states(surface, |states| {
-+        states
++    with_states(surface, |states| {
++        let drawn = states
 +            .data_map
-+            .get::<RendererSurfaceStateUserData>()?
-+            .lock()
-+            .unwrap()
-+            .buffer()?;
-+        states
-+            .data_map
-+            .insert_if_missing_threadsafe(|| Born(Instant::now()));
-+        states.data_map.get::<Born>().map(|born| born.0)
-+    });
-+    let Some(born) = born else { return 1.0 };
-+    let time = config.time(ENTRANCE);
-+    let t = born.elapsed().as_secs_f32() / time.as_secs_f32();
-+    if t >= 1.0 {
-+        return 1.0;
-+    }
-+    // one frame past the end, so that the last picture is the settled one
-+    stay_busy(time.saturating_sub(born.elapsed()) + Duration::from_millis(60));
-+    spring(t)
++            .get::<RendererSurfaceStateUserData>()
++            .is_some_and(|state| state.lock().unwrap().buffer().is_some());
++        if !drawn {
++            return Entrance::SETTLED;
++        }
++        let new = states.data_map.insert_if_missing_threadsafe(|| Born {
++            at: Instant::now(),
++            greeted: AtomicBool::new(false),
++            left: Mutex::new(None),
++        });
++        if new {
++            splash(from + HERE.get().0);
++        }
++        let born = states.data_map.get::<Born>().unwrap();
++        if let Some(bye) = leaves {
++            if !bye {
++                born.greeted.store(true, Ordering::Relaxed);
++            }
++            let mut left = born.left.lock().unwrap();
++            if bye && born.greeted.load(Ordering::Relaxed) {
++                let since = left.get_or_insert_with(Instant::now).elapsed();
++                stay_busy(Duration::from_millis(60));
++                let t = since.as_secs_f32() / config.time(LEAVING).as_secs_f32();
++                return Entrance::leaving(t.min(1.), small);
++            }
++            *left = None;
++        }
++        let time = config.time(ENTRANCE);
++        let age = born.at.elapsed();
++        if age >= time {
++            return Entrance::SETTLED;
++        }
++        // one frame past the end, so that the last picture is the settled one
++        stay_busy(time - age + Duration::from_millis(60));
++        Entrance::coming(age.as_secs_f32() / time.as_secs_f32(), small, config.flow)
++    })
 +}
 +
 +/// Quick start, a slight overshoot, a soft landing. 0 at 0, 1 at 1.
@@ -2223,6 +2973,7 @@ index 0000000..431f1c9
 +pub enum Style {
 +    Window(WindowEffect),
 +    Genie,
++    Drain,
 +    Wobble(Bend),
 +}
 +
@@ -2241,12 +2992,17 @@ index 0000000..431f1c9
 +}
 +
 +pub fn open_time() -> Duration {
-+    config().time(Duration::from_millis(420))
++    config().time(match config().open {
++        WindowEffect::Liquid | WindowEffect::Ripple => Duration::from_millis(640),
++        WindowEffect::Swirl | WindowEffect::Flip => Duration::from_millis(520),
++        _ => Duration::from_millis(420),
++    })
 +}
 +
 +pub fn close_time() -> Duration {
 +    config().time(match config().close {
-+        WindowEffect::Embers | WindowEffect::Drop => Duration::from_millis(520),
++        WindowEffect::Embers | WindowEffect::Drop | WindowEffect::Liquid => Duration::from_millis(520),
++        WindowEffect::Ripple | WindowEffect::Swirl | WindowEffect::Flip => Duration::from_millis(400),
 +        _ => Duration::from_millis(260),
 +    })
 +}
@@ -2255,6 +3011,7 @@ index 0000000..431f1c9
 +    config().time(match config().minimize {
 +        MinimizeEffect::Genie => Duration::from_millis(480),
 +        MinimizeEffect::Zoom => Duration::from_millis(320),
++        MinimizeEffect::Drain => Duration::from_millis(560),
 +    })
 +}
 +
@@ -2264,7 +3021,11 @@ index 0000000..431f1c9
 +        let t = since.elapsed().as_secs_f32() / open_time().as_secs_f32();
 +        let progress = match style {
 +            WindowEffect::None => return None,
-+            WindowEffect::Pop | WindowEffect::Glide | WindowEffect::Drop => 1.0 - spring(t),
++            WindowEffect::Pop | WindowEffect::Glide | WindowEffect::Drop | WindowEffect::Flip => {
++                1.0 - spring(t)
++            }
++            WindowEffect::Swirl => (1.0 - t).powi(3),
++            WindowEffect::Liquid | WindowEffect::Ripple => 1.0 - t,
 +            _ => 1.0 - smooth(t),
 +        };
 +        (t < 1.0).then_some(Self {
@@ -2278,15 +3039,24 @@ index 0000000..431f1c9
 +        let t = since.elapsed().as_secs_f32() / close_time().as_secs_f32();
 +        (t < 1.0 && style != WindowEffect::None).then_some(Self {
 +            style: Style::Window(style),
-+            progress: if style == WindowEffect::Embers { t } else { 1.0 - (1.0 - t).powi(2) },
++            progress: match style {
++                WindowEffect::Embers | WindowEffect::Liquid | WindowEffect::Ripple => t,
++                WindowEffect::Swirl => t * t,
++                _ => 1.0 - (1.0 - t).powi(2),
++            },
 +        })
 +    }
 +
 +    /// `leaving` runs towards the dock, otherwise back from it.
 +    pub fn genie(since: Instant, leaving: bool) -> Option<Self> {
 +        let t = since.elapsed().as_secs_f32() / minimize_time().as_secs_f32();
-+        (t < 1.0 && config().minimize == MinimizeEffect::Genie).then_some(Self {
-+            style: Style::Genie,
++        let style = match config().minimize {
++            MinimizeEffect::Genie => Style::Genie,
++            MinimizeEffect::Drain => Style::Drain,
++            MinimizeEffect::Zoom => return None,
++        };
++        (t < 1.0).then_some(Self {
++            style,
 +            progress: if leaving { t } else { 1.0 - t },
 +        })
 +    }
@@ -2308,8 +3078,10 @@ index 0000000..431f1c9
 +    fn style_number(&self) -> f32 {
 +        match self.style {
 +            Style::Window(effect) => effect as u8 as f32,
-+            Style::Genie => 6.0,
-+            Style::Wobble(_) => 7.0,
++            // after the last effect of a window
++            Style::Genie => 20.0,
++            Style::Drain => 21.0,
++            Style::Wobble(_) => 22.0,
 +        }
 +    }
 +
@@ -2332,6 +3104,21 @@ index 0000000..431f1c9
 +                (rect, fade)
 +            }
 +            Style::Window(WindowEffect::Fade) => (window, fade),
++            Style::Window(WindowEffect::Ripple) => (window, 1.0 - smooth(self.progress * 1.2)),
++            Style::Window(WindowEffect::Liquid) => {
++                // down to just above the wavy front that the shader draws
++                let level = smooth(1.0 - self.progress) as f64;
++                let front = -0.22 + 1.4 * level - 0.11 * (1.25 - level);
++                let mut rect = window;
++                rect.size.h *= front.clamp(0.0, 1.0);
++                (rect, if front > 0.0 { 1.0 } else { 0.0 })
++            }
++            Style::Window(WindowEffect::Flip) => {
++                let mut rect = window;
++                rect.size.w *= (p * 1.5).cos();
++                rect.loc.x += (window.size.w - rect.size.w) / 2.0;
++                (rect, 1.0 - smooth(self.progress * 2.0))
++            }
 +            Style::Wobble(_) => (window, 1.0),
 +            _ => (window, 1.0 - smooth(self.progress * 4.0)),
 +        }
@@ -2347,8 +3134,31 @@ index 0000000..431f1c9
 +    radii: [u8; 4],
 +}
 +
++/// What a moving window keeps from one frame to the next: its glass, and its picture, of which only
++/// the parts that have changed are drawn again.
++#[derive(Debug, Default)]
++pub struct Scene {
++    pub blur: Mutex<BlurState>,
++    film: Mutex<Option<Film>>,
++}
++
++#[derive(Debug)]
++struct Film {
++    texture: GlesTexture,
++    tracker: OutputDamageTracker,
++    context: ContextId<GlesTexture>,
++    size: Size<i32, Physical>,
++    scale: f64,
++}
++
 +impl Picture {
-+    pub fn take<R>(renderer: &mut R, window: &CosmicMapped, scale: f64) -> Option<Self>
++    /// Without a scene the picture is taken only once.
++    pub fn take<R>(
++        renderer: &mut R,
++        window: &CosmicMapped,
++        scale: f64,
++        scene: Option<&Scene>,
++    ) -> Option<Self>
 +    where
 +        R: AsGlowRenderer,
 +        R::TextureId: Send + Clone + 'static,
@@ -2392,30 +3202,52 @@ index 0000000..431f1c9
 +
 +        let size: Size<i32, Physical> =
 +            (geometry.size + Size::from((MARGIN * 2, MARGIN * 2))).to_physical_precise_round(scale);
-+        let draw = |renderer: &mut R| -> Result<GlesTexture, String> {
-+            let mut texture = Offscreen::<GlesTexture>::create_buffer(
-+                renderer,
-+                Fourcc::Abgr8888,
-+                size.to_logical(1).to_buffer(1, Transform::Normal),
-+            )
-+            .map_err(|err| format!("{err:?}"))?;
-+            let mut target = Bind::<GlesTexture>::bind(renderer, &mut texture)
++        let context = Borrow::<GlesRenderer>::borrow(renderer.glow_renderer()).context_id();
++        let mut film = scene.map(|scene| scene.film.lock().unwrap());
++        let known = film.as_mut().and_then(|film| film.take()).filter(|film| {
++            film.context == context && film.size == size && film.scale == scale
++        });
++        let draw = |renderer: &mut R| -> Result<Film, String> {
++            let age = known.is_some() as usize;
++            let mut film = match known {
++                Some(film) => film,
++                None => Film {
++                    texture: Offscreen::<GlesTexture>::create_buffer(
++                        renderer,
++                        Fourcc::Abgr8888,
++                        size.to_logical(1).to_buffer(1, Transform::Normal),
++                    )
++                    .map_err(|err| format!("{err:?}"))?,
++                    tracker: OutputDamageTracker::new(size, scale, Transform::Normal),
++                    context: context.clone(),
++                    size,
++                    scale,
++                },
++            };
++            let mut target = Bind::<GlesTexture>::bind(renderer, &mut film.texture)
 +                .map_err(|err| format!("{err:?}"))?;
-+            let sync = OutputDamageTracker::new(size, scale, Transform::Normal)
-+                .render_output(renderer, &mut target, 0, &elements, Color32F::TRANSPARENT)
++            let sync = film
++                .tracker
++                .render_output(renderer, &mut target, age, &elements, Color32F::TRANSPARENT)
 +                .map_err(|err| format!("{err:?}"))?
 +                .sync;
 +            renderer.wait(&sync).map_err(|err| format!("{err:?}"))?;
 +            std::mem::drop(target);
-+            Ok(texture)
++            Ok(film)
 +        };
 +        match draw(renderer) {
-+            Ok(texture) => Some(Self {
-+                texture,
-+                context: Borrow::<GlesRenderer>::borrow(renderer.glow_renderer()).context_id(),
-+                has_glass: before != elements.len(),
-+                radii: window.corner_radius(geometry.size, 0),
-+            }),
++            Ok(new) => {
++                let picture = Self {
++                    texture: new.texture.clone(),
++                    context,
++                    has_glass: before != elements.len(),
++                    radii: window.corner_radius(geometry.size, 0),
++                };
++                if let Some(film) = film.as_mut() {
++                    **film = Some(new);
++                }
++                Some(picture)
++            }
 +            Err(err) => {
 +                warn!(?err, "Could not picture a window for its transition");
 +                None
@@ -2511,6 +3343,7 @@ index 0000000..431f1c9
 +                strength,
 +                alpha * left.clamp(0.0, 1.0),
 +                bend,
++                None,
 +            );
 +            if let Ok(Some(elem)) = glass {
 +                push(elem.into());
@@ -2556,8 +3389,8 @@ index 0000000..431f1c9
 +            // the one that draws the screen
 +            .offscreen_renderer(|kms| kms.target_node_for_output(&output))
 +        {
-+            Ok(RendererRef::Glow(renderer)) => Picture::take(renderer, &window, scale),
-+            Ok(RendererRef::GlMulti(mut renderer)) => Picture::take(&mut renderer, &window, scale),
++            Ok(RendererRef::Glow(renderer)) => Picture::take(renderer, &window, scale, None),
++            Ok(RendererRef::GlMulti(mut renderer)) => Picture::take(&mut renderer, &window, scale, None),
 +            Err(_) => None,
 +        };
 +        if let Some(picture) = picture
@@ -2584,6 +3417,38 @@ index 0000000..431f1c9
 +        assert!((spring(1.0) - 1.0).abs() < 1e-4);
 +        assert!((0..100).any(|i| spring(i as f32 / 100.0) > 1.0));
 +        assert!((0..100).all(|i| spring(i as f32 / 100.0) < 1.2));
++    }
++
++    #[test]
++    fn a_menu_swings_in_and_ends_exactly() {
++        let end = Entrance::coming(1.0, 0.8, 1.0);
++        assert!((end.grow.x - 1.0).abs() < 1e-3 && (end.grow.y - 1.0).abs() < 1e-3 && end.alpha == 1.0);
++        let start = Entrance::coming(0.0, 0.8, 1.0);
++        assert!((start.grow.x - 0.8).abs() < 1e-3 && start.alpha == 0.0);
++        assert_eq!(Entrance::leaving(1.0, 0.8).alpha, 0.0);
++    }
++
++    #[test]
++    fn a_soft_spring_swings_and_rests_at_any_frame_rate() {
++        for steps in [30, 100, 400] {
++            let mut soft = Soft::default();
++            let mut past = false;
++            for _ in 0..steps {
++                soft.step(100., 1.5 / steps as f64, 20., 0.6);
++                past |= soft.at > 101.;
++            }
++            assert!(past && soft.rests(100.), "{steps}: {soft:?}");
++        }
++    }
++
++    #[test]
++    fn a_wave_stays_in_the_glass_it_began_in() {
++        set_config(WeenConfig { waves: 1.0, ..Default::default() });
++        splash(Point::from((50., 20.)));
++        let glass = |x: f64| wave_in(Rectangle::new(Point::from((x, 10.)), Size::from((100., 40.))));
++        let [x, y, age, height] = glass(0.);
++        assert!((x, y) == (50., 10.) && age < 0.5 && height == 1.);
++        assert_eq!(glass(300.), [0.; 4]);
 +    }
 +
 +    #[test]
@@ -2708,10 +3573,10 @@ index 0000000..7d69960
 +}
 diff --git a/src/ween/overview.rs b/src/ween/overview.rs
 new file mode 100644
-index 0000000..80e03d3
+index 0000000..383aa27
 --- /dev/null
 +++ b/src/ween/overview.rs
-@@ -0,0 +1,345 @@
+@@ -0,0 +1,366 @@
 +// SPDX-License-Identifier: GPL-3.0-only
 +//! The overview: the windows of a screen float from their places to where all of them can be seen,
 +//! and back. It is open as long as the desktop shows its search field.
@@ -2730,7 +3595,9 @@ index 0000000..80e03d3
 +    output::Output,
 +    utils::{Point, Rectangle, Serial, Size},
 +    wayland::{
-+        compositor::get_role, seat::WaylandFocus, shell::wlr_layer::Layer,
++        compositor::get_role,
++        seat::WaylandFocus,
++        shell::wlr_layer::{KeyboardInteractivity, Layer},
 +        shell::xdg::XDG_POPUP_ROLE,
 +    },
 +};
@@ -2738,7 +3605,10 @@ index 0000000..80e03d3
 +use smithay::input::Seat;
 +
 +use crate::{
-+    shell::{Shell, element::CosmicMapped, focus::target::KeyboardFocusTarget},
++    shell::{
++        Shell, element::CosmicMapped, focus::target::KeyboardFocusTarget,
++        layout::floating::FloatingLayout,
++    },
 +    state::State,
 +    utils::prelude::*,
 +};
@@ -2758,6 +3628,11 @@ index 0000000..80e03d3
 +
 +pub fn is_open() -> bool {
 +    OPEN.load(Ordering::Relaxed)
++}
++
++/// Open, or still on its way back.
++pub fn is_seen(layout: &FloatingLayout) -> bool {
++    is_open() || layout.flight.lock().unwrap().amount() > 0.
 +}
 +
 +fn place(rect: Rectangle<i32, Local>) -> Place {
@@ -2807,7 +3682,8 @@ index 0000000..80e03d3
 +    /// Moves on to now. Says where to draw each window, or nothing while all of them are at home.
 +    pub fn step(
 +        &mut self,
-+        windows: Vec<(CosmicMapped, Rectangle<i32, Local>)>,
++        // each with its place on the desktop and its real size
++        windows: Vec<(CosmicMapped, Rectangle<i32, Local>, Size<i32, Local>)>,
 +        screen: Rectangle<i32, Local>,
 +    ) -> Vec<(CosmicMapped, Rectangle<i32, Local>)> {
 +        let open = is_open();
@@ -2824,9 +3700,12 @@ index 0000000..80e03d3
 +        self.amount.step(goal, time);
 +        let mut rests = self.amount.rests(goal, 0.002);
 +
-+        let homes: Vec<Place> = windows.iter().map(|(_, home)| place(*home)).collect();
++        let homes: Vec<Place> = windows.iter().map(|(_, home, _)| place(*home)).collect();
 +        let goals = if open {
-+            slots(&homes, place(screen))
++            let whole = |(_, home, size): &(_, Rectangle<i32, Local>, _)| {
++                place(Rectangle::new(home.loc, *size))
++            };
++            slots(&windows.iter().map(whole).collect::<Vec<_>>(), place(screen))
 +        } else {
 +            homes.clone()
 +        };
@@ -2835,7 +3714,7 @@ index 0000000..80e03d3
 +            .into_iter()
 +            .zip(homes)
 +            .zip(goals)
-+            .map(|(((window, _), home), mut goal)| {
++            .map(|(((window, ..), home), mut goal)| {
 +                let mut springs = self
 +                    .windows
 +                    .iter()
@@ -2945,7 +3824,9 @@ index 0000000..80e03d3
 +pub fn watch(state: &State) {
 +    let open = state.common.shell.read().outputs().any(|output| {
 +        layer_map_for_output(output).layers().any(|layer| {
++            // it gives the keyboard back when it is done and fades away
 +            layer.namespace() == SEARCH
++                && layer.cached_state().keyboard_interactivity != KeyboardInteractivity::None
 +                && with_renderer_surface_state(layer.wl_surface(), |s| s.buffer().is_some())
 +                    .unwrap_or(false)
 +        })
@@ -3004,6 +3885,11 @@ index 0000000..80e03d3
 +        let window = window_under(&self.common.shell.read(), output, at);
 +        if left {
 +            if let Some(window) = window {
++                let active = window.active_window();
++                if active.is_minimized() {
++                    let handle = self.common.event_loop_handle.clone();
++                    self.common.shell.write().unminimize_request(&active, seat, &handle);
++                }
 +                let target = KeyboardFocusTarget::Element(window);
 +                Shell::set_focus(self, Some(&target), seat, Some(serial), false);
 +            }
@@ -3059,10 +3945,10 @@ index 0000000..80e03d3
 +}
 diff --git a/src/ween/wobble.rs b/src/ween/wobble.rs
 new file mode 100644
-index 0000000..604c354
+index 0000000..88ff162
 --- /dev/null
 +++ b/src/ween/wobble.rs
-@@ -0,0 +1,228 @@
+@@ -0,0 +1,226 @@
 +// SPDX-License-Identifier: GPL-3.0-only
 +//! A damped spring drives a quadratic surface pinned at the actual grab point.
 +//! Glass and window sample the same bicubic control net, in logical pixels.
@@ -3073,8 +3959,6 @@ index 0000000..604c354
 +};
 +
 +use smithay::utils::{Logical, Point, Size};
-+
-+use crate::backend::render::wayland::blur_effect::BlurState;
 +
 +#[derive(Debug, Default, Clone, Copy, PartialEq)]
 +pub struct Bend {
@@ -3185,7 +4069,7 @@ index 0000000..604c354
 +#[derive(Debug, Default)]
 +pub struct Wobble {
 +    motion: Mutex<Option<Motion>>,
-+    pub blur: Mutex<BlurState>,
++    pub scene: super::Scene,
 +}
 +
 +impl Wobble {

@@ -1,65 +1,89 @@
 //! The installed apps, and the search that COSMIC's launcher uses as well.
 
-use std::{path::PathBuf, process::Stdio};
+use std::{
+    collections::HashMap,
+    path::{Path, PathBuf},
+    process::Stdio,
+    sync::{LazyLock, Mutex},
+};
+
+use resvg::{tiny_skia, usvg};
 
 use cosmic::{
     Element,
     iced::{
-        ContentFit, Length, Rectangle, Subscription,
+        ContentFit, Rectangle, Subscription,
         futures::{SinkExt, channel::mpsc},
         stream,
         widget::{canvas::Frame, image},
     },
-    widget::{icon, svg},
+    widget::icon,
 };
 use futures_util::StreamExt;
 use serde::Deserialize;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 
+/// An icon, drawn once: a vector picture that swells would be drawn anew for every size.
 #[derive(Clone, Debug)]
-pub enum Picture {
-    Vector(svg::Handle),
-    Pixels(image::Handle),
+pub struct Picture(pub image::Handle);
+
+/// Large enough for the biggest icon on a sharp screen.
+const PIXELS: u32 = 128;
+
+fn draw_once(path: &Path) -> Option<image::Handle> {
+    let vector = path.extension().is_some_and(|end| end == "svg" || end == "svgz");
+    let data = std::fs::read(path).ok()?;
+    if !vector {
+        let picture = ::image::load_from_memory(&data).ok()?;
+        let picture = if picture.width().max(picture.height()) > PIXELS {
+            picture.resize(PIXELS, PIXELS, ::image::imageops::FilterType::Triangle)
+        } else {
+            picture
+        };
+        let picture = picture.into_rgba8();
+        return Some(image::Handle::from_rgba(picture.width(), picture.height(), picture.into_raw()));
+    }
+    let tree = usvg::Tree::from_data(&data, &usvg::Options::default()).ok()?;
+    let mut canvas = tiny_skia::Pixmap::new(PIXELS, PIXELS)?;
+    let (wide, tall) = (tree.size().width(), tree.size().height());
+    let scale = PIXELS as f32 / wide.max(tall);
+    let middle = |long: f32| (PIXELS as f32 - long * scale) / 2.0;
+    let place = tiny_skia::Transform::from_scale(scale, scale).post_translate(middle(wide), middle(tall));
+    resvg::render(&tree, place, &mut canvas.as_mut());
+    let plain = canvas.pixels().iter().flat_map(|pixel| {
+        let color = pixel.demultiply();
+        [color.red(), color.green(), color.blue(), color.alpha()]
+    });
+    Some(image::Handle::from_rgba(PIXELS, PIXELS, plain.collect::<Vec<u8>>()))
 }
 
 impl Picture {
     pub fn named(name: &str) -> Self {
+        static DRAWN: LazyLock<Mutex<HashMap<PathBuf, image::Handle>>> = LazyLock::new(Default::default);
         let path = if name.starts_with('/') {
             Some(PathBuf::from(name))
         } else {
             icon::from_name(name).size(96).path()
         };
-        let path = path.or_else(|| icon::from_name("application-x-executable").size(96).path());
-        match path {
-            Some(path) if path.extension().is_some_and(|end| end == "svg" || end == "svgz") => {
-                Self::Vector(svg::Handle::from_path(path))
+        let other = || icon::from_name("application-x-executable").size(96).path();
+        let draw = |path: PathBuf| {
+            if let Some(drawn) = DRAWN.lock().unwrap().get(&path) {
+                return Some(drawn.clone());
             }
-            Some(path) => Self::Pixels(image::Handle::from_path(path)),
-            None => Self::Vector(svg::Handle::from_memory(b"<svg xmlns='http://www.w3.org/2000/svg'/>".as_slice())),
-        }
+            let drawn = draw_once(&path)?;
+            DRAWN.lock().unwrap().insert(path, drawn.clone());
+            Some(drawn)
+        };
+        let drawn = path.and_then(draw).or_else(|| other().and_then(draw));
+        Self(drawn.unwrap_or_else(|| image::Handle::from_rgba(1, 1, vec![0; 4])))
     }
 
     pub fn draw(&self, frame: &mut Frame, place: Rectangle, opacity: f32) {
-        match self {
-            Self::Vector(handle) => {
-                frame.draw_svg(place, cosmic::iced::core::svg::Svg::new(handle.clone()).opacity(opacity));
-            }
-            Self::Pixels(handle) => {
-                frame.draw_image(place, cosmic::iced::core::image::Image::new(handle.clone()).opacity(opacity));
-            }
-        }
+        frame.draw_image(place, cosmic::iced::core::image::Image::new(self.0.clone()).opacity(opacity));
     }
 
     pub fn view<'a, M: 'a>(&self, size: f32) -> Element<'a, M> {
-        let size = Length::Fixed(size);
-        match self {
-            Self::Vector(handle) => svg(handle.clone()).width(size).height(size).into(),
-            Self::Pixels(handle) => image(handle.clone())
-                .width(size)
-                .height(size)
-                .content_fit(ContentFit::Contain)
-                .into(),
-        }
+        image(self.0.clone()).width(size).height(size).content_fit(ContentFit::Contain).into()
     }
 }
 
@@ -84,7 +108,7 @@ pub fn apps() -> Vec<App> {
                 cosmic::desktop::fde::IconSource::Path(path) => path.to_string_lossy().into_owned(),
             };
             let picture = Picture::named(&name);
-            Some(App { picture, id: entry.id, name: own_name(entry.name), path: entry.path? })
+            Some(App { picture, id: entry.id, name: own_name(&entry.name).into(), path: entry.path? })
         })
         .collect();
     apps.sort_by_cached_key(|app| plain(&app.name));
@@ -92,8 +116,8 @@ pub fn apps() -> Vec<App> {
 }
 
 /// "COSMIC Files" is just "Files" here.
-fn own_name(name: String) -> String {
-    name.strip_prefix("COSMIC ").map_or(name.clone(), Into::into)
+pub fn own_name(name: &str) -> &str {
+    name.strip_prefix("COSMIC ").unwrap_or(name)
 }
 
 /// For sorting: á belongs next to a.
@@ -176,10 +200,13 @@ fn understand(line: &str) -> Option<Answer> {
                         Some(Icon::Mime(mime)) => mime.replace('/', "-"),
                         None => "system-search".into(),
                     };
-                    // for a window the second line is its title
+                    // for a window: "title — app" and what the app is for, or just the app and the title
                     let window = row.window.is_some();
-                    let (name_of, about) =
-                        if window { (row.description, row.name) } else { (own_name(row.name), row.description) };
+                    let (name_of, about) = match row.description.rsplit_once(" — ").or_else(|| row.description.rsplit_once(" - ")) {
+                        Some((title, app)) if window => (app.into(), title.into()),
+                        _ if window => (row.description, row.name),
+                        _ => (own_name(&row.name).into(), row.description),
+                    };
                     let about = about.strip_prefix("System - ").map_or(about.clone(), Into::into);
                     Hit { id: row.id, name: name_of, about, window, picture: Picture::named(&name) }
                 })
@@ -238,12 +265,26 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_vector_icon_becomes_pixels() {
+        let path = std::env::temp_dir().join(format!("ween-icon-{}.svg", std::process::id()));
+        std::fs::write(&path, r##"<svg xmlns="http://www.w3.org/2000/svg" width="8" height="4"><rect width="8" height="4" fill="#f00"/></svg>"##).unwrap();
+        let Some(image::Handle::Rgba { width, height, pixels, .. }) = draw_once(&path) else { panic!() };
+        std::fs::remove_file(path).unwrap();
+        let at = |x: usize, y: usize| pixels[(y * PIXELS as usize + x) * 4..][..4].to_vec();
+        assert_eq!((width, height), (PIXELS, PIXELS));
+        assert_eq!((at(64, 64), at(64, 5)), (vec![255, 0, 0, 255], vec![0; 4]));
+    }
+
+    #[test]
     fn answers_of_the_search_are_understood() {
         let line = r#"{"Update":[{"id":3,"name":"Doc — Edit","description":"Edit","icon":{"Name":"edit"},"window":[0,5]},
             {"id":4,"name":"2+2 = 4","description":"","icon":null,"category_icon":{"Mime":"text/plain"}}]}"#;
         let Some(Answer::Found(hits)) = understand(line) else { panic!() };
         assert!(hits[0].window && hits[0].name == "Edit" && hits[0].about == "Doc — Edit");
         assert!(!hits[1].window && hits[1].id == 4);
+        let line = r#"{"Update":[{"id":0,"name":"System - Edits","description":"a — b — Edit","window":[0,5]}]}"#;
+        let Some(Answer::Found(hits)) = understand(line) else { panic!() };
+        assert!(hits[0].name == "Edit" && hits[0].about == "a — b");
         assert!(matches!(understand(r#""Close""#), Some(Answer::Close)));
         assert!(matches!(
             understand(r#"{"DesktopEntry":{"path":"/a.desktop","gpu_preference":"Default","action_name":null}}"#),

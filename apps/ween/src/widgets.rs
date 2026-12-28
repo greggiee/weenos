@@ -8,7 +8,7 @@ use cosmic::{
 };
 
 use crate::{
-    finder::{App, Hit},
+    finder::{App, Hit, own_name},
     look::{Kind, Widget},
     orbit::{Bars, Dial, Face, Orbit, Ring, short},
     player::Track,
@@ -90,6 +90,7 @@ pub fn orbit(desk: &Desk) -> View<'_> {
         time: clock(&desk.now),
         date: date(&desk.now),
         hint: t("Type to search"),
+        pace: desk.pace,
         ground,
         ink,
         accent,
@@ -271,6 +272,7 @@ pub const FOUND_TALL: u32 = 520;
 pub const DASH_TALL: u32 = 84;
 const DASH_ICON: f32 = 48.0;
 const DASH_STEP: f32 = DASH_ICON + 16.0;
+const DASH_LINE: f32 = 13.0;
 
 pub fn search(desk: &Desk) -> View<'_> {
     let mut parts = vec![text_input(desk)];
@@ -281,25 +283,72 @@ pub fn search(desk: &Desk) -> View<'_> {
     pane(column(parts).spacing(12).padding(14), theme::active().cosmic().radius_l()[0], None)
 }
 
-fn dash_apps(desk: &Desk) -> impl Iterator<Item = &App> {
-    let room = (((desk.screen.width - 80.0) / DASH_STEP) as usize).clamp(3, 14) - 1;
-    desk.pinned.iter().filter_map(|id| desk.apps.iter().find(|app| app.id == *id)).take(room)
+/// The apps of the user, each with its window if it has one, and what else is open.
+fn dash_apps(desk: &Desk) -> (Vec<(&App, Option<&Hit>)>, Vec<&Hit>) {
+    let room = (((desk.screen.width - 80.0) / DASH_STEP) as usize).clamp(3, 18) - 1;
+    let mut open: Vec<&Hit> = Vec::new();
+    for window in &desk.windows {
+        if !open.iter().any(|other| other.name == window.name) {
+            open.push(window);
+        }
+    }
+    let mut pinned: Vec<_> = desk
+        .pinned
+        .iter()
+        .filter_map(|id| desk.apps.iter().find(|app| app.id == *id))
+        .map(|app| {
+            let window = open.iter().position(|window| own_name(&window.name) == app.name);
+            (app, window.map(|at| open.remove(at)))
+        })
+        .collect();
+    // what is open matters more than what could be opened
+    open.truncate(room / 2);
+    pinned.truncate(room - open.len());
+    (pinned, open)
 }
 
 pub fn dash_wide(desk: &Desk) -> u32 {
-    ((dash_apps(desk).count() + 1) as f32 * DASH_STEP + 24.0) as u32
+    let (pinned, open) = dash_apps(desk);
+    let line = if open.is_empty() { 0.0 } else { DASH_LINE };
+    ((pinned.len() + open.len() + 1) as f32 * DASH_STEP + line + 24.0) as u32
 }
 
 pub fn dash(desk: &Desk) -> View<'_> {
-    let tile = |picture: View<'static>, name: String, does: Message| -> View<'static> {
-        let button = button::custom(picture).padding(8).class(theme::Button::Icon).on_press(does);
-        tooltip(button, text::caption(name), tooltip::Position::Top).into()
+    let (ink, accent, _) = Desk::colors();
+    let spot = move |color: Color, wide: f32, tall: f32| -> View<'static> {
+        container(widget::space().width(wide).height(tall))
+            .class(theme::Container::custom(move |_| container::Style {
+                background: Some(Background::Color(color)),
+                border: Border { radius: 2.0.into(), ..Default::default() },
+                ..Default::default()
+            }))
+            .into()
     };
-    let mut apps: Vec<View<'_>> = dash_apps(desk)
-        .map(|app| tile(app.picture.view(DASH_ICON), app.name.clone(), Message::Open(app.path.clone())))
+    let tile = |picture: View<'static>, name: String, open: bool, does: Message| -> View<'static> {
+        let button = button::custom(picture).padding([4, 8]).class(theme::Button::Icon).on_press(does);
+        let mark = spot(if open { accent } else { Color::TRANSPARENT }, 16.0, 4.0);
+        let tile = column(vec![button.into(), mark]).spacing(3).align_x(Alignment::Center);
+        tooltip(tile, text::caption(name), tooltip::Position::Top).into()
+    };
+    // the search has other numbers for the windows while something is typed
+    let raise = |hit: &Hit| if desk.query.is_empty() { Message::Pick(hit.id) } else { Message::Nothing };
+    let (pinned, open) = dash_apps(desk);
+    let mut apps: Vec<View<'_>> = pinned
+        .into_iter()
+        .map(|(app, window)| {
+            let does = window.map_or_else(|| Message::Open(app.path.clone()), raise);
+            tile(app.picture.view(DASH_ICON), app.name.clone(), window.is_some(), does)
+        })
         .collect();
+    if !open.is_empty() {
+        apps.push(container(spot(ink.scale_alpha(0.3), 1.0, 40.0)).center_x(DASH_LINE).into());
+    }
+    apps.extend(open.into_iter().map(|window| {
+        let name = if window.about.is_empty() { &window.name } else { &window.about };
+        tile(window.picture.view(DASH_ICON), short(name, 50), true, raise(window))
+    }));
     let all = icon::from_name("com.system76.CosmicAppLibrary").size(DASH_ICON as u16).icon();
-    apps.push(tile(all.into(), t("All apps").into(), Message::Run("cosmic-app-library", &[])));
+    apps.push(tile(all.into(), t("All apps").into(), false, Message::Run("cosmic-app-library", &[])));
     let row = row(apps).align_y(Alignment::Center);
     pane(container(row).center(Length::Fill), theme::active().cosmic().radius_l()[0], None)
 }
@@ -394,11 +443,68 @@ fn music<'a>(track: Option<&Track>, large: bool) -> (View<'a>, Option<Color>) {
     (content, Some(color))
 }
 
-fn calendar<'a>(now: &jiff::Zoned, large: bool) -> View<'a> {
+fn agenda<'a>(desk: &Desk, large: bool) -> View<'a> {
+    let coming = desk.agenda.iter().filter(|entry| entry.end > desk.now).take(if large { 7 } else { 3 });
+    let mut lines: Vec<View<'a>> = Vec::new();
+    for entry in coming {
+        let far = entry.start.date().since(desk.now.date()).map_or(0, |span| span.get_days());
+        let day = match far {
+            ..=0 => t("Today").to_string(),
+            1 => t("Tomorrow").to_string(),
+            _ => format!("{} {}.", t(MONTHS[entry.start.month() as usize - 1]).chars().take(3).collect::<String>(), entry.start.day()),
+        };
+        let when = format!("{day}  {}", crate::agenda::time(entry));
+        lines.push(
+            column(vec![
+                text::body(short(&entry.title, if large { 38 } else { 30 })).into(),
+                text::caption(when.trim().to_string()).into(),
+            ])
+            .into(),
+        );
+    }
+    if lines.is_empty() {
+        let what = if crate::agenda::addresses().is_empty() { "Connect your calendar in Ween Center" } else { "Nothing in the next weeks" };
+        return container(
+            column(vec![icon::from_name("x-office-calendar-symbolic").size(32).icon().into(), text::caption(t(what)).into()])
+                .spacing(8)
+                .align_x(Alignment::Center),
+        )
+        .center(Length::Fill)
+        .into();
+    }
+    column(lines).spacing(if large { 9 } else { 6 }).into()
+}
+
+fn notes(desk: &Desk) -> View<'_> {
+    let editor = cosmic::iced::widget::text_editor(&desk.note)
+        .placeholder(t("Write something…"))
+        .on_action(Message::Note)
+        .height(Length::Fill)
+        .padding(0)
+        .class(theme::iced::TextEditor::Custom(Box::new(|_, _| {
+            let (ink, accent, _) = Desk::colors();
+            cosmic::iced::widget::text_editor::Style {
+                background: Color::TRANSPARENT.into(),
+                border: Border::default(),
+                placeholder: Color { a: 0.6, ..ink },
+                value: ink,
+                selection: Color { a: 0.4, ..accent },
+            }
+        })));
+    // the heading is where the note is held while it is moved
+    column(vec![text::heading(t("Notes")).into(), editor.into()]).spacing(8).into()
+}
+
+fn calendar<'a>(now: &jiff::Zoned, marked: &[jiff::civil::Date], large: bool) -> View<'a> {
     let (_, accent, _) = Desk::colors();
     let size = if large { 15.0 } else { 12.0 };
-    let cell = move |what: String, lit: bool, quiet: bool| -> View<'a> {
-        let label = widget::text(what).size(size);
+    let cell = move |what: String, lit: bool, quiet: bool, busy: bool| -> View<'a> {
+        // a line below the number of a day with something in it
+        let line = container(widget::space().width(size).height(2.0)).class(theme::Container::custom(move |_| container::Style {
+            background: busy.then_some(Background::Color(if lit { Color::BLACK } else { accent })),
+            ..Default::default()
+        }));
+        let label = column(vec![widget::text(what).size(size).into(), line.into()]).align_x(Alignment::Center);
         container(label)
             .center_x(Length::Fill)
             .center_y(Length::Fill)
@@ -418,13 +524,14 @@ fn calendar<'a>(now: &jiff::Zoned, large: bool) -> View<'a> {
     let skip = first.weekday().to_monday_zero_offset() as i32;
     let last = now.date().last_of_month().day() as i32;
     let title = format!("{} {}", t(MONTHS[now.month() as usize - 1]), now.year());
-    let initials = DAYS.iter().map(|day| cell(t(day).chars().take(2).collect(), false, true)).collect();
+    let initials = DAYS.iter().map(|day| cell(t(day).chars().take(2).collect(), false, true, false)).collect();
     let mut rows: Vec<View<'a>> = vec![text::heading(title).into(), row(initials).height(Length::Fill).into()];
     let mut day = 1 - skip;
     while day <= last {
         let week = (day..day + 7).map(|day| {
             let what = if (1..=last).contains(&day) { day.to_string() } else { String::new() };
-            cell(what, day == now.day() as i32, false)
+            let busy = marked.iter().any(|date| date.day() as i32 == day && date.first_of_month() == first);
+            cell(what, day == now.day() as i32, false, busy)
         });
         rows.push(row(week.collect()).height(Length::Fill).into());
         day += 7;
@@ -490,7 +597,7 @@ pub fn widget<'a>(desk: &'a Desk, one: &Widget) -> View<'a> {
             radius = wide as f32 / 2.0;
             Canvas::new(Dial { time: desk.now.time(), ink, accent }).width(Length::Fill).height(Length::Fill).into()
         }
-        Kind::Calendar => calendar(&desk.now, large),
+        Kind::Calendar => calendar(&desk.now, &desk.marked, large),
         Kind::Music => {
             let (view, color) = music(desk.track.as_ref(), large);
             breath = color;
@@ -517,6 +624,8 @@ pub fn widget<'a>(desk: &'a Desk, one: &Widget) -> View<'a> {
             container(row(rings).spacing(if large { 20 } else { 10 })).center(Length::Fill).into()
         }
         Kind::Weather => weather(desk, large),
+        Kind::Agenda => agenda(desk, large),
+        Kind::Notes => notes(desk),
     };
     let edge = if one.kind == Kind::Dial { 6 } else { 16 };
     container(pane(container(content).padding(edge), radius, breath))

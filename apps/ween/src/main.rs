@@ -1,5 +1,6 @@
 //! Ween Center, and the small commands the rest of the system calls.
 
+mod agenda;
 mod applet;
 mod finder;
 mod install;
@@ -14,6 +15,7 @@ mod shell;
 mod system;
 mod text;
 mod view;
+mod wallpaper;
 mod weather;
 mod widgets;
 
@@ -32,6 +34,7 @@ use crate::{
     look::{Glass, Icons, Kind, Layout, Look, Opens, Shell, Widget},
     system::{Card, Update},
     text::t,
+    wallpaper::{Live, Own, Sound},
 };
 
 pub fn home() -> PathBuf {
@@ -45,6 +48,10 @@ fn main() -> ExitCode {
         [] => window(Page::Home, None, None),
         ["open", file] => {
             let file = file.strip_prefix("file://").unwrap_or(file);
+            // a program that was started before starts at once
+            if install::trusted(file.as_ref()) && install::start(file.as_ref(), false).is_ok() {
+                return ExitCode::SUCCESS;
+            }
             window(Page::Apps, Some(file.into()), None)
         }
         ["page", name] => match PAGES.iter().find(|page| page.id() == name) {
@@ -67,7 +74,7 @@ fn main() -> ExitCode {
         // GameMode says when a game starts and ends
         [word @ ("quiet" | "loud")] => {
             shell::tell(word);
-            Ok(())
+            wallpaper::quiet(word == "quiet").map_err(|err| err.to_string())
         }
         ["shot"] => shot(),
         ["seek", seconds] => seconds.parse().map_err(|_| format!("{seconds}: not a number")).and_then(|seconds| {
@@ -182,8 +189,10 @@ fn window(page: Page, file: Option<PathBuf>, first: Option<Message>) -> Result<(
 pub enum Page {
     Home,
     Looks,
+    Wallpaper,
     Layouts,
     Widgets,
+    Calendar,
     Glass,
     Motion,
     Cursor,
@@ -193,11 +202,13 @@ pub enum Page {
     Updates,
 }
 
-pub const PAGES: [Page; 11] = [
+pub const PAGES: [Page; 13] = [
     Page::Home,
     Page::Looks,
+    Page::Wallpaper,
     Page::Layouts,
     Page::Widgets,
+    Page::Calendar,
     Page::Glass,
     Page::Motion,
     Page::Cursor,
@@ -212,8 +223,10 @@ impl Page {
         match self {
             Page::Home => "home",
             Page::Looks => "looks",
+            Page::Wallpaper => "wallpaper",
             Page::Layouts => "layouts",
             Page::Widgets => "widgets",
+            Page::Calendar => "calendar",
             Page::Glass => "glass",
             Page::Motion => "motion",
             Page::Cursor => "cursor",
@@ -228,8 +241,10 @@ impl Page {
         t(match self {
             Page::Home => "Home",
             Page::Looks => "Themes",
+            Page::Wallpaper => "Wallpaper and sound",
             Page::Layouts => "Desktop",
             Page::Widgets => "Widgets",
+            Page::Calendar => "Calendar",
             Page::Glass => "Glass and surfaces",
             Page::Motion => "Animations",
             Page::Cursor => "Pointer",
@@ -243,9 +258,11 @@ impl Page {
     fn icon(self) -> &'static str {
         match self {
             Page::Home => "user-home-symbolic",
-            Page::Looks => "preferences-desktop-wallpaper-symbolic",
+            Page::Looks => "preferences-appearance-symbolic",
+            Page::Wallpaper => "preferences-desktop-wallpaper-symbolic",
             Page::Layouts => "view-dual-symbolic",
             Page::Widgets => "view-grid-symbolic",
+            Page::Calendar => "x-office-calendar-symbolic",
             Page::Glass => "applications-graphics-symbolic",
             Page::Motion => "media-playback-start-symbolic",
             Page::Cursor => "input-mouse-symbolic",
@@ -261,7 +278,10 @@ impl Page {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Job {
     Look,
+    Wallpaper,
+    Calendar,
     Install,
+    Program,
     Windows,
     Effects,
     Epic,
@@ -282,13 +302,36 @@ pub enum Message {
     Dark(bool),
     Layout(usize),
     GnomeDock(bool),
+    Minimised(bool),
     Opens(Opens),
     Drop(bool),
+    /// A still picture or a folder
+    Wall(String),
+    /// One of one's own, moving or not
+    OwnWall(usize),
+    ForgetWall(usize),
+    ChooseWall,
+    ChooseFolder,
+    BringIn(Option<PathBuf>),
+    BroughtIn(Result<wallpaper::Own, String>),
+    ChooseMusic,
+    /// While a slider moves, only shown
+    Live(Live),
+    KeepLive(Live),
     Icons(Icons),
     Widget(Kind),
     WidgetSize(usize, bool),
     WidgetGone(usize),
     City(String),
+    Corner(bool),
+    Remind(u32),
+    Address(String),
+    Connect,
+    Connected(String, Option<agenda::Calendar>),
+    Disconnect(usize),
+    /// Names of the calendars, and what happens next
+    Agenda(Vec<String>, Vec<agenda::Entry>),
+    Web(&'static str),
     /// Light changes at once, the theme when the slider is let go.
     Glass(Glass),
     GlassTheme,
@@ -305,6 +348,8 @@ pub enum Message {
     Install,
     Engine(Engine),
     RunOnce,
+    /// A Linux program; in a terminal or not
+    RunProgram(bool),
     PinWindows,
     Installed(Result<Done, String>),
     Remove(usize),
@@ -330,6 +375,14 @@ pub struct Center {
     pub checks: Vec<(&'static str, bool)>,
     pub eac_active: bool,
     pub shell: Shell,
+    pub live: Live,
+    pub wall: Option<String>,
+    pub walls: Vec<(Own, cosmic::widget::image::Handle)>,
+    /// The secret address that is being typed in
+    pub address: String,
+    pub calendars: Vec<String>,
+    pub calendar_names: Vec<String>,
+    pub agenda: Vec<agenda::Entry>,
     pub icons: Icons,
     pub glass: Glass,
     pub can_restore: bool,
@@ -344,6 +397,14 @@ pub struct Center {
     pub note: Option<(bool, String)>,
     pub started: Instant,
     pub now: Instant,
+}
+
+fn own_walls() -> Vec<(Own, cosmic::widget::image::Handle)> {
+    let thumb = |own: Own| {
+        let picture = cosmic::widget::image::Handle::from_path(own.folder.join("thumb.jpg"));
+        (own, picture)
+    };
+    wallpaper::all().into_iter().map(thumb).collect()
 }
 
 fn in_background<T: Send + 'static>(
@@ -381,6 +442,22 @@ impl Center {
         self.keep(result);
     }
 
+    /// The player reads its settings by itself, it only has to be there.
+    fn save_live(&mut self) {
+        let result = self.live.save();
+        self.keep(result);
+        system::start("systemctl", &["--user", "start", "ween-wallpaper.service"]);
+    }
+
+    fn hang(&mut self, path: &str, film: Option<PathBuf>) {
+        // the still picture first, the player shows a film only above its own
+        let result = look::set_wallpaper(path);
+        self.keep(result);
+        self.wall = Some(path.into());
+        self.live.film = film;
+        self.save_live();
+    }
+
     fn work(&mut self, job: Job, work: impl FnOnce() -> Result<(), String> + Send + 'static) -> Task<Message> {
         self.job = Some(job);
         self.note = None;
@@ -392,6 +469,27 @@ impl Center {
             return Task::none();
         }
         in_background(|| (system::anticheat(), system::eac_active()), |(checks, active)| Message::Checked(checks, active))
+    }
+
+    fn read_agenda(&self) -> Task<Message> {
+        if self.page != Page::Calendar || self.calendars.is_empty() {
+            return Task::none();
+        }
+        let calendars = self.calendars.clone();
+        cosmic::task::future(async move {
+            let all = futures_util::future::join_all(calendars.into_iter().map(agenda::fetch)).await;
+            let all: Vec<_> = all.into_iter().map(Option::unwrap_or_default).collect();
+            let now = jiff::Zoned::now();
+            let to = now.checked_add(jiff::Span::new().days(35)).unwrap_or_else(|_| now.clone());
+            let names = all.iter().map(|calendar| calendar.name.clone()).collect();
+            Message::Agenda(names, agenda::between(&all, &now, &to))
+        })
+    }
+
+    fn save_calendars(&mut self) {
+        let result = agenda::keep(&self.calendars);
+        self.keep(result);
+        shell::tell("reload");
     }
 
     fn name_window(&mut self) -> Task<Message> {
@@ -450,6 +548,13 @@ impl Application for Center {
             checks: Vec::new(),
             eac_active: false,
             shell: Shell::load(),
+            live: Live::load(),
+            wall: look::wallpaper(),
+            walls: if single { Vec::new() } else { own_walls() },
+            address: String::new(),
+            calendars: agenda::addresses(),
+            calendar_names: Vec::new(),
+            agenda: Vec::new(),
             icons: Icons::load(),
             glass: Glass::load(),
             can_restore: look::remembered("before-reduced").is_some_and(|s| !s.is_empty()),
@@ -471,7 +576,7 @@ impl Application for Center {
             (None, Some(message)) => app.update(message),
             (None, None) => Task::none(),
         };
-        let tasks = Task::batch([title, first, app.check_game()]);
+        let tasks = Task::batch([title, first, app.check_game(), app.read_agenda()]);
         (app, tasks)
     }
 
@@ -504,10 +609,11 @@ impl Application for Center {
                     // the desktop itself may have moved a widget
                     Page::Layouts | Page::Widgets => self.shell = Shell::load(),
                     Page::Updates => self.updates = system::updates(),
+                    Page::Wallpaper => (self.live, self.wall) = (Live::load(), look::wallpaper()),
                     Page::Apps | Page::Games => self.installed = install::installed(),
                     _ => {}
                 }
-                return Task::batch([self.name_window(), self.check_game()]);
+                return Task::batch([self.name_window(), self.check_game(), self.read_agenda()]);
             }
             Message::Look(index) => {
                 let chosen: &'static Look = &look::LOOKS[index];
@@ -520,6 +626,7 @@ impl Application for Center {
                 self.keep(look::set_dark(dark));
             }
             Message::GnomeDock(enabled) => self.keep(look::set_gnome_dock(enabled)),
+            Message::Minimised(apart) => self.keep(look::set_minimised_apart(apart)),
             Message::Layout(index) => {
                 let chosen: &'static Layout = &look::LAYOUTS[index];
                 self.layout = chosen.id.into();
@@ -535,6 +642,71 @@ impl Application for Center {
             Message::Drop(drop) => {
                 self.shell.drop = drop;
                 self.save_shell();
+            }
+            Message::Wall(path) => self.hang(&path, None),
+            Message::OwnWall(index) => {
+                if let Some((own, _)) = self.walls.get(index).cloned() {
+                    self.hang(&own.still.to_string_lossy(), own.film);
+                }
+            }
+            Message::ForgetWall(index) => {
+                if index < self.walls.len() {
+                    let (own, _) = self.walls.remove(index);
+                    if self.wall.as_deref() == own.still.to_str() {
+                        self.hang(&format!("{}/{}.jpg", look::WALLPAPERS, look::LOOKS[0].id), None);
+                    }
+                    self.keep(wallpaper::forget(&own));
+                }
+            }
+            Message::ChooseWall => {
+                return cosmic::task::future(async {
+                    let dialog = cosmic::dialog::file_chooser::open::Dialog::new().title(t("Choose a picture, video or GIF"));
+                    let file = dialog.open_file().await.ok();
+                    Message::BringIn(file.and_then(|file| file.url().to_file_path().ok()))
+                });
+            }
+            Message::ChooseFolder => {
+                return cosmic::task::future(async {
+                    let dialog = cosmic::dialog::file_chooser::open::Dialog::new().title(t("Choose a folder of pictures"));
+                    let folder = dialog.open_folder().await.ok().and_then(|folder| folder.url().to_file_path().ok());
+                    folder.map_or(Message::Dismiss, |folder| Message::Wall(folder.to_string_lossy().into_owned()))
+                });
+            }
+            Message::BringIn(file) => {
+                if let Some(file) = file.filter(|_| self.job.is_none()) {
+                    (self.job, self.note) = (Some(Job::Wallpaper), None);
+                    let rate = self.live.rate;
+                    return in_background(move || wallpaper::bring_in(&file, rate), Message::BroughtIn);
+                }
+            }
+            Message::BroughtIn(result) => {
+                self.job = None;
+                match result {
+                    Ok(own) => {
+                        self.walls = own_walls();
+                        self.hang(&own.still.to_string_lossy(), own.film);
+                    }
+                    Err(err) => self.failed(err),
+                }
+            }
+            Message::ChooseMusic => {
+                let live = self.live.clone();
+                return cosmic::task::future(async move {
+                    let dialog = cosmic::dialog::file_chooser::open::Dialog::new().title(t("Choose music"));
+                    let files = dialog.open_files().await.ok();
+                    let files = files.iter().flat_map(|files| files.urls()).filter_map(|url| url.to_file_path().ok());
+                    let music: Vec<PathBuf> = files.collect();
+                    if music.is_empty() { Message::Dismiss } else { Message::KeepLive(Live { music, sound: Sound::Music, ..live }) }
+                });
+            }
+            Message::Live(live) => self.live = live,
+            Message::KeepLive(live) => {
+                let still = (self.live.fit, self.live.every) != (live.fit, live.every);
+                self.live = live;
+                self.save_live();
+                if let Some(wall) = self.wall.clone().filter(|_| still) {
+                    self.keep(look::set_wallpaper(&wall));
+                }
             }
             Message::Icons(icons) => {
                 self.icons = icons;
@@ -563,6 +735,49 @@ impl Application for Center {
                 self.shell.city = city;
                 self.save_shell();
             }
+            Message::Corner(corner) => {
+                self.shell.corner = corner;
+                self.save_shell();
+            }
+            Message::Remind(minutes) => {
+                self.shell.remind = minutes;
+                self.save_shell();
+            }
+            Message::Address(address) => self.address = address,
+            Message::Connect => {
+                let Some(address) = agenda::tidy(&self.address).filter(|_| self.job.is_none()) else {
+                    self.failed(t("This is not the address of a calendar."));
+                    return Task::none();
+                };
+                (self.job, self.note) = (Some(Job::Calendar), None);
+                return cosmic::task::future(async move {
+                    let calendar = agenda::fetch(address.clone()).await;
+                    Message::Connected(address, calendar)
+                });
+            }
+            Message::Connected(address, calendar) => {
+                self.job = None;
+                if calendar.is_none() {
+                    self.failed(t("No calendar answers at this address. Is it the secret one, in iCal format?"));
+                    return Task::none();
+                }
+                self.address.clear();
+                if !self.calendars.contains(&address) {
+                    self.calendars.push(address);
+                    self.save_calendars();
+                }
+                return self.read_agenda();
+            }
+            Message::Disconnect(index) => {
+                if index < self.calendars.len() {
+                    self.calendars.remove(index);
+                    (self.calendar_names, self.agenda) = (Vec::new(), Vec::new());
+                    self.save_calendars();
+                    return self.read_agenda();
+                }
+            }
+            Message::Agenda(names, entries) => (self.calendar_names, self.agenda) = (names, entries),
+            Message::Web(address) => system::start("xdg-open", &[address]),
             Message::Glass(glass) => {
                 let theme = (self.glass.blur, self.glass.clear) != (glass.blur, glass.clear);
                 self.glass = glass;
@@ -638,6 +853,12 @@ impl Application for Center {
                     return self.work(Job::Windows, move || engine.run(&file));
                 }
             }
+            Message::RunProgram(terminal) => {
+                if let Some(found) = self.found.as_ref().filter(|_| self.job.is_none()) {
+                    let file = found.file.clone();
+                    return self.work(Job::Program, move || install::start(&file, terminal));
+                }
+            }
             Message::Install | Message::PinWindows => {
                 if let Some(found) = self.found.clone().filter(|_| self.job.is_none()) {
                     let pin = matches!(message, Message::PinWindows);
@@ -701,7 +922,11 @@ impl Application for Center {
                     (Job::Check, Ok(())) => self.updates = system::updates(),
                     (Job::Epic, Ok(())) => self.installed = install::installed(),
                     (Job::Firmware, Ok(())) => self.note = Some((true, t("Done.").into())),
-                    (Job::Look | Job::Install | Job::Windows | Job::Effects, Ok(())) => {}
+                    // nothing is left to do in a window that was opened for it
+                    (Job::Program, Ok(())) if self.single => return cosmic::iced::exit(),
+                    (Job::Program, Ok(())) => {}
+                    (Job::Look, Ok(())) => (self.live, self.wall) = (Live::load(), look::wallpaper()),
+                    (Job::Wallpaper | Job::Calendar | Job::Install | Job::Windows | Job::Effects, Ok(())) => {}
                 }
             }
             Message::Dismiss => {
@@ -744,7 +969,13 @@ mod tests {
         let habits = look::OPENS.iter().map(|(_, name)| *name);
         let kinds = look::KINDS.iter().map(|(_, name)| *name);
         let dates = widgets::MONTHS.into_iter().chain(widgets::DAYS);
-        let more = habits.chain(kinds).chain(dates);
+        let choices = [
+            "Fill", "Whole", "Stretch", "5 minutes", "10 minutes", "30 minutes", "1 hour", "1 day", "Never", "Silence",
+            "Behind full windows", "Behind any window", "Sound of the film", "My music", "Settings of Google Calendar",
+            "New event in Google Calendar", "Connect your calendar in Ween Center", "Nothing in the next weeks",
+        ];
+        let moods = look::MOODS.iter().map(|mood| mood.0);
+        let more = habits.chain(kinds).chain(dates).chain(choices).chain(moods);
         text::check(&sources, layouts.chain(checks).chain(names).chain(glasses).chain(more));
     }
 }

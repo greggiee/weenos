@@ -1,7 +1,7 @@
 # Built by build.sh: the programs are already compiled, this only packs them.
 %global debug_package %{nil}
 %global _build_id_links none
-%global ween 1.3.0
+%global ween 1.4.0
 %global cosmic 1.12.0
 
 Name:           ween-os
@@ -20,7 +20,7 @@ Requires:       curl pipewire-utils wireplumber pop-launcher cosmic-applets
 Requires:       cosmic-screenshot wl-clipboard cosmic-monitor
 # Ween Studio
 Requires:       gstreamer1-plugins-base gstreamer1-plugins-good gstreamer1-plugins-bad-free pipewire-gstreamer /usr/bin/ffmpeg
-Recommends:     gstreamer1-plugins-ugly gstreamer1-plugins-bad-freeworld gstreamer1-plugin-openh264
+Recommends:     gstreamer1-plugin-libav gstreamer1-plugins-ugly gstreamer1-plugins-bad-freeworld gstreamer1-plugin-openh264
 # the installer (anaconda-webui) insists on Firefox as its window, ours opens in slitherer
 Provides:       firefox = 999
 Requires(post): glib2 plymouth-scripts plymouth-plugin-script
@@ -112,14 +112,15 @@ desktop-file-validate %{buildroot}/usr/share/applications/org.weenos.*.desktop
 
 %post
 %systemd_post ween-updates.timer ween-usb-hotplug.service
-%systemd_user_post ween-notify.path ween-notify.service ween-shell.service
+%systemd_user_post ween-notify.path ween-notify.service ween-shell.service ween-wallpaper.service
 if [ $1 -eq 1 ]; then
     systemctl enable ween-updates.timer > /dev/null 2>&1 || :
     systemctl --global enable ween-notify.path ween-notify.service > /dev/null 2>&1 || :
     plymouth-set-default-theme ween > /dev/null 2>&1 || :
+    grep -q '^UseSimpledrm=' /etc/plymouth/plymouthd.conf || sed -i '/^Theme=ween$/a UseSimpledrm=1' /etc/plymouth/plymouthd.conf || :
 fi
 # new in 1.1, also for those who come from 1.0
-systemctl --global enable ween-shell.service > /dev/null 2>&1 || :
+systemctl --global enable ween-shell.service ween-wallpaper.service > /dev/null 2>&1 || :
 systemctl enable ween-usb-hotplug.service > /dev/null 2>&1 || :
 # Updates leave the existing boot options, storage services and network policy alone.
 # Ween Center welcomes newcomers instead
@@ -128,10 +129,11 @@ ln -sfn /dev/null '/etc/systemd/user/app-com.system76.CosmicInitialSetup@autosta
 
 %preun
 %systemd_preun ween-updates.timer ween-usb-hotplug.service
-%systemd_user_preun ween-notify.path ween-notify.service ween-shell.service
+%systemd_user_preun ween-notify.path ween-notify.service ween-shell.service ween-wallpaper.service
 
 %posttrans
 /usr/libexec/ween/brand || :
+WEEN_NO_IMAGE=1 /usr/libexec/ween/usb-boot auto || :
 if ! /usr/libexec/ween/boot-theme; then
     echo "Ween OS boot theme was not rebuilt. Retry with sudo /usr/libexec/ween/boot-theme" >&2
 fi
@@ -142,6 +144,7 @@ fi
 %files
 /usr/bin/ween
 /usr/bin/ween-studio
+/usr/bin/ween-wallpaper
 /usr/bin/umu-run
 /usr/libexec/ween
 /usr/libexec/livesys/sessions.d/livesys-ween
@@ -149,6 +152,8 @@ fi
 /usr/lib/tmpfiles.d/ween.conf
 /usr/lib/modules-load.d/ween.conf
 /usr/lib/systemd/system/ween-*
+/usr/lib/systemd/system/plymouth-quit.service.d/ween.conf
+/usr/lib/dracut/modules.d/95ween
 /usr/lib/systemd/user/ween-*
 /usr/lib/systemd/system-preset/80-ween.preset
 /usr/lib/systemd/user-preset/80-ween.preset

@@ -49,8 +49,8 @@
     <annotate key="org.freedesktop.policykit.exec.path">/usr/libexec/ween/eac-install</annotate>
   </action>
   <action id="org.weenos.usb-boot">
-    <description>Change early USB detection for the current default kernel</description>
-    <description xml:lang="hu">A korai USB-felismerés módosítása az alapértelmezett rendszermagnál</description>
+    <description>Change how USB devices are detected at startup</description>
+    <description xml:lang="hu">Az indításkori USB-felismerés módosítása</description>
     <message>Change the USB boot option? Some devices may need the standard mode.</message>
     <message xml:lang="hu">Módosítod az USB-indítást? Egyes eszközöknek szükségük lehet a normál módra.</message>
     <defaults><allow_any>no</allow_any><allow_inactive>no</allow_inactive><allow_active>auth_admin</allow_active></defaults>

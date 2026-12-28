@@ -2,7 +2,7 @@
 
 use cosmic::{
     Renderer, Theme,
-    iced::{Color, Point, Rectangle, Size, mouse, widget::canvas},
+    iced::{Color, Point, Rectangle, Size, Vector, mouse, widget::canvas},
 };
 use canvas::{Fill, Frame, Geometry, Path, Program, Stroke, gradient::Linear};
 
@@ -141,6 +141,7 @@ pub enum Show {
     Window(Effect),
     Genie,
     Zoom,
+    Drain,
 }
 
 pub struct Stage {
@@ -182,11 +183,22 @@ impl<Message> Program<Message, Theme, Renderer> for Stage {
         let mut scale = 1.0;
         let mut shift = 0.0;
         let mut lean = 0.0;
+        let mut narrow = 1.0;
+        let mut turned = 0.0;
+        let mut ripple = 0.0;
         match self.show {
             Show::Window(Effect::Pop) => scale = 1.0 - 0.3 * gone,
             Show::Window(Effect::Drop) => scale = 1.0 - 0.75 * gone,
             Show::Window(Effect::Glide) => shift = gone * size.height * 0.3,
             Show::Window(Effect::Tilt) => lean = gone * 0.5,
+            Show::Window(Effect::Flip) => narrow = (gone * 1.5).cos().max(0.02),
+            Show::Window(Effect::Swirl) => (scale, turned) = (1.0 - 0.6 * gone, gone * 2.4),
+            Show::Window(Effect::Ripple) => ripple = gone * 9.0,
+            Show::Drain => {
+                scale = 1.0 - 0.94 * gone;
+                shift = gone * gone * size.height * 0.48;
+                turned = gone * 4.0;
+            }
             Show::Zoom => {
                 scale = 1.0 - 0.9 * gone;
                 shift = gone * size.height * 0.45;
@@ -195,10 +207,36 @@ impl<Message> Program<Message, Theme, Renderer> for Stage {
         }
         let alpha = match self.show {
             Show::Window(Effect::None) => (gone < 0.5) as u8 as f32,
-            Show::Genie => (left * 6.0).min(1.0),
+            Show::Genie | Show::Drain => (left * 6.0).min(1.0),
             _ => left,
         };
-        let half = Size::new(full.width * scale / 2.0, full.height * scale / 2.0);
+        if matches!(self.show, Show::Window(Effect::Liquid)) {
+            // it pours in from above, with a wavy front
+            let corner = Point::new(middle.x - full.width / 2.0, middle.y - full.height / 2.0);
+            const WAVES: usize = 28;
+            let front = |i: usize| {
+                let x = i as f32 / WAVES as f32;
+                let wave = (x * 9.0 + self.time * 7.0).sin() * 0.6 + (x * 21.0 - self.time * 9.0).sin() * 0.3;
+                let y = (left * 1.25 - 0.12) * full.height + wave * 7.0 * (0.2 + gone.clamp(0.0, 1.0));
+                Point::new(corner.x + x * full.width, corner.y + y.clamp(0.0, full.height))
+            };
+            let pane = Path::new(|path| {
+                path.move_to(corner);
+                path.line_to(Point::new(corner.x + full.width, corner.y));
+                (0..=WAVES).rev().for_each(|i| path.line_to(front(i)));
+                path.close();
+            });
+            frame.fill(&pane, faint(0.6));
+            if left < 0.98 && left > 0.02 {
+                let edge = Path::new(|path| {
+                    path.move_to(front(0));
+                    (1..=WAVES).for_each(|i| path.line_to(front(i)));
+                });
+                frame.stroke(&edge, Stroke::default().with_color(faint(0.95)).with_width(1.6));
+            }
+            return vec![frame.into_geometry()];
+        }
+        let half = Size::new(full.width * scale * narrow / 2.0, full.height * scale / 2.0);
         let floor = size.height * 0.95;
         // the outline goes round in strips, so that every effect can bend it
         const STRIPS: usize = 14;
@@ -221,11 +259,17 @@ impl<Message> Program<Message, Theme, Renderer> for Stage {
             }
             let burnt = matches!(self.show, Show::Window(Effect::Embers))
                 && (i as f32 / STRIPS as f32) > left;
+            let centre = Point::new(middle.x, middle.y + shift);
+            let place = |x: f32, y: f32| {
+                let away = Vector::new(x + ripple * (y * 0.16 + self.time * 12.0).sin(), y - centre.y);
+                let (sin, cos) = turned.sin_cos();
+                centre + Vector::new(away.x * cos - away.y * sin, away.x * sin + away.y * cos)
+            };
             let strip = Path::new(|path| {
-                path.move_to(Point::new(middle.x - w0, y0));
-                path.line_to(Point::new(middle.x + w0, y0));
-                path.line_to(Point::new(middle.x + w1, y1));
-                path.line_to(Point::new(middle.x - w1, y1));
+                path.move_to(place(-w0, y0));
+                path.line_to(place(w0, y0));
+                path.line_to(place(w1, y1));
+                path.line_to(place(-w1, y1));
                 path.close();
             });
             let light = if i < 3 { 0.85 } else { 0.55 };
