@@ -1,8 +1,44 @@
+diff --git a/src/screencast.rs b/src/screencast.rs
+index 36d51d6..5f26269 100644
+--- a/src/screencast.rs
++++ b/src/screencast.rs
+@@ -298,6 +298,7 @@ pub(crate) async fn capture_from_sources(
+                 source_type: SOURCE_TYPE_MONITOR,
+                 mapping_id,
+             },
++            None,
+         ));
+     }
+     let toplevel_infos = wayland_helper.toplevels();
+@@ -325,6 +326,7 @@ pub(crate) async fn capture_from_sources(
+                 source_type: SOURCE_TYPE_WINDOW,
+                 mapping_id: None,
+             },
++            info.map(|info| info.app_id.clone()),
+         ));
+     }
+ 
 diff --git a/src/screencast_thread.rs b/src/screencast_thread.rs
-index 47dfeb5..e57a70c 100644
+index 47dfeb5..d6a451f 100644
 --- a/src/screencast_thread.rs
 +++ b/src/screencast_thread.rs
-@@ -357,17 +357,17 @@ impl StreamData {
+@@ -149,6 +149,7 @@ impl ScreencastThread {
+         capture_source: CaptureSource,
+         cursor_mode: CursorMode,
+         stream_props: StreamProps,
++        app_id: Option<String>,
+     ) -> anyhow::Result<Self> {
+         let (tx, rx) = oneshot::channel();
+         let (thread_stop_tx, thread_stop_rx) = pipewire::channel::channel::<()>();
+@@ -158,6 +159,7 @@ impl ScreencastThread {
+                 wayland_helper,
+                 capture_source,
+                 cursor_mode,
++                app_id,
+                 thread_stop_tx_clone,
+             ) {
+                 Ok((loop_, _stream, _listener, _context, node_id_rx)) => {
+@@ -357,17 +359,17 @@ impl StreamData {
          if let Some(modifier_prop) = object.find_prop(Id(spa_sys::SPA_FORMAT_VIDEO_modifier)) {
              let value =
                  PodDeserializer::deserialize_from::<pod::Value>(modifier_prop.value().as_bytes());
@@ -27,7 +63,7 @@ index 47dfeb5..e57a70c 100644
                  let spa::utils::ChoiceEnum::Enum {
                      default,
                      alternatives,
-@@ -413,6 +413,22 @@ impl StreamData {
+@@ -413,6 +415,22 @@ impl StreamData {
                      return;
                  }
              }
@@ -50,3 +86,20 @@ index 47dfeb5..e57a70c 100644
          }
  
          tracing::info!("modifier fixated. Setting other params.");
+@@ -609,6 +627,7 @@ fn start_stream(
+     wayland_helper: WaylandHelper,
+     capture_source: CaptureSource,
+     cursor_mode: CursorMode,
++    app_id: Option<String>,
+     thread_stop_tx: pipewire::channel::Sender<()>,
+ ) -> anyhow::Result<(
+     pipewire::main_loop::MainLoopRc,
+@@ -654,6 +673,8 @@ fn start_stream(
+         pipewire::properties::properties! {
+             "media.class" => "Video/Source",
+             "node.name" => name.to_string(),
++            // Ween Studio looks for the sound of this window
++            "ween.app-id" => app_id.unwrap_or_default(),
+         },
+     )?;
+ 

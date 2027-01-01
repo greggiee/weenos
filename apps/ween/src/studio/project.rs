@@ -133,8 +133,19 @@ pub enum From {
     Desktop,
     /// An empty name is the microphone chosen in the system
     Microphone(String),
+    /// Only the programs whose windows are recorded
+    Windows,
     /// One program alone, by the name it has in the mixer of the system
     Program(String),
+}
+
+/// What is heard besides the microphones
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Hears {
+    Computer,
+    Windows,
+    Programs,
+    Nothing,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -373,6 +384,39 @@ impl Project {
         sources.chain(sounds).chain(targets).max().unwrap_or(0) + 1
     }
 
+    pub fn hears(&self) -> Hears {
+        let heard = |wanted: fn(&From) -> bool| self.sounds.iter().any(|sound| !sound.muted && wanted(&sound.from));
+        if heard(|from| *from == From::Desktop) {
+            Hears::Computer
+        } else if heard(|from| *from == From::Windows) {
+            Hears::Windows
+        } else if heard(|from| matches!(from, From::Program(_))) {
+            Hears::Programs
+        } else {
+            Hears::Nothing
+        }
+    }
+
+    pub fn hear(&mut self, what: Hears) {
+        for sound in &mut self.sounds {
+            match sound.from {
+                From::Microphone(_) => {}
+                From::Program(_) => sound.muted = what != Hears::Programs,
+                From::Desktop | From::Windows => sound.muted = true,
+            }
+        }
+        let from = match what {
+            Hears::Computer => From::Desktop,
+            Hears::Windows => From::Windows,
+            _ => return,
+        };
+        // the same sound goes on from elsewhere, so it keeps its volume and its track in a recording
+        match self.sounds.iter_mut().find(|sound| matches!(sound.from, From::Desktop | From::Windows)) {
+            Some(sound) => (sound.from, sound.muted) = (from, false),
+            None => self.sounds.insert(0, Sound { id: self.new_id(), from, ..Default::default() }),
+        }
+    }
+
     /// A source that no scene shows any more is gone.
     pub fn tidy(&mut self) {
         let used: Vec<u32> = self.scenes.iter().flat_map(|scene| scene.items.iter().map(|item| item.source)).collect();
@@ -563,6 +607,23 @@ mod tests {
         project.tidy();
         assert!(project.sources.is_empty());
         assert_eq!(ron::from_str::<Project>("()").unwrap().sounds.len(), 2);
+    }
+
+    #[test]
+    fn only_one_kind_of_sound_is_heard() {
+        let mut project = Project::default();
+        assert_eq!(project.hears(), Hears::Computer);
+        project.sounds[0].volume = 0.5;
+        project.sounds.push(Sound { id: 3, from: From::Program("mpv".into()), ..Default::default() });
+        for what in [Hears::Windows, Hears::Programs, Hears::Nothing, Hears::Computer, Hears::Windows] {
+            project.hear(what);
+            assert_eq!(project.hears(), what);
+            assert!(!project.sounds[1].muted, "the microphone stays as it is");
+        }
+        assert_eq!((project.sounds.len(), project.sounds[0].id, project.sounds[0].volume), (3, 1, 0.5));
+        project.sounds.remove(0);
+        project.hear(Hears::Windows);
+        assert_eq!((project.hears(), project.sounds.len()), (Hears::Windows, 3));
         let wild = Settings { height: 7, fps: 0, ..Default::default() }.sane();
         assert_eq!((wild.size(), wild.fps), ((640, 360), 10));
         assert_eq!(Settings::default().size(), (1920, 1080));

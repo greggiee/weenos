@@ -28,7 +28,9 @@ use cosmic::{
     Application, ApplicationExt, Core, Element,
     app::{CosmicFlags, Settings, Task},
     dbus_activation, executor,
-    iced::{Event as Input, Size, Subscription, event, futures::StreamExt, keyboard, time},
+    iced::{
+        Event as Input, Size, Subscription, core::image::Allocation, event, futures::StreamExt, keyboard, runtime, time,
+    },
     widget::image,
 };
 
@@ -140,6 +142,8 @@ pub struct Found {
 #[derive(Clone, Debug)]
 pub enum Message {
     Engine(Event),
+    /// A picture has arrived on the graphics card.
+    Ready(Option<Allocation>),
     Tick,
     Edit(&'static str, Act),
     /// The mouse was let go: the next change is a new one.
@@ -188,7 +192,10 @@ pub struct Studio {
     engine: Option<Engine>,
     /// Why there is no picture at all
     pub trouble: Option<String>,
-    pub picture: Option<image::Handle>,
+    /// It is on the graphics card already: what is not would leave a hole until it is
+    pub picture: Option<Allocation>,
+    /// The next picture is on its way there
+    loading: Option<Instant>,
     /// From 0 to 1, by the number of the sound; 0 is the mix
     pub loud: HashMap<u32, f32>,
     pub selected: Option<u32>,
@@ -314,6 +321,25 @@ impl Studio {
                 Task::none()
             }
         }
+    }
+
+    /// Hands the newest picture to the graphics card, one at a time. The last one is shown until then.
+    fn load(&mut self) -> Task<Message> {
+        // an answer that never comes must not stop everything
+        if self.loading.is_some_and(|since| since.elapsed() < Duration::from_secs(1)) {
+            return Task::none();
+        }
+        let data = self.engine.as_ref().and_then(|engine| engine.view.lock().unwrap().take());
+        let Some(data) = data else { return Task::none() };
+        self.loading = Some(Instant::now());
+        let (width, height) = engine::VIEW;
+        runtime::image::allocate(image::Handle::from_rgba(width, height, data))
+            .map(|picture| cosmic::Action::App(Message::Ready(picture.ok())))
+    }
+
+    /// The programs whose windows are recorded
+    pub fn windows(&self) -> Vec<String> {
+        self.engine.as_ref().map(Engine::windows).unwrap_or_default()
     }
 
     /// Brings everything in line with the project; `old` is what it was before.
@@ -611,7 +637,7 @@ impl Studio {
     fn tick(&mut self) -> Task<Message> {
         self.ticks = self.ticks.wrapping_add(1);
         self.reshape();
-        let mut tasks = vec![self.paint()];
+        let mut tasks = vec![self.paint(), self.load()];
 
         let works = !self.film.is_empty() || !self.live.is_empty();
         if works && self.awake.is_none() {
@@ -704,6 +730,7 @@ impl Application for Studio {
             engine: None,
             trouble: None,
             picture: None,
+            loading: None,
             loud: HashMap::new(),
             selected: None,
             lost: HashMap::new(),
@@ -778,10 +805,7 @@ impl Application for Studio {
     fn update(&mut self, message: Message) -> Task<Message> {
         match message {
             Message::Engine(Event::Picture) => {
-                let (width, height) = engine::VIEW;
-                if let Some(data) = self.engine.as_ref().and_then(|engine| engine.view.lock().unwrap().take()) {
-                    self.picture = Some(image::Handle::from_rgba(width, height, data));
-                }
+                let load = self.load();
                 if !self.fresh.is_empty() {
                     self.reshape();
                 }
@@ -791,8 +815,14 @@ impl Application for Studio {
                 if self.asked.is_empty()
                     && let Some(order) = self.waiting.take()
                 {
-                    return self.do_word(&order.word.unwrap_or_default(), &order.rest);
+                    return Task::batch([load, self.do_word(&order.word.unwrap_or_default(), &order.rest)]);
                 }
+                return load;
+            }
+            Message::Ready(picture) => {
+                self.loading = None;
+                self.picture = picture.or(self.picture.take());
+                return self.load();
             }
             // menus are windows as well
             Message::Shown(id) if self.core.main_window_id() != Some(id) => {}
@@ -939,7 +969,7 @@ impl Application for Studio {
                         let source = self.project.source_mut(id);
                         if let (Some(source), Some(file), Some(engine)) = (source, file, &mut self.engine) {
                             source.kind = Kind::Screen { token: opened.token.clone() };
-                            engine.open_screen(id, file, opened.node);
+                            engine.open_screen(id, file, opened.node, opened.program.clone());
                             self.lost.remove(&id);
                             self.screens.insert(id, opened);
                             let same = self.project.clone();

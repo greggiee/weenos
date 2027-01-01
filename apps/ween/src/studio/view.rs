@@ -17,7 +17,7 @@ use crate::{
     engine::on_graphics_card,
     output::Status,
     parts::{card, tile, tiles, title, wide},
-    project::{Change, Codec, Effects, From, Item, Kind, Project, Quality, Scene, Service, Sound, Source, Target},
+    project::{Change, Codec, Effects, From, Hears, Item, Kind, Project, Quality, Scene, Service, Sound, Source, Target},
     scene_name,
     stage::{Meter, Plan, Stage},
     take_out,
@@ -90,6 +90,7 @@ fn sound_name(sound: &Sound) -> String {
         _ if !sound.name.is_empty() => sound.name.clone(),
         From::Desktop => t("Sound of the computer").into(),
         From::Microphone(_) => t("Microphone").into(),
+        From::Windows => t("Sound of the recorded window").into(),
         From::Program(name) => name.clone(),
     }
 }
@@ -171,7 +172,7 @@ fn picture(app: &Studio) -> View<'_> {
         (Some(trouble), _) => widget::container(text::body(trouble.clone())).center(Length::Fill).into(),
         (None, None) => widget::container(widget::indeterminate_circular()).center(Length::Fill).into(),
         (None, Some(picture)) => {
-            image(picture.clone()).content_fit(ContentFit::Contain).width(Length::Fill).height(Length::Fill).into()
+            image(picture.handle().clone()).content_fit(ContentFit::Contain).width(Length::Fill).height(Length::Fill).into()
         }
     };
     let stage = Canvas::new(Stage { project: &app.project, selected: app.selected, count });
@@ -317,7 +318,7 @@ fn sounds(app: &Studio) -> View<'_> {
         column = column.push(
             widget::row::with_children(vec![
                 small(mute, t("On or off"), Some(set("", std::sync::Arc::new(|_: &mut f64, muted: &mut bool| *muted ^= true)))),
-                text::body(name).width(130).wrapping(cosmic::iced::widget::text::Wrapping::None).into(),
+                text::body(name).width(165).wrapping(cosmic::iced::widget::text::Wrapping::None).into(),
                 state,
                 slider.into(),
                 text::caption(format!("{:.0}%", volume * 100.0)).width(38).into(),
@@ -593,6 +594,7 @@ fn about<'a>(app: &'a Studio, source: &'a Source, item: &Item) -> View<'a> {
     match &source.kind {
         Kind::Screen { .. } => {
             column = column.push(button::standard(t("Choose another screen or window")).on_press(Message::Again(id)));
+            column = column.push(hears(app));
         }
         Kind::Text { text: words, color, bold, .. } => {
             let kind = move |name, act: std::sync::Arc<dyn Fn(&mut String, &mut [u8; 3], &mut bool) + Send + Sync>| {
@@ -800,10 +802,35 @@ fn add(app: &Studio) -> View<'_> {
     column.into()
 }
 
+/// What is heard besides the microphones, and what to know about it.
+fn hears(app: &Studio) -> View<'_> {
+    let now = app.project.hears();
+    let mut all = vec![
+        (Hears::Computer, t("The whole computer").to_string()),
+        (Hears::Windows, t("Only the recorded window").to_string()),
+    ];
+    if app.project.sounds.iter().any(|sound| matches!(sound.from, From::Program(_))) {
+        all.push((Hears::Programs, t("Only chosen programs").to_string()));
+    }
+    all.push((Hears::Nothing, t("Nothing").to_string()));
+    let mut column = widget::column::with_capacity(3).spacing(6);
+    column = column.push(text::heading(t("What shall be heard?")));
+    column = column.push(choose(all, now, Project::hear));
+    if now == Hears::Windows {
+        let windows = app.windows();
+        column = column.push(text::caption(if windows.is_empty() {
+            t("Nothing is heard yet: a whole screen has no sound of its own. Choose one window as the picture.").into()
+        } else {
+            format!("{} {}", t("Heard with all of its windows:"), windows.join(", "))
+        }));
+    }
+    column.into()
+}
+
 /// Adds a sound to the recording.
 fn listen<'a>(name: String, from: From) -> View<'a> {
     let sign_name = match from {
-        From::Desktop => "computer-symbolic",
+        From::Desktop | From::Windows => "computer-symbolic",
         From::Microphone(_) => "audio-input-microphone-symbolic",
         From::Program(_) => "application-x-executable-symbolic",
     };
@@ -814,7 +841,7 @@ fn listen<'a>(name: String, from: From) -> View<'a> {
     let own_name = if matches!(&from, From::Microphone(device) if !device.is_empty()) { name } else { String::new() };
     let message = edit("", move |project| {
         if matches!(from, From::Program(_)) {
-            project.sounds.iter_mut().filter(|sound| sound.from == From::Desktop).for_each(|sound| sound.muted = true);
+            project.sounds.iter_mut().filter(|sound| matches!(sound.from, From::Desktop | From::Windows)).for_each(|sound| sound.muted = true);
         }
         let clean = matches!(from, From::Microphone(_));
         let id = project.new_id();
@@ -824,7 +851,7 @@ fn listen<'a>(name: String, from: From) -> View<'a> {
 }
 
 fn all_sounds(app: &Studio) -> View<'_> {
-    let mut column = widget::column::with_capacity(8).spacing(16);
+    let mut column = widget::column::with_capacity(8).spacing(16).push(hears(app));
     for sound in &app.project.sounds {
         let id = sound.id;
         let mut section = settings::section().title(sound_name(sound));
@@ -840,7 +867,11 @@ fn all_sounds(app: &Studio) -> View<'_> {
             .on_press(edit("", move |project| project.sounds.retain(|sound| sound.id != id)));
         column = column.push(section.add(settings::item("", gone)));
     }
-    let used = |from: &From| app.project.sounds.iter().any(|sound| sound.from == *from);
+    let used = |from: &From| {
+        // either of the two hears the whole or a part of the same
+        let kind = |from: &From| if *from == From::Windows { From::Desktop } else { from.clone() };
+        app.project.sounds.iter().any(|sound| kind(&sound.from) == *from)
+    };
     let microphones = app.found.microphones.iter().map(|(name, device)| (name.clone(), From::Microphone(device.clone())));
     let programs = app.found.programs.iter().map(|name| (name.clone(), From::Program(name.clone())));
     let all = [

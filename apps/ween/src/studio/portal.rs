@@ -18,6 +18,8 @@ pub struct Opened {
     /// The connection to PipeWire, taken out once by the engine
     pub file: Arc<Mutex<Option<OwnedFd>>>,
     pub node: u32,
+    /// The program whose window it is; empty for a whole screen
+    pub program: String,
     /// Opens the same screen again without a question
     pub token: String,
     pub since: Instant,
@@ -55,7 +57,8 @@ async fn ask(token: String) -> ashpd::Result<Opened> {
     let node = stream.pipe_wire_node_id();
     let token = answer.restore_token().unwrap_or_default().to_string();
     let file = portal.open_pipe_wire_remote(&session, Default::default()).await?;
-    Ok(Opened { file: Arc::new(Mutex::new(Some(file))), node, token, since: Instant::now(), session: Arc::new(session) })
+    let program = tokio::task::spawn_blocking(move || crate::engine::window_program(node)).await.unwrap_or_default();
+    Ok(Opened { file: Arc::new(Mutex::new(Some(file))), node, program, token, since: Instant::now(), session: Arc::new(session) })
 }
 
 impl Opened {

@@ -60,8 +60,8 @@ pub struct Engine {
     /// How single programs are heard
     ears: HashMap<u32, Ear>,
     pads: Arc<Mutex<HashMap<u32, gst::Pad>>>,
-    /// Screens that the portal has opened: file and node
-    screens: HashMap<u32, (OwnedFd, u32)>,
+    /// Screens that the portal has opened: file, node and the program of a window
+    screens: HashMap<u32, (OwnedFd, u32, String)>,
     encoders: HashMap<Use, Encoder>,
     /// Take screens as plain memory: slower, but it works everywhere
     pub plain: bool,
@@ -300,9 +300,9 @@ impl Engine {
     }
 
     /// The portal has opened a screen or a window for this source.
-    pub fn open_screen(&mut self, id: u32, file: OwnedFd, node: u32) {
+    pub fn open_screen(&mut self, id: u32, file: OwnedFd, node: u32, program: String) {
         self.drop_source(id);
-        self.screens.insert(id, (file, node));
+        self.screens.insert(id, (file, node, program));
     }
 
     pub fn has_screen(&self, id: u32) -> bool {
@@ -314,6 +314,16 @@ impl Engine {
         self.drop_source(id);
         self.screens.remove(&id);
         self.drop_sound(id);
+    }
+
+    /// The programs whose windows are recorded.
+    /// shortcut: of all scenes, not only the one that is shown; when somebody needs them apart
+    pub fn windows(&self) -> Vec<String> {
+        let mut all: Vec<String> = self.screens.values().map(|(.., program)| program.clone()).collect();
+        all.retain(|program| !program.is_empty());
+        all.sort();
+        all.dedup();
+        all
     }
 
     fn drop_sound(&mut self, id: u32) {
@@ -403,7 +413,8 @@ impl Engine {
         }
         for sound in &wanted {
             let is_media = project.source(sound.id).is_some();
-            let made = format!("{:?} {}", sound.from, sound.clean);
+            let windows = if sound.from == From::Windows { self.windows() } else { vec![] };
+            let made = format!("{:?} {} {windows:?}", sound.from, sound.clean);
             if !is_media && self.heard.get(&sound.id).is_none_or(|branch| branch.made != made) {
                 self.drop_sound(sound.id);
                 if let Err(err) = self.add_sound(sound, made) {
@@ -451,7 +462,7 @@ impl Engine {
         let from = bin.by_name("from").ok_or("from")?;
         match kind {
             Kind::Screen { .. } => {
-                let (file, node) = self.screens.get(&id).ok_or("screen")?;
+                let (file, node, _) = self.screens.get(&id).ok_or("screen")?;
                 from.set_property("fd", file.as_raw_fd());
                 from.set_property("path", node.to_string());
             }
@@ -536,9 +547,13 @@ impl Engine {
             From::Desktop => from.set_property("device", "@DEFAULT_MONITOR@"),
             From::Microphone(name) if name.is_empty() => from.set_property("device", "@DEFAULT_SOURCE@"),
             From::Microphone(name) => from.set_property("device", name),
-            From::Program(name) => {
+            From::Program(_) | From::Windows => {
+                let whose = match &sound.from {
+                    From::Program(name) => Whose::Program(name.clone()),
+                    _ => Whose::Windows(self.windows()),
+                };
                 self.ears.remove(&sound.id);
-                self.ears.insert(sound.id, Ear::new(name, sound.id)?);
+                self.ears.insert(sound.id, Ear::new(whose, sound.id)?);
                 from.set_property("device", format!("{}.monitor", ear(sound.id)));
             }
         }
@@ -971,20 +986,88 @@ fn tune(encoder: &gst::Element, name: &str, purpose: Use, settings: &Settings) {
     }
 }
 
-/// What plays something now: the names of its program, the one for people first, and its number.
-fn playing(dump: &[u8]) -> Vec<([String; 2], u64)> {
+/// Something that plays now
+struct Playing {
+    /// The names of its program, the one for people first
+    names: [String; 2],
+    /// Everything else it may be called
+    also: Vec<String>,
+    process: String,
+    stream: u64,
+}
+
+/// Whose sound somebody wants
+enum Whose {
+    Program(String),
+    /// By the names that windows give their programs
+    Windows(Vec<String>),
+}
+
+impl Whose {
+    fn is(&self, playing: &Playing) -> bool {
+        match self {
+            Whose::Program(name) => playing.names.contains(name),
+            Whose::Windows(windows) => windows.iter().any(|window| match window.strip_prefix("steam_app_") {
+                // what Steam runs through Proton is called "wine" by the mixer
+                Some(number) => {
+                    let about = std::fs::read(format!("/proc/{}/environ", playing.process)).unwrap_or_default();
+                    let marks = ["SteamAppId", "SteamGameId"].map(|mark| format!("{mark}={number}"));
+                    about.split(|byte| *byte == 0).any(|entry| marks.iter().any(|mark| entry == mark.as_bytes()))
+                }
+                None => playing.names.iter().chain(&playing.also).any(|name| same_program(window, name)),
+            }),
+        }
+    }
+}
+
+/// Windows and sounds write the same program differently: org.mozilla.firefox and Firefox.
+fn same_program(window: &str, name: &str) -> bool {
+    let plain = |word: &str| -> String { word.chars().filter(|letter| letter.is_alphanumeric()).collect() };
+    let words = |name: &str| -> Vec<String> {
+        let name = name.to_lowercase();
+        let name = name.trim_end_matches(".exe").trim_end_matches(".bin");
+        let parts: Vec<&str> = name.split('.').collect();
+        // the last part says the most, the first is only "org" or "com"
+        if parts.len() > 2 { parts[1..].iter().rev().map(|part| plain(part)).collect() } else { vec![plain(name)] }
+    };
+    let (window, name) = (words(window), words(name));
+    let begins = |long: &str, short: &str| short.len() > 3 && long.starts_with(short);
+    !name[0].is_empty()
+        && (window.contains(&name[0]) || begins(&window[0], &name[0]) || begins(&name[0], &window[0]))
+}
+
+/// The program of the window that is behind a picture of the desktop
+pub fn window_program(node: u32) -> String {
+    let dump: Vec<serde_json::Value> = serde_json::from_slice(&run("pw-dump", &[&node.to_string()])).unwrap_or_default();
+    let name = dump.iter().find_map(|thing| thing["info"]["props"]["ween.app-id"].as_str());
+    name.unwrap_or_default().to_string()
+}
+
+fn playing(dump: &[u8]) -> Vec<Playing> {
     let all: Vec<serde_json::Value> = serde_json::from_slice(dump).unwrap_or_default();
     all.iter()
         .filter_map(|thing| {
             let about = &thing["info"]["props"];
-            let word = |key: &str| about[key].as_str().unwrap_or_default().to_string();
+            // some programs tell about themselves only once, where they have connected
+            let client = all.iter().find(|other| !about["client.id"].is_null() && other["id"] == about["client.id"]);
+            let word = |key: &str| {
+                let there = client.map(|client| &client["info"]["props"][key]);
+                match [Some(&about[key]), there].into_iter().flatten().find(|value| !value.is_null()) {
+                    Some(serde_json::Value::String(word)) => word.clone(),
+                    Some(other) => other.to_string(),
+                    None => String::new(),
+                }
+            };
             if word("media.class") != "Stream/Output/Audio" || word("application.name") == "Ween Studio" {
                 return None;
             }
             let (node, file) = (word("node.name"), word("application.process.binary"));
             // every app made with Chromium calls itself like that
-            let name = if node.starts_with("Chromium") && !file.is_empty() { file } else { node.clone() };
-            Some(([name, node], thing["id"].as_u64()?))
+            let name = if node.starts_with("Chromium") && !file.is_empty() { file.clone() } else { node.clone() };
+            let real = word("pipewire.access.portal.app_id");
+            let also = vec![word("application.name"), word("application.id"), file, real];
+            let process = word("application.process.id");
+            Some(Playing { names: [name, node], also, process, stream: thing["id"].as_u64()? })
         })
         .collect()
 }
@@ -996,7 +1079,7 @@ fn run(program: &str, arguments: &[&str]) -> Vec<u8> {
 
 /// Programs that play something now.
 pub fn programs() -> Vec<String> {
-    let mut names: Vec<String> = playing(&run("pw-dump", &[])).into_iter().map(|([name, _], _)| name).collect();
+    let mut names: Vec<String> = playing(&run("pw-dump", &[])).into_iter().map(|playing| playing.names[0].clone()).collect();
     names.sort();
     names.dedup();
     names
@@ -1006,14 +1089,14 @@ fn ear(id: u32) -> String {
     format!("ween-studio-{id}")
 }
 
-/// A silent loudspeaker that gets a copy of everything one program plays, whenever it plays.
+/// A silent loudspeaker that gets a copy of everything some programs play, whenever they play.
 struct Ear {
     module: String,
     watch: std::process::Child,
 }
 
 impl Ear {
-    fn new(program: &str, id: u32) -> Result<Self> {
+    fn new(whose: Whose, id: u32) -> Result<Self> {
         let name = ear(id);
         let ours = format!("sink_name={name} ");
         // one that an accident has left behind
@@ -1039,13 +1122,13 @@ impl Ear {
                 return Err(wrong(err));
             }
         };
-        let (lines, program) = (watch.stdout.take().ok_or("pw-link")?, program.to_string());
+        let lines = watch.stdout.take().ok_or("pw-link")?;
         std::thread::spawn(move || {
             let lines = std::io::BufRead::lines(std::io::BufReader::new(lines)).map_while(|line| line.ok());
             // left and right come together, one look is enough
             for _ in lines.filter(|line| line.starts_with('+') && !line.ends_with("FR")) {
-                for (_, stream) in playing(&run("pw-dump", &[])).iter().filter(|(names, _)| names.contains(&program)) {
-                    run("pw-link", &[&stream.to_string(), &name]);
+                for playing in playing(&run("pw-dump", &[])).iter().filter(|playing| whose.is(playing)) {
+                    run("pw-link", &[&playing.stream.to_string(), &name]);
                 }
             }
         });
@@ -1105,6 +1188,35 @@ mod tests {
         let show = ["-v", "error", "-show_entries", "stream=codec_name,width,height,avg_frame_rate:format=duration"];
         let output = Command::new("ffprobe").args(show).args(["-of", "compact"]).arg(path).output().unwrap();
         String::from_utf8_lossy(&output.stdout).into_owned() + &String::from_utf8_lossy(&output.stderr)
+    }
+
+    #[test]
+    fn windows_find_their_sound() {
+        for (window, name) in [
+            ("org.mozilla.firefox", "Firefox"),
+            ("google-chrome", "chrome"),
+            ("google-chrome", "Google Chrome"),
+            ("brave-browser", "brave"),
+            ("com.system76.CosmicPlayer", "cosmic-player"),
+            ("com.spotify.Client", "spotify"),
+            ("vesktop", "dev.vencord.Vesktop"),
+            ("vesktop", "vesktop.bin"),
+            ("fortniteclient-win64-shipping.exe", "FortniteClient-Win64-Shipping.exe"),
+            ("mpv", "mpv"),
+        ] {
+            let found = name != "chrome";
+            assert_eq!(same_program(window, name), found, "{window} {name}");
+        }
+        for (window, name) in [("org.mozilla.firefox", "Spotify"), ("mpv", "mpvpaper"), ("steam", ""), ("org.gnome.Totem", "org.gnome.Music")] {
+            assert!(!same_program(window, name), "{window} {name}");
+        }
+        let dump = br#"[{"id": 5, "info": {"props": {"application.process.id": 77, "application.process.binary": "game",
+            "pipewire.access.portal.app_id": "org.some.Game"}}},
+            {"id": 9, "info": {"props": {"media.class": "Stream/Output/Audio", "node.name": "audio", "client.id": 5}}}]"#;
+        let playing = playing(dump);
+        assert_eq!((playing[0].names[0].as_str(), playing[0].process.as_str(), playing[0].stream), ("audio", "77", 9));
+        assert!(Whose::Windows(vec!["org.some.Game".into()]).is(&playing[0]));
+        assert!(!Whose::Windows(vec![]).is(&playing[0]));
     }
 
     /// Run by hand, in a session with a graphics card: `cargo test -- --ignored`

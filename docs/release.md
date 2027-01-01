@@ -1,4 +1,14 @@
-## Ween OS 1.4.1
+## Ween OS 1.4.2
+
+### Ween Studio
+
+- **Nem ugrál többé az élő kép:** a Studióban a kép minden képkockánál eltűnhetett egy pillanatra. Most az előző kép marad kint, amíg az új el nem készül. A felvételeket ez a hiba nem érintette.
+- **Mi hallatsszon?** Új beállítás a képernyő vagy ablak forrásnál és a **Hangok** oldalon: az egész gép, csak a felvett ablak, csak a kiválasztott programok, vagy semmi. A mikrofon ettől független.
+- A „Csak a felvett ablak” a program minden ablakának hangját jelenti, így például egy böngésző összes lapja hallatszik. Ehhez képnek egy ablakot kell választani, nem a teljes képernyőt.
+
+A frissítés után jelentkezz ki és be, vagy indítsd újra a gépet.
+
+## Az 1.4.1 javításai
 
 Az 1.4.0 hibáinak javítása. **Aki az 1.4.0-t telepítette, mindenképpen frissítsen.**
 

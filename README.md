@@ -127,7 +127,7 @@ Az eredmény az `out/` mappába kerül. Egy-egy lépés külön is futtatható, 
 
 ### Kiadás a karbantartó gépéről
 
-A kiadó a teljes forrásból a `./build.sh apps art rpms` és az `os/publish.sh v1.4.1` parancsokkal készíthet frissítést. Az előkészített helyi RPM-ekhez az `os/finish-update.sh` ellenőrzi a fájlokat és a GitHubon lévő forrásverziót, majd a meglévő kiadói kulccsal aláírja a csomagokat. A kiadási parancsokat csak a karbantartó futtatja.
+A kiadó a teljes forrásból a `./build.sh apps art rpms` és az `os/publish.sh v1.4.2` parancsokkal készíthet frissítést. Az előkészített helyi RPM-ekhez az `os/finish-update.sh` ellenőrzi a fájlokat és a GitHubon lévő forrásverziót, majd a meglévő kiadói kulccsal aláírja a csomagokat. A kiadási parancsokat csak a karbantartó futtatja.
 
 ## Licenc
 
